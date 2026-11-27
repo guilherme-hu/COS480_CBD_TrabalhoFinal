@@ -129,3 +129,16 @@ def test_error_rows_with_numbers_are_skipped():
     err['status'] = 'error'
     lines, unexplained = compare([err])
     assert lines == [] and unexplained == []
+
+
+def test_sorted_pointers_explain_only_reading_less_than_the_estimate():
+    # O estimador da P4 assume 1 bloco por ponteiro (fetch convencional). Com sort_ptrs,
+    # ponteiros do mesmo bloco saem de 1 leitura: medido < estimado é esperado. A regra
+    # não pode explicar o contrário (ler MAIS que o estimado) nem a linha sem ordenação.
+    sel = dict(kind='select', algorithm='select_eq', sel_type='eq_unique', path='SECONDARY')
+    rows = [row('sorted_less', 40, 400, sort_ptrs=True, **sel),
+            row('sorted_more', 800, 400, sort_ptrs=True, **sel),
+            row('unsorted_less', 40, 400, sort_ptrs=False, **sel)]
+    lines, unexplained = by_id(rows)
+    assert 'ponteiros ordenados' in lines['sorted_less']['reason']
+    assert set(unexplained) == {'sorted_more', 'unsorted_less'}
