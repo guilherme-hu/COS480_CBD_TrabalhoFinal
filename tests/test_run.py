@@ -466,3 +466,43 @@ def test_resume_drops_truncated_last_line_and_checks_header(tmp_path):
     bad.write_text('exp_id,rep\ne1,1\n')
     with pytest.raises(ValueError, match='cabeçalho'):
         load_previous(bad)
+
+
+# --- Issue #36, critério 1: a matriz bate com os operadores reais de P4/P5 ---------------
+# Os testes acima usam dublês. Estes importam de verdade cada operador e função de custo
+# que a matriz referencia e conferem, com inspect.signature().bind, que eles aceitam os
+# argumentos que measure() vai passar. Um parâmetro renomeado em cbd/exec (ex.: `build`
+# virar `build_side`) só apareceria como status=error no meio da rodada; aqui falha antes.
+# Pula sozinho enquanto o módulo de cbd/exec não existir (pytest.importorskip).
+
+@pytest.fixture(scope='module')
+def all_experiments(tmp_path_factory):
+    import json
+    from bench.build import prepare
+    from bench.matrix import factor_experiments, select_experiments
+    folder = tmp_path_factory.mktemp('wl36')
+    prepare(folder, Dataset(.002))
+    workload = json.loads((folder / 'workload.json').read_text())
+    return join_experiments() + select_experiments(workload) + factor_experiments(workload)
+
+
+def test_every_matrix_operator_is_mapped(all_experiments):
+    names = {e.op for e in all_experiments} | {e.cost_fn for e in all_experiments}
+    assert {n.removesuffix('_cost') for n in names} <= set(runmod.OPERATORS)
+    # cada operador tem a função de custo de mesmo nome (arquitetura §7)
+    assert all(e.cost_fn == f'{e.op}_cost' for e in all_experiments)
+
+
+@pytest.mark.parametrize('op', sorted(runmod.OPERATORS))
+def test_real_operator_accepts_matrix_args(op, all_experiments):
+    import inspect
+    pytest.importorskip(runmod.OPERATORS[op])
+    exps = [e for e in all_experiments if e.op == op]
+    assert exps, f'{op} está em OPERATORS mas a matriz não o usa'
+    operator, cost_fn = runmod.load_function(op), runmod.load_function(f'{op}_cost')
+    for exp in exps:
+        args = dict(exp.args)
+        # mesmo filtro de measure(): sort_ptrs vai ao operador, não à função de custo
+        cost_args = {k: v for k, v in args.items() if k not in runmod.OPERATOR_ONLY_ARGS}
+        inspect.signature(operator).bind('eng', **args, info={})
+        inspect.signature(cost_fn).bind('eng', **cost_args)
