@@ -89,3 +89,9 @@
 - **Pedido:** Gabriel aprovou os campos exibidos nos três layouts e pediu decisão documentada sem commit, justificando livros, P1/P2 e necessidades do projeto.
 - **Atuação:** D-P3-10 registra prefixo lógico comum, contagens e extras do secundário; distingue referência bibliográfica de convenção de P2 e escolhas locais. Plano/estado/estudo e item de metadados no Notion alinhados.
 - **Limite:** larguras/códigos/offsets, literal de magic_version, vazio e validação concreta não foram aprovados por inferência. L02 Parcial. Nenhum código/raw/teste de execução modificado, nem stage/commit.
+
+## 28/11/2026 — Codex — completar D10 e explicar códigos privados
+
+- **Pedido:** Gabriel aprovou a proposta binária e vazio sem folha; pediu complementar D10 e fechar o item Notion, justificando zeros, e verificar se profile/key_type já pertencem ao catálogo ou exigem mudança nele.
+- **Atuação:** conferidos contratos, Catalog.table/create/_attr_row e tipos; códigos privados são tradução de P3 dos objetos de P2. D10/plano/estado/estudo e Notion atualizados, sem mudar catálogo, contratos, código ou raw.
+- **Limite:** decisão de formato/validação básica fechada; implementação e L03–L05 pendentes. Referência a commit interpretada como complemento documental; nenhum commit/stage automático.

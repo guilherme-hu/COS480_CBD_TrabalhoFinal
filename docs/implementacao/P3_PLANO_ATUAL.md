@@ -113,26 +113,50 @@ Procedimento de leitura de um grupo (quantidade decodificada conforme D-P3-09):
 
 Auxiliares podem conter fim de um grupo e começo de outro. Não precisam armazenar a chave em cada RID. Em B4096, RID6+slot4 e header10 permitem no máximo 408 RIDs por página; isso não decide preenchimento nem tamanho total do grupo.
 
-### 4.5 Bloco 1 — conteúdo lógico aprovado, bytes ainda pendentes (D-P3-10)
+### 4.5 Bloco 1 — formato aprovado, implementação pendente (D-P3-10)
 
 Prefixo comum aos três perfis:
 
 `magic_version | profile | key_idx | key_type | key_size | root | height | first_leaf | n_leaf_pages | n_internal_pages | n_leaf_entries`
 
-Somente no secundário, acrescentar `n_aux_pages | n_references`. profile distingue PRIMARY_UNIQUE, PRIMARY_NOT_UNIQUE e SECONDARY_NOT_UNIQUE; esses nomes não são strings persistidas já escolhidas. Os primários compartilham o mesmo formato de metadados, distinguido pelo perfil.
+Somente no secundário, acrescentar `n_aux_pages | n_references`. profile distingue PRIMARY_UNIQUE=1, PRIMARY_NOT_UNIQUE=2 e SECONDARY_NOT_UNIQUE=3; gravar códigos u8 privados de P3, não strings. Os primários compartilham o mesmo formato de metadados, distinguido pelo perfil.
 
 - key_idx: posição desde zero no esquema da tabela; no secundário, esquema de data. key_type/key_size conferidos com o contexto recebido do catálogo; não copiar esquema inteiro. key_size exclui o ID; largura de separador derivada: +4 apenas na primária NOT UNIQUE.
 - root/first_leaf são blocos do próprio arquivo, sem slot. height inclui folhas; não acrescentar is_leaf nos nós para substituir a altura.
 - n_leaf_entries conta entradas das folhas: registros nos primários, chaves distintas no secundário. n_references conta todos os RIDs auxiliares; não presumir igualdade ao total da tabela se NULL foi excluído.
 - Contagens por classe são resumos para estatísticas, não listas de endereços. Não duplicar high_water/livres/B de P1 nem contador de próxima inserção/ID. data.ptr_size e seus codecs continuam vindo do arquivo de dados.
 - Ler meta via buffer ao abrir e manter contexto no objeto; não introduzir leitura automática do bloco1 a cada consulta. Conferência de chave/perfil não garante detectar alterações arbitrárias do resto do esquema ou associação errada do arquivo de dados.
-- **Não criar struct ainda:** larguras/códigos/offsets, literal de identificação/versão e representação de vazio aguardam fechamento de L02. Nem strings de perfil nem proposta raiz/altura/primeira folha zero viram formato sem aprovação. Falhas de carga/publicação e estatísticas finais seguem L04/L05.
+- **D10 complementada e L02 fechada como decisão:** magic_version=`BPT1`. Header primário de32 B, formato `<4sBHBHIHIIII`; secundário de40 B, formato `<4sBHBHIHIIIIII`. Números sem sinal LE, sem alinhamento/padding implícito. Pode implementar este formato; não confundir com create/open já funcionando. Os esqueletos ainda citam L02 por implementação pendente.
 
-Critérios para testes futuros: ida/volta dos três perfis; resumo persistido versus páginas reais; raiz folha/interna; key_idx2 no esquema `(dre,nome,cr)`; chave/perfil incompatíveis; duas chaves e cinco referências; NULL fora do secundário; leitura meta fria contada e pins liberados. Não fixar bytes esperados antes de aprová-los.
+| Offset | Campo | Bytes |
+| :--- | :--- | :--- |
+| 0 | magic_version | 4 |
+| 4 | profile | 1 |
+| 5 | key_idx | 2 |
+| 7 | key_type | 1 |
+| 8 | key_size | 2 |
+| 10 | root | 4 |
+| 14 | height | 2 |
+| 16 | first_leaf | 4 |
+| 20 | n_leaf_pages | 4 |
+| 24 | n_internal_pages | 4 |
+| 28 | n_leaf_entries | 4 |
+| 32 | n_aux_pages — só secundário | 4 |
+| 36 | n_references — só secundário | 4 |
+
+key_type: INT1, FLOAT2, DATE3, CHAR4, VARCHAR5; zero/desconhecidos inválidos. Definir tabelas privadas explícitas a partir de FType, sem derivar códigos da ordem do Enum. O catálogo usa OrgSpec/IndexSpec e Field/FType; **não enviar códigos privados por contratos nem alterar catálogo**. Tradução/conferência fica em P3. `Catalog._attr_row` persiste FType.value textual, não esta numeração.
+
+Estado vazio: identificação/perfil/chave preenchidos, root=height=first_leaf=0 e todas as contagens0; só bloco1 de usuário, sem folha reservada. Não chamar descida/pin(0); scan/search/range retornam sem produzir entradas. O zero indica ausência, não descritor P1. Secundário pode estar vazio se todos os valores foram excluídos por NULL.
+
+Abrir: conferir BPT1/códigos/contexto da chave/perfil, domínio e coerência local vazio/não vazio; ValueError em meta incompatível/corrompida, sem vazamento de pin/descritor. Não vazio: root/first_leaf >=2, altura/folhas/entradas positivas; altura1 exige root=first_leaf, uma folha e nenhum interno; altura maior exige internos e raiz distinta da primeira folha. Secundário não vazio exige auxiliares/RIDs e total de RIDs >= chaves. Não percorrer árvore inteira na abertura nem usar n_blocks como maior endereço: P1 confere blocos quando acessados. Não detectar toda corrupção ou mudança de esquema por este resumo.
+
+Valores fora do domínio não podem truncar/wrap. Resto da página fora do cabeçalho não contém campos novos a interpretar. Publicação/falhas da carga e estatísticas finais seguem L04/L05; não inferir garantia transacional de BPT1.
+
+Critérios para testes futuros: ida/volta dos três perfis; resumo persistido versus páginas reais; raiz folha/interna; key_idx2 no esquema `(dre,nome,cr)`; chave/perfil incompatíveis; duas chaves e cinco referências; NULL fora do secundário; leitura meta fria contada e pins liberados. Bytes/offsets acima já aprovados podem ser oráculo dos testes; validar resultado independentemente do escritor.
 
 ## 5. Comportamentos a implementar e dependências
 
-| Componente | Passos / invariantes | Dependências abertas |
+| Componente | Passos / invariantes | Dependências / partes pendentes |
 | :--- | :--- | :--- |
 | Bytes dos internos | Ler/escrever contador, primeiro filho, pares; conferir offsets/limites; comparar separadores completos | Não precisa de meta persistida em testes isolados que forneçam k e contexto explicitamente |
 | Entradas primárias | Codificar/decodificar os dois formatos; extrair chave/ID; aplicar limites; preencher SlottedPage mantendo ordem | Não precisa de escolha de preenchimento para testar entradas/páginas isoladas |
@@ -165,14 +189,14 @@ A organização dos helpers privados não é outra API pública. Não criar um m
 
 A arquitetura existente pede ao menos `blocks`, `records`, `overflow_blocks`, `levels`, `leaf_blocks`, `buckets`, `meta_blocks`. Catalog.analyze usa leaf_blocks para a B+ primária e calcula registros/blocos de dados e tamanho médio pelo codecP2. Não redefinir isso para usar capacidade máxima teórica.
 
-Contabilizar páginas de referências do secundário como auxiliares, não folhas. A convenção de altura da árvore vazia, contagens totais/distintas de índice e sua persistência/validação precisam ser fechadas em L02/L05. Não retornar zeros fictícios para satisfazer consumidores antes da implementação.
+Contabilizar páginas de referências do secundário como auxiliares, não folhas. D10 define vazio com altura0/sem folhas, contagens físicas e sua persistência/validação básica. A correspondência final desses contadores às chaves públicas de stats continua L05. Não retornar zeros fictícios para satisfazer consumidores antes da implementação.
 
-## 8. Lacunas controladas — decisões ainda não aprovadas
+## 8. Lacunas controladas — estado de fechamento das decisões
 
 | ID | Falta decidir | Não fazer antes de fechar |
 | :--- | :--- | :--- |
-| L01 — Contador secundário — FECHADA | D-P3-09: u32 LE de 4 B, domínio1…2³²−1; formato K+10 B | Abertura/construção/validação continuam L02–L05; não confundir decisão com código entregue |
-| L02 — Bloco1 e abertura — PARCIAL | D-P3-10 aprova campos e organização lógica. Faltam larguras/códigos/offsets, valor de magic_version, vazio e validação concreta; estatísticas/publicação articuladas a L04/L05 | Não publicar create/open funcionais nem inventar bytes, root=0/altura=0 ou outro default |
+| L01 — Contador secundário — FECHADA | D-P3-09: u32 LE de 4 B, domínio1…2³²−1; formato K+10 B | Implementar formatos L01/L02; fechar L03–L05; não confundir decisão com código entregue |
+| L02 — Bloco1 e abertura — FECHADA como decisão | D-P3-10: BPT1,32/40 B, códigos privados, vazio sem folha e validação básica; §4.5 | Implementar e testar create/open/bytes; não alegar garantia de carga/publicação ou stats finais (L04/L05) |
 | L03 — Preenchimento/ocupação | Quanto ocupar folhas/internos e como distribuir últimos grupos/raiz com entradas variáveis; restrições para entradas grandes | Não adotar fill0.9/min_fill0.5 nem finalizar um builder multinível sem tratar grupos finais |
 | L04 — Construção e memória | Estratégia para descritores entre níveis, orçamento da carga, pins simultâneos, áreas para páginas e limpeza de falhas | Não guardar toda a árvore/grupo em listas por conveniência; não alegar respeito ao orçamento sem verificar |
 | L05 — Comportamento compartilhado | Recusa de mutação/recarga/reorganize, exceções/validação de referências e limites/NULL, semântica final das estatísticas e alinhamento de consumidores | Não remover contratos unilateralmente, fazer alterações parciais ou esconder falhas com respostas vazias |
@@ -204,9 +228,9 @@ Os testes dos esqueletos provam somente que falham claramente antes de I/O/consu
 | :--- | :--- | :--- |
 | A. Formato interno e entradas primárias | Sim, quando Gabriel pedir código | Testes de bytes/limites; k4/8/12; round-trip do codec/ID; erros de tamanho |
 | B. Folhas primárias e fluxo auxiliar em páginas reais | Sim para unidades isoladas; políticas completas seguem lacunas | SlottedPage + buffer real; slots/next; grupos começando no meio e atravessando páginas; pins liberados |
-| C. Arquivo persistente mínimo | Depois L02; builder limitado deve declarar seu alcance e ser aprovado como entrega parcial | Criar/carregar/scan/fetch/fechar/reabrir com registros reais, sem formato temporário escondido |
+| C. Arquivo persistente mínimo | Formato L02 aprovado; implementar e testar. Builder limitado deve declarar seu alcance | Criar/carregar/scan/fetch/fechar/reabrir com registros reais, sem formato temporário escondido |
 | D. Árvore multinível e acessos | Depois L03/L04, completando limites L05 | Separadores/mínimos corretos, igualdade/faixas e duplicatas entre folhas, grupos finais e reabertura |
-| E. Secundário completo e integração | Depois L02 e fechamento das dependências acima; L01 já fechada | Uma entrada por chave, referências e grupos completos, fetch no arquivo real e comparação com referência |
+| E. Secundário completo e integração | L01/L02 aprovadas; implementar e fechar L03–L05 para integração completa | Uma entrada por chave, referências e grupos completos, fetch no arquivo real e comparação com referência |
 
 Não reimplementar componentes já entregues quando avançar de etapa: estender e testar os mesmos formatos. Lacunas devem ficar localizadas, com seu ID e motivo, sem uma infraestrutura genérica de placeholders. Testes com dublês provam lógica isolada, não medições de I/O.
 

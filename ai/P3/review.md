@@ -38,3 +38,8 @@
 
 - **Achado confirmado antes da correção:** linha de acompanhamento do fan-out mantinha todas as capacidades de folhas como pendentes depois de D09 calcular o máximo físico secundário. Categoria: resumo desatualizado, gravidade baixa, revisor independente.
 - **Correção:** distinguir capacidade física secundária fechada, folhas primárias variáveis e preenchimento ainda aberto. Revisão conferiu offsets/capacidades e separação de livros versus convenção P2. Nenhum código alterado.
+
+## 28/11/2026 — Revisão do complemento binário de D10
+
+- **Achados confirmados antes da correção:** D10 ainda dizia que testes de bytes aguardavam aprovação, apesar do formato agora fechado; plano usava “referências >=2” para endereços de raiz/primeira folha, confundível com quantidade de RIDs (que pode ser1). Categoria: clareza/estado documental, baixa.
+- **Correção:** testes binários passam a pendentes de implementação; nomear root/first_leaf no limite>=2. Revisor conferiu32/40 B, offsets, vazio e fronteira com catálogo sem encontrar bloqueador. Nenhum teste de execução alterado.

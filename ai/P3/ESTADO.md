@@ -26,7 +26,7 @@
 
 ## Falta
 
-- Conteúdo lógico do bloco1 aprovado em D-P3-10; decidir sua especificação binária/validação, árvore vazia e ocupação/preenchimento. L01 fechada em D-P3-09: quantidade total secundária u32 LE de 4 B. Organização das listas auxiliares definida em D-P3-08. Internos/fan-out máximo D-P3-06 têm testes isolados; não há builder multinível.
+- Formato e validação básica do bloco1 aprovados em D-P3-10 complementada; implementar metadados/create/open. Decidir ocupação/preenchimento e demais itens L03–L05. L01 fechada em D-P3-09: quantidade total secundária u32 LE de 4 B. Organização das listas auxiliares definida em D-P3-08. Internos/fan-out máximo D-P3-06 têm testes isolados; não há builder multinível.
 - Alinhar rejeição de manutenção com P2 e retirada da variante incremental com P6. Nenhum desses ajustes foi realizado.
 - Implementar `BTreeFile` e `BTreeIndex` com os acessos necessários, persistência, estatísticas e testes.
 - Atualizar critérios das issues afetadas com autorização de Gabriel antes de qualquer escrita no GitHub.
@@ -52,7 +52,7 @@
 
 ## Decisões provisórias a rever
 
-- Nenhuma nova escolha técnica provisória. D-P3-01 a D-P3-10 têm escolhas aprovadas (D10 fecha conteúdo lógico, não todos os bytes de L02); L01 fechada; detalhes pendentes estão enumerados nos cartões e não devem ser preenchidos silenciosamente.
+- Nenhuma nova escolha técnica provisória. D-P3-01 a D-P3-10 têm escolhas aprovadas (D10 complementada fecha o formato/vazio/validação básica de L02); L01 fechada; detalhes pendentes estão enumerados nos cartões e não devem ser preenchidos silenciosamente.
 
 ## Testes e validação — histórico documental
 
@@ -96,3 +96,12 @@
 - L02 Parcial: detalhes binários, literal de identificação/versão, representação de vazio e validação concreta ainda abertos. Sem implementação, novo teste de execução, stage ou commit desta decisão.
 - Notion: item de metadados passou de Pendente a Parcial, com conteúdo lógico D10 aprovado e pendências físicas explícitas; Notas preservadas.
 - Revisão independente documental sem achados materiais: conferiu P1/P2, páginas locais do enunciado/SKS/E&N e limites das inferências. Links relativos e git diff --check passaram; sem execução de testes porque só houve documentação.
+
+## Complemento binário de D-P3-10 — 28/11/2026
+
+- Gabriel aprovou a recomendação32/40 B, BPT1, u8/u16/u32 LE, códigos privados e vazio sem folha. L02 fechada como decisão; implementação continua pendente, sem alegar integração pronta.
+- Catálogo confirmado sem os códigos novos: OrgSpec/IndexSpec/bool e Field.ftype, persistido como texto pelo catálogo. Traduzir para profile1/2/3 e key_type1…5 em P3; sem alteração em P2/contracts.
+- Vazio não significa zerar tudo nem ler bloco0: manter identificação/configuração e zerar apenas referências estruturais/altura/contagens. A carga criará os nós depois; falhas/publicação seguem L04.
+- Plano e Notion devem refletir Aprovada para metadados, Não implementada para seu código. Documentação apenas; sem stage/commit nesta etapa.
+- Notion atualizado: metadados Aprovada, implementação Não implementada, pendências L03–L05 separadas. Notas preservadas.
+- Conferidos offsets/struct32/40 e bytes de um exemplo vazio em script isolado; revisão independente corrigiu duas ambiguidades documentais, sem bloqueadores. Código não alterado; suíte de execução não repetida para esta documentação.
