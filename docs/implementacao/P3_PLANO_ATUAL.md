@@ -1,6 +1,6 @@
 # P3 — Especificação atual para implementação incremental
 
-Atualizada em 28/11/2026. Destinatário: agente que implementará P3 com Gabriel. **Especificação parcial, baseada nas escolhas aprovadas D-P3-01 a D-P3-10. Componentes isolados implementados; árvore completa ainda indisponível.** Substitui o roteiro anterior deste arquivo. O guia histórico `P3_arvore_bplus.md` não é fonte técnica atual.
+Atualizada em 28/11/2026. Destinatário: agente que implementará P3 com Gabriel. **Especificação parcial, baseada nas escolhas aprovadas D-P3-01 a D-P3-11. Componentes isolados implementados; árvore completa ainda indisponível.** Substitui o roteiro anterior deste arquivo. O guia histórico `P3_arvore_bplus.md` não é fonte técnica atual.
 
 ## 1. Como usar esta especificação
 
@@ -88,7 +88,7 @@ Controle little-endian; diretório cresce do início, entradas ocupam espaço a 
 - NOT UNIQUE: entrada = ID u32 big-endian de 4 B + mesmos bytes do registro. Na leitura, retirar prefixo antes de `codec.decode`.
 - Sem segunda cópia da chave, do RID ou do comprimento dentro da entrada. Acessar campo com o codec existente e obter sua chave ordenável; comparar ID depois na NOT UNIQUE.
 - Preencher slots em ordem de campo/ID. `insert_at(n_slots, entrada)` permite append lógico; ele não sabe ordenar os dados por conta própria.
-- Encaixe pela entrada inteira: máximo de registro `B−14` UNIQUE e `B−18` NOT UNIQUE; em B4096, 4082/4078 B. Erro RecordTooLarge para registro que ultrapasse o limite correspondente. Política de fechar página antes de cheia é L03.
+- Encaixe pela entrada inteira: máximo de registro `B−14` UNIQUE e `B−18` NOT UNIQUE; em B4096, 4082/4078 B. Erro RecordTooLarge para registro que ultrapasse o limite correspondente. Política aprovada em D11/§4.6: encher até próximo não caber, corrigir só último par se necessário.
 - RID público vem do bloco/slot da entrada, inclusive quando a entrada possui prefixo; fetch devolve somente o registro decodificado.
 
 ### 4.4 Folhas secundárias e auxiliares — D-P3-08
@@ -97,7 +97,7 @@ Folha: SlottedPage, uma entrada por chave, com esta ordem lógica de bytes:
 
 `encode_key(campo, valor) | quantidade TOTAL do grupo | início do grupo (bloco u32 + slot u16)`
 
-**L01 fechada por D-P3-09:** quantidade total u32 little-endian, 4 B, domínio 1…2³²−1; recusar excesso sem wrap. Entrada de `K+10` B: chave em0…K−1, quantidade emK…K+3, bloco u32 LE emK+4…K+7, slot u16 LE emK+8…K+9. Em B4096, máximos físicos de 227 entradas K4 e 185 K8; preenchimento ainda é L03. Isso autoriza o formato, não comprova sua implementação.
+**L01 fechada por D-P3-09:** quantidade total u32 little-endian, 4 B, domínio 1…2³²−1; recusar excesso sem wrap. Entrada de `K+10` B: chave em0…K−1, quantidade emK…K+3, bloco u32 LE emK+4…K+7, slot u16 LE emK+8…K+9. Em B4096, máximos físicos de 227 entradas K4 e 185 K8; preenchimento definido em D11/§4.6, ainda sem builder. Isso autoriza o formato, não comprova sua implementação.
 
 Auxiliar: SlottedPage, um `data.encode_ptr(ptr)` por slot, com tamanho `data.ptr_size`. Para os arquivos atuais são 6 B; não reimplementar a codificação do arquivo de dados. Posição inicial bloco/slot aponta para o arquivo do índice; os RIDs armazenados apontam para o arquivo de dados. São contextos diferentes.
 
@@ -154,6 +154,25 @@ Valores fora do domínio não podem truncar/wrap. Resto da página fora do cabe�
 
 Critérios para testes futuros: ida/volta dos três perfis; resumo persistido versus páginas reais; raiz folha/interna; key_idx2 no esquema `(dre,nome,cr)`; chave/perfil incompatíveis; duas chaves e cinco referências; NULL fora do secundário; leitura meta fria contada e pins liberados. Bytes/offsets acima já aprovados podem ser oráculo dos testes; validar resultado independentemente do escritor.
 
+### 4.6 Preenchimento denso e correção do fim — D-P3-11
+
+Política fixa na carga, não fator experimental. Sem reserva90% para inserções futuras: acrescentar até próximo não caber. Só corrigir o último par do nível/sequência se o último grupo estiver abaixo do mínimo. Não distribuir todas as páginas igualmente, nem confundir árvore balanceada (mesma profundidade das folhas) com igual ocupação.
+
+| Componente | Máximo/garantia | Mínimo não raiz e correção |
+| :--- | :--- | :--- |
+| Interno | F de D06, número de filhos | m=ceil(F/2). Se último r<m, repartir últimos F+r filhos em floor/ceil da metade; demais grupos ficam cheios |
+| Folha secundária | C_s=floor((B−10)/(K+10+4)), exigir>=1 | m=ceil(C_s/2). Mesma correção do último par por contagem de entradas fixas |
+| Folha primária, ambos os perfis | I0 UNIQUE/I4 NOT UNIQUE; E=min(codec.max_size+I,B−14); C_g=floor((B−10)/(E+4))>=1 | m=ceil(C_g/2). Encher pelos bytes reais, SEM limitar entradas a C_g. Se último r<m, transferir exatamente m−r entradas do fim da penúltima para início da última, mantendo ordem/IDs |
+| Auxiliar | Encaixe por bytes e data.ptr_size;408 RID6/slot4 em B4096 | Sem mínimo de nó; última pode ter qualquer quantidade positiva. Sem auxiliares se zero RIDs |
+
+C_g é cota garantida de pior caso por esquema/perfil, não máximo efetivo de registros por página. Prova em D11: uma página encerrada tem>=C_g entradas; a última corrigida fica com m, que sempre cabe; a anterior conserva>=C_g−m+1>=m. Não tentar igualar contagens variáveis, não prometer50% dos bytes nem usar C_g como bfr medido. Para aluno codec.max_size838: ambos os perfis têm C_g4/m2; primária fixa usa a mesma fórmula, sem outro layout. m não precisa ser persistido no bloco1: derivar de schema/codec/B e perfil.
+
+Exceções de raiz: uma folha não vazia pode ter menos que m; raiz interna2…F filhos. Se um nível tem apenas um filho, usar esse filho como raiz em vez de criar interno de um filho. Vazio segue D10. Ex.: internos [341,341,1]→[341,171,171]; folhas secundárias K8 [185,185,75]→[185,130,130]; primária C_g4, último par4/1→3/2, podendo o doador ter mais entradas reais.
+
+Finalizar correção das folhas ANTES de construir seus pais; fazer o mesmo em cada nível interno antes do superior. Separadores/minimos vêm dos grupos finais. Preservar os IDs já atribuídos e finalizar folhas compactas, sem slots apagados/holes; não usar tombstones para mover entradas. Só depois fixar RIDs externos e criar secundários. Não mover registros depois de publicar árvore pronta. Corrigir não altera n_leaf_entries nem cria página extra para resolver o último grupo; não altera domínio/formato dos RIDs. Estratégia para reter/reler o último par, descritores dos níveis, áreas/pins e publicação/falhas ainda é L04. Erros públicos/stats finais são L05.
+
+Oráculos futuros: limites de cada formato, teste do mínimo de TODA página não raiz, caudas r<m/r=m/r>m, C_g1, registros variáveis grandes/pequenos, nenhuma folha vazia, raiz exceção, ordem/IDs e ponteiros preservados, níveis/separadores após correção. Não escrever assert de50% de bytes para folha primária. Esta seção especifica construção; não é código já entregue.
+
 ## 5. Comportamentos a implementar e dependências
 
 | Componente | Passos / invariantes | Dependências / partes pendentes |
@@ -165,9 +184,9 @@ Critérios para testes futuros: ida/volta dos três perfis; resumo persistido ve
 | Igualdade/faixas primárias | Procurar início da faixa pelo campo; na NOT UNIQUE incluir/excluir todos os IDs de uma chave conforme os limites; seguir next até fim da faixa | Não inventar sentinelas persistidas; representação exata dos limites em memória e validação em L05 |
 | Scan primário | Percorrer folhas em ordem e emitir `(RID, registro)` sem vazar views; preservar identidade dos slots | Primeira folha/árvore vazia de L02; iteradores e pins em L04/L05 |
 | Leitura auxiliar | Procedimento da seção 4.4, retornando referências sem interpretar registros de dados | Formato da entrada fechado D09; política de erro/pins em L04/L05 |
-| Construção das folhas | Receber entradas ordenadas; IDs na primária NOT UNIQUE; ligações para a frente; limites de entrada | Política dos grupos finais/preenchimento L03; memória L04 |
-| Construção do secundário | Agrupar chaves iguais sem materializar implicitamente lista ilimitada; registrar primeiro slot e quantidade; gerar folhas distintas do fluxo auxiliar | L03/L04; formato fechado D09; não prometer algoritmo com memória limitada antes de defini-lo |
-| Construção dos níveis internos | A partir dos filhos, representar cada mínimo e bloco; construir de baixo para cima até raiz | Distribuição dos últimos grupos L03; armazenamento de descritores L04; publicar meta em L02 |
+| Construção das folhas | Receber entradas ordenadas; IDs na primária NOT UNIQUE; ligações para a frente; limites de entrada | Política D11 aprovada, implementar com memória/pins/publicação L04 |
+| Construção do secundário | Agrupar chaves iguais sem materializar implicitamente lista ilimitada; registrar primeiro slot e quantidade; gerar folhas distintas do fluxo auxiliar | D09/D11 aprovadas; fechar L04; não prometer algoritmo com memória limitada antes de defini-lo |
+| Construção dos níveis internos | A partir dos filhos, representar cada mínimo e bloco; construir de baixo para cima até raiz | Distribuição D11 aprovada; armazenamento de descritores/publicação L04; meta D10 aprovada |
 | create/open/close | Implementar chamadas reais do catálogo; persistir/reabrir o mesmo formato; limpar recursos | L02: não gravar um bloco1 inventado para declarar create/open prontos |
 | stats/recusa de manutenção | Cumprir forma consumida pelo catálogo/P4; recusar operações antes de alteração parcial | L05; não copiar expectativas de manutenção do guia antigo |
 
@@ -195,9 +214,9 @@ Contabilizar páginas de referências do secundário como auxiliares, não folha
 
 | ID | Falta decidir | Não fazer antes de fechar |
 | :--- | :--- | :--- |
-| L01 — Contador secundário — FECHADA | D-P3-09: u32 LE de 4 B, domínio1…2³²−1; formato K+10 B | Implementar formatos L01/L02; fechar L03–L05; não confundir decisão com código entregue |
+| L01 — Contador secundário — FECHADA | D-P3-09: u32 LE de 4 B, domínio1…2³²−1; formato K+10 B | Implementar formatos L01/L02; fechar L04/L05; não confundir decisão com código entregue |
 | L02 — Bloco1 e abertura — FECHADA como decisão | D-P3-10: BPT1,32/40 B, códigos privados, vazio sem folha e validação básica; §4.5 | Implementar e testar create/open/bytes; não alegar garantia de carga/publicação ou stats finais (L04/L05) |
-| L03 — Preenchimento/ocupação | Quanto ocupar folhas/internos e como distribuir últimos grupos/raiz com entradas variáveis; restrições para entradas grandes | Não adotar fill0.9/min_fill0.5 nem finalizar um builder multinível sem tratar grupos finais |
+| L03 — Preenchimento/ocupação — FECHADA como decisão | D11/§4.6: encaixe denso e correção só do último par; mínimos exatos fixos e conservador por esquema nas primárias; raiz e auxiliares com regras próprias | Implementar/testar regra aprovada; orçamento/publicação da construção L04 e API final L05 pendentes |
 | L04 — Construção e memória | Estratégia para descritores entre níveis, orçamento da carga, pins simultâneos, áreas para páginas e limpeza de falhas | Não guardar toda a árvore/grupo em listas por conveniência; não alegar respeito ao orçamento sem verificar |
 | L05 — Comportamento compartilhado | Recusa de mutação/recarga/reorganize, exceções/validação de referências e limites/NULL, semântica final das estatísticas e alinhamento de consumidores | Não remover contratos unilateralmente, fazer alterações parciais ou esconder falhas com respostas vazias |
 
@@ -229,8 +248,8 @@ Os testes dos esqueletos provam somente que falham claramente antes de I/O/consu
 | A. Formato interno e entradas primárias | Sim, quando Gabriel pedir código | Testes de bytes/limites; k4/8/12; round-trip do codec/ID; erros de tamanho |
 | B. Folhas primárias e fluxo auxiliar em páginas reais | Sim para unidades isoladas; políticas completas seguem lacunas | SlottedPage + buffer real; slots/next; grupos começando no meio e atravessando páginas; pins liberados |
 | C. Arquivo persistente mínimo | Formato L02 aprovado; implementar e testar. Builder limitado deve declarar seu alcance | Criar/carregar/scan/fetch/fechar/reabrir com registros reais, sem formato temporário escondido |
-| D. Árvore multinível e acessos | Depois L03/L04, completando limites L05 | Separadores/mínimos corretos, igualdade/faixas e duplicatas entre folhas, grupos finais e reabertura |
-| E. Secundário completo e integração | L01/L02 aprovadas; implementar e fechar L03–L05 para integração completa | Uma entrada por chave, referências e grupos completos, fetch no arquivo real e comparação com referência |
+| D. Árvore multinível e acessos | D11/L03 aprovada; fechar L04 e completar limites L05 | Separadores/mínimos corretos, igualdade/faixas e duplicatas entre folhas, grupos finais e reabertura |
+| E. Secundário completo e integração | L01/L02 aprovadas; implementar e fechar L04/L05 para integração completa | Uma entrada por chave, referências e grupos completos, fetch no arquivo real e comparação com referência |
 
 Não reimplementar componentes já entregues quando avançar de etapa: estender e testar os mesmos formatos. Lacunas devem ficar localizadas, com seu ID e motivo, sem uma infraestrutura genérica de placeholders. Testes com dublês provam lógica isolada, não medições de I/O.
 
@@ -246,6 +265,6 @@ Não reimplementar componentes já entregues quando avançar de etapa: estender 
 
 ## 10. Fontes e acompanhamento
 
-Os cartões D-P3-01…10 contêm as justificativas: enunciado vigente, SKS §§13.2.2,14.3.1,14.3.5,14.4.1,14.4.4 e E&N §§17.1.3,17.3.2,17.6.1–2, mais decisões/código de P1/P2. Arquitetura/contratos existentes definem consumidores; divergências estão explicitadas acima, não resolvidas por copiar o guia antigo.
+Os cartões D-P3-01…11 contêm as justificativas: enunciado vigente, SKS §§13.2.2,14.3.1,14.3.5,14.4.1,14.4.4 e E&N §§17.1.3,17.3.2,17.6.1–2, mais decisões/código de P1/P2. Arquitetura/contratos existentes definem consumidores; divergências estão explicitadas acima, não resolvidas por copiar o guia antigo.
 
 [Mapa de decisões no Notion](https://app.notion.com/p/4269ab021b6d81508de1d7317021236f): mesmos 23 itens/cinco grupos, com estado da decisão separado da implementação. A entrega parcial acima não aprova as lacunas; o estado executável deste documento é mais específico que o estado amplo de decisão no mapa.

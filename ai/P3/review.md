@@ -49,3 +49,8 @@
 - **Achado confirmado antes da correção:** D10 já fecha vazio/uma folha e reconhecimento por contexto (com D06/D08), mas os dois itens continuavam Pendentes. Outros registros mantinham layout/separadores/metadados como não decididos, além de ignorarem testes isolados já executados. Categoria: sincronização documental incompleta.
 - **Correção planejada:** reconciliar cada item com D01–D10 e o código/testes atuais; atualizar propriedades e corpo, preservar Notas, separar decisões de implementação e manter L03–L05 abertos. A proposta de preenchimento mais recente não foi aprovada.
 - **Resultado da auditoria:**23 itens conferidos,15 corrigidos com confirmação de sucesso das atualizações de propriedades/corpo; aprovações relacionadas explicitadas em D10. Itens realmente abertos preservados. Validação por confronto documental e git diff --check; não se aplica teste de execução.
+
+## 28/11/2026 — Revisão de D11 e referências antigas de acompanhamento
+
+- **Revisão independente matemática:** sem defeito encontrado na prova de encaixe/contagem, mínimos, exceções de raiz e preservação de IDs/RIDs finais. Revisão de fontes também sem achados materiais; livros/P2 conferidos e adaptação variável identificada como nossa.
+- **Achado confirmado antes da correção:** resumos antigos ainda chamavam layouts/metadados/ocupação de pendentes após D06–D11, e tabela de ponteiros extras não refletia as exclusões já aprovadas. Categoria: sincronização documental baixa. Linha principal de ocupação apontada pelo revisor já havia sido atualizada durante a revisão; resíduos relacionados serão corrigidos por remissão aos cartões atuais.

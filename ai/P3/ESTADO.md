@@ -26,7 +26,7 @@
 
 ## Falta
 
-- Formato e validação básica do bloco1 aprovados em D-P3-10 complementada; implementar metadados/create/open. Decidir ocupação/preenchimento e demais itens L03–L05. L01 fechada em D-P3-09: quantidade total secundária u32 LE de 4 B. Organização das listas auxiliares definida em D-P3-08. Internos/fan-out máximo D-P3-06 têm testes isolados; não há builder multinível.
+- Formato e validação básica do bloco1 aprovados em D-P3-10 complementada; implementar metadados/create/open. D11 fecha ocupação/preenchimento L03; decidir memória/construção/publicação e comportamentos finais L04/L05. L01 fechada em D-P3-09: quantidade total secundária u32 LE de 4 B. Organização das listas auxiliares definida em D-P3-08. Internos/fan-out máximo D-P3-06 têm testes isolados; não há builder multinível.
 - Alinhar rejeição de manutenção com P2 e retirada da variante incremental com P6. Nenhum desses ajustes foi realizado.
 - Implementar `BTreeFile` e `BTreeIndex` com os acessos necessários, persistência, estatísticas e testes.
 - Atualizar critérios das issues afetadas com autorização de Gabriel antes de qualquer escrita no GitHub.
@@ -52,7 +52,7 @@
 
 ## Decisões provisórias a rever
 
-- Nenhuma nova escolha técnica provisória. D-P3-01 a D-P3-10 têm escolhas aprovadas (D10 complementada fecha o formato/vazio/validação básica de L02); L01 fechada; detalhes pendentes estão enumerados nos cartões e não devem ser preenchidos silenciosamente.
+- Nenhuma nova escolha técnica provisória. D-P3-01 a D-P3-11 têm escolhas aprovadas (D10 complementada fecha o formato/vazio/validação básica de L02); L01 fechada; detalhes pendentes estão enumerados nos cartões e não devem ser preenchidos silenciosamente.
 
 ## Testes e validação — histórico documental
 
@@ -113,3 +113,13 @@
 - Removidas falsas pendências de layout, desempate, metadados e separadores já definidos; implementação parcial refletida como Base disponível onde há helpers testados.
 - Permanecem abertas ocupação/preenchimento, memória/áreas/construção e comportamento/integração L03–L05. Estatísticas públicas/acessos e casos de incompatibilidade não foram fechados por inferência. Nenhuma aprovação da proposta recente de ocupação.
 - Referência cruzada adicionada a D10 para evitar atualizar só o item principal de metadados na próxima sincronização. Nenhum código/raw/teste alterado, sem stage/commit.
+
+## D-P3-11 — Carga densa e último par, 28/11/2026
+
+- Gabriel aprovou enchimento local, correção só do último par e mínimo conservador; pediu prova e base nos livros. D11 registra fontes e separa a adaptação variável da garantia clássica fixa.
+- Internos minceil(F/2), folhas secundárias minceil(C_s/2); corrigir último par por contagem quase igual. Raiz exceção. Primárias C_g pela entrada máxima+slot, mínimoceil(C_g/2), mover só m−r registros; C_g não limita máximo real nem é bfr medido. Auxiliares sem mínimo de nó.
+- L03 fechada como decisão, implementação pendente. L04/L05 continuam abertos. Construir pais depois das correções, preservar IDs e não publicar RIDs antes da posição final.
+- Plano atualizado; nenhuma implementação/teste de produção ou contrato de colega alterado. Sem stage/commit automático.
+- Duas revisões independentes conferiram prova/fontes sem defeito material. Resumos antigos de pendência e invariantes de compactação alinhados ao ajuste de cauda antes da publicação.
+- Validação matemática isolada de233.456 sequências de pesos e caudas fixas C1…512: encaixe, ordem e mínimos preservados. Não é teste de um builder de produção; nenhum código/teste de execução foi criado.
+- Notion: ocupação/preenchimento passou a Aprovada, implementação Não implementada; sete itens relacionados sincronizados em propriedades/corpo, sem alterar Notas. L04/L05 continuam abertos.

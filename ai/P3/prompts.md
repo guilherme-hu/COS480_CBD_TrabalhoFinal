@@ -101,3 +101,9 @@
 - **Pedido:** Gabriel apontou Árvore vazia ou com uma folha ainda pendente apesar de D10; pediu corrigir esse e outros itens resolvidos e limpar Falta definir.
 - **Atuação:** auditados23 itens contra D01–D10 e implementação atual;15 registros atualizados em propriedades/corpo, três estados fechados e pendências antigas removidas. Notas e estrutura preservadas. D10 registra os itens relacionados que também fecha.
 - **Limite:** não transformar tarefas de implementação em decisões abertas nem aprovar ocupação/memória/erros/estatísticas públicas ainda não escolhidos. Sem código, stage ou commit.
+
+## 28/11/2026 — Codex — registrar D11 com prova de correção local
+
+- **Pedido:** Gabriel escolheu o preenchimento proposto, perguntou se basta corrigir o último par e pediu explicar/provar a metade conservadora, com fundamento nos livros e registro no repo.
+- **Atuação:** D11 separa interno/folhas fixas/primárias variáveis/auxiliares; carga densa do SKS e mínimos clássicos inspiram adaptação por codec.max_size. Demonstra C_g por página encerrada, encaixe de m e doador>=m; máximo mínimo garantido local por2m<=C_g+1. Plano/estado/estudo/Notion devem refletir aprovação sem implementação.
+- **Limite:** não garantir50% dos bytes, não limitar quantidade real de registros a C_g e não escolher orçamento/áreas/publicação L04 nem API L05 por inferência. Sem código, stage ou commit.
