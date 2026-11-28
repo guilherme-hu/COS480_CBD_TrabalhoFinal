@@ -43,3 +43,9 @@
 
 - **Achados confirmados antes da correção:** D10 ainda dizia que testes de bytes aguardavam aprovação, apesar do formato agora fechado; plano usava “referências >=2” para endereços de raiz/primeira folha, confundível com quantidade de RIDs (que pode ser1). Categoria: clareza/estado documental, baixa.
 - **Correção:** testes binários passam a pendentes de implementação; nomear root/first_leaf no limite>=2. Revisor conferiu32/40 B, offsets, vazio e fronteira com catálogo sem encontrar bloqueador. Nenhum teste de execução alterado.
+
+## 28/11/2026 — Auditoria dos 23 itens do mapa Notion
+
+- **Achado confirmado antes da correção:** D10 já fecha vazio/uma folha e reconhecimento por contexto (com D06/D08), mas os dois itens continuavam Pendentes. Outros registros mantinham layout/separadores/metadados como não decididos, além de ignorarem testes isolados já executados. Categoria: sincronização documental incompleta.
+- **Correção planejada:** reconciliar cada item com D01–D10 e o código/testes atuais; atualizar propriedades e corpo, preservar Notas, separar decisões de implementação e manter L03–L05 abertos. A proposta de preenchimento mais recente não foi aprovada.
+- **Resultado da auditoria:**23 itens conferidos,15 corrigidos com confirmação de sucesso das atualizações de propriedades/corpo; aprovações relacionadas explicitadas em D10. Itens realmente abertos preservados. Validação por confronto documental e git diff --check; não se aplica teste de execução.

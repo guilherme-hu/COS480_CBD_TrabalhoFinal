@@ -95,3 +95,9 @@
 - **Pedido:** Gabriel aprovou a proposta binária e vazio sem folha; pediu complementar D10 e fechar o item Notion, justificando zeros, e verificar se profile/key_type já pertencem ao catálogo ou exigem mudança nele.
 - **Atuação:** conferidos contratos, Catalog.table/create/_attr_row e tipos; códigos privados são tradução de P3 dos objetos de P2. D10/plano/estado/estudo e Notion atualizados, sem mudar catálogo, contratos, código ou raw.
 - **Limite:** decisão de formato/validação básica fechada; implementação e L03–L05 pendentes. Referência a commit interpretada como complemento documental; nenhum commit/stage automático.
+
+## 28/11/2026 — Codex — reconciliar todos os itens do mapa Notion
+
+- **Pedido:** Gabriel apontou Árvore vazia ou com uma folha ainda pendente apesar de D10; pediu corrigir esse e outros itens resolvidos e limpar Falta definir.
+- **Atuação:** auditados23 itens contra D01–D10 e implementação atual;15 registros atualizados em propriedades/corpo, três estados fechados e pendências antigas removidas. Notas e estrutura preservadas. D10 registra os itens relacionados que também fecha.
+- **Limite:** não transformar tarefas de implementação em decisões abertas nem aprovar ocupação/memória/erros/estatísticas públicas ainda não escolhidos. Sem código, stage ou commit.

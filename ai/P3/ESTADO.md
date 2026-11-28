@@ -105,3 +105,11 @@
 - Plano e Notion devem refletir Aprovada para metadados, Não implementada para seu código. Documentação apenas; sem stage/commit nesta etapa.
 - Notion atualizado: metadados Aprovada, implementação Não implementada, pendências L03–L05 separadas. Notas preservadas.
 - Conferidos offsets/struct32/40 e bytes de um exemplo vazio em script isolado; revisão independente corrigiu duas ambiguidades documentais, sem bloqueadores. Código não alterado; suíte de execução não repetida para esta documentação.
+
+## Auditoria completa do mapa Notion — 28/11/2026
+
+- Consultados os23 itens; corrigidos15 registros, propriedades e corpo, preservando Notas, nomes, ordem e grupos.
+- Passaram a Aprovada: Árvore vazia ou com uma folha (D10), Reconhecer cada tipo de página (D06/D08/D10) e Fan-out e capacidade quanto aos critérios/máximos (D06/D07/D09). Capacidade variável depende dos bytes reais; não confundir regra definida com fator de blocagem medido.
+- Removidas falsas pendências de layout, desempate, metadados e separadores já definidos; implementação parcial refletida como Base disponível onde há helpers testados.
+- Permanecem abertas ocupação/preenchimento, memória/áreas/construção e comportamento/integração L03–L05. Estatísticas públicas/acessos e casos de incompatibilidade não foram fechados por inferência. Nenhuma aprovação da proposta recente de ocupação.
+- Referência cruzada adicionada a D10 para evitar atualizar só o item principal de metadados na próxima sincronização. Nenhum código/raw/teste alterado, sem stage/commit.
