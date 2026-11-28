@@ -10,11 +10,12 @@ preteridas, o motivo e o cartão de origem. Os cartões estão em
 blocos, os impactos e o teste que confirma o efeito. A seção seguinte, gerada,
 lista todos os cartões com o seu status.
 
-> **Situação em 19/11.** Os cartões de P1 e P6 estão no `main`. Os do P4 estão na
-> branch `p4/67-fechamento`. P2, P3 e P5 ainda não registraram cartões. Nas linhas
+> **Situação em 28/11.** Os cartões de P1, P2, P4, P5 e P6 estão no `main` e todos
+> são citados abaixo. Só a P3 (B+) ainda não registrou cartões. Nas linhas
 > marcadas **cartão pendente**, o texto descreve o projeto atual do guia da parte
-> e ainda não tem a comparação registrada pelo dono. Nenhuma decisão da P6 está
-> provisória.
+> e ainda não tem a comparação registrada pelo dono. Os exemplos numéricos usam
+> os volumes atuais em B = 4096 (`aluno` = 1 664 blocos, `inscricao` = 3 449,
+> `results/base_stats.csv`) e $M = 64$. Nenhum cartão está provisório.
 
 ## Tamanhos de bloco
 
@@ -113,24 +114,22 @@ lista todos os cartões com o seu status.
 | Validação de cada resultado por (contagem, soma de `hash_value` da chave lógica) contra o SQLite | comparar as saídas inteiras; XOR; hash da tupla inteira | Valida em memória constante, independe da ordem da saída e detecta falta, sobra, duplicata e par trocado. Limitação: uma coluna errada fora da chave não é detectada. | D-P6-05 |
 | "Índice secundário clustering" (§4.2) lido como B+ NOT UNIQUE com os ponteiros de cada chave agrupados | *clustering index* de livro; secundário sobre tabela agrupada; ponteiros ordenados | É a estrutura que o enunciado descreve. O termo dos livros (*clustering index* do E&N: arquivo ordenado pelo campo NOT UNIQUE) também é medido: é a linha B+ primária em `cr`. Assim o relatório mostra as duas leituras com número. | D-P6-09 |
 
-> Os cartões do P4 (D-P4-01 a D-P4-03) estão na branch `p4/67-fechamento` e entram no
-> índice abaixo quando o PR do P4 for mesclado.
+### Hash join e sort-merge
 
-## Escolhas da P5 — hash join e sort-merge
-
-Os cartões abaixo registram as escolhas confirmadas ou delegadas por Enzo.
-Os testes com heap, hash e ordenação externa usam a pilha real. Os caminhos
-B+ permanecem validados por contrato até a integração da organização P3.
+Detalhe das escolhas da P5 (sete delas decididas por delegação do integrante,
+como registram os cartões). Os testes com heap, hash e ordenação externa usam a
+pilha real; os caminhos B+ seguem validados só por contrato até a B+ da P3
+entrar no `main`.
 
 | Escolha | Preterida(s) | Por quê | Cartão |
 | :--- | :--- | :--- | :--- |
-| Construtor automático pelo menor número de blocos; execução direta quando cabe em M−2 páginas e GRACE nos demais casos; orientação forçada preservada | Sempre particionar; hash híbrido | Para curso (2 blocos) e aluno (1.962), M=64 permite custo teórico direto de 1.964 transferências, em vez de aproximadamente 5.892 antes de arredondamentos. Detectar excesso antes de emitir resultados permite abandonar uma estimativa incorreta sem duplicar a saída. | D-P5-01 |
-| Fan-out min(M−1,ceil(1,2×b_build/(M−2))), seed distinta por nível e limite de três níveis; depois laço em blocos | Sempre M−1; dividir sem folga; recursão ilimitada | Uma página WORK fica para ler a entrada temporária. Com 1.962 blocos e M=64, 38 partições deixam cerca de 52 blocos por partição em média. A repetição de uma única chave não é resolvida por outra seed: o laço garante término, ao custo de releituras do outro lado. | D-P5-02 |
+| Construtor automático: o lado de menos blocos. Execução direta quando ele cabe em $M - 2$ páginas e GRACE nos demais casos; orientação forçada preservada | sempre particionar; hash híbrido | Em `curso` (2 blocos) $\bowtie$ `aluno` (1 664), a execução direta custa $b_r + b_s$ = 1 666 transferências, contra cerca de $3(b_r + b_s)$ = 4 998 particionando. O excesso de memória é detectado antes de emitir resultados, então uma estimativa errada é abandonada sem duplicar a saída. | D-P5-01 |
+| Fan-out $\min(M - 1, \lceil 1{,}2 \cdot b_{build} / (M - 2) \rceil)$, seed distinta por nível e limite de três níveis; depois, laço em blocos | sempre $M - 1$; dividir sem folga; recursão ilimitada | Uma página WORK fica para ler a entrada temporária. Com `aluno` como construtor (1 664 blocos), são 33 partições de cerca de 51 blocos, que cabem em $M - 2 = 62$. Repetir uma única chave não se resolve com outra seed: o laço garante o término, ao custo de releituras do outro lado. | D-P5-02 |
 | Em N1, capacidade lógica pelo bfr fornecido pelo dublê, herdado nas partições | Esperar as dependências reais | Permite testar reservas, recursão e fechamento sem implementar a parte dos colegas. Não prova ocupação em bytes de registros variáveis; a amostragem e os testes físicos continuam pendentes antes de medições. | D-P5-03 |
-| Custo pelo mesmo plano, com distribuição uniforme e termos básicos e de arredondamento separados | Fórmula básica sem arredondamento | Uma rodada usa 3(b_r+b_s)+4n; para aluno e inscricao são 19.650+152=19.802 transferências teóricas. `Cost.formula` explicita os termos e a falta de previsão de skew/cache; comparação ±10% só poderá ser feita com a pilha real. | D-P5-04 |
+| Custo calculado pelo mesmo plano do operador, com distribuição uniforme e os termos básico e de arredondamento separados | fórmula básica sem arredondamento | Uma rodada custa $3(b_r + b_s) + 4P$: em `aluno` $\bowtie$ `inscricao`, $3 \times 5\,113 + 4 \times 33$ = 15 339 + 132 = 15 471 transferências estimadas. `Cost.formula` mostra os termos e diz que skew e cache não são previstos; a comparação com o medido sai da rodada com a pilha real. | D-P5-04 |
 | Plano vazio por n_records=0 em qualquer lado, inclusive quando há blocos retidos | Inferir vazio só por n_blocks=0; varrer antes | Uma tabela vazia pode continuar com páginas alocadas após remoções. Usar a contagem de registros no mesmo plano do operador e do custo evita rejeitar bfr=0 e elimina a previsão de transferências para uma execução sem scans. Depende de estatísticas atualizadas. | D-P5-05 |
 | Limite N1 floor((M−2)×max(1,bfr)), com bfr positivo e finito | Limite original que pode virar zero em tabela esparsa | Com M=3 e bfr=0,5, a regra anterior rejeitava um registro armazenável. A blocagem não estendida garante que um registro aceito caiba numa página. O ajuste não muda a reserva e não substitui validação de bytes em N2. | D-P5-06 |
-| Depois dos atalhos vazio/direto, dois PRIMARY HASH com N ou seed diferentes usam GRACE comum | Aproveitar um deles e particionar só o outro | Segue o critério de aceite da #65 e mantém explícita a exigência de compatibilidade para bucket-join. A alternativa seria correta com alinhamento adequado e poderia reduzir a estimativa de 19.802 para 15.802 no exemplo de 1.962 e 4.588 blocos/n=38, mas exigiria revisar o aceite com o grupo. São estimativas, não medições. | D-P5-07 |
+| Depois dos atalhos vazio/direto, dois PRIMARY HASH com N ou seed diferentes usam GRACE comum | Aproveitar um deles e particionar só o outro | Segue o critério de aceite da #65 e deixa explícito que o bucket-join exige N e seed iguais. A alternativa seria correta com o alinhamento adequado e baixaria a estimativa de `aluno` $\bowtie$ `inscricao` de 15 471 para $1\,664 + 3 \times 3\,449 + 2 \times 33$ = 12 077 transferências (aproveitando o hash de `aluno`), mas exigiria rever o critério de aceite com o grupo. São estimativas, não medições. | D-P5-07 |
 | Alinhar por bucket_of%n_h e limitar n_h a N e M−1 | Aplicar novo hash aos dois lados | A igualdade leva ao mesmo bucket físico e ao mesmo grupo. O único temporário vem do lado sem hash primário. | D-P5-08 |
 | Laço em blocos quando par alinhado excede a memória | Reparticionar o par | Evita gravar buckets no caso compatível. Skew pode aumentar releituras. | D-P5-09 |
 | Espaço WORK por bytes codificados e slots e teto por registros | Usar média de bfr sozinha | Mede o espaço útil da página e trata registros variáveis. Contagens do arquivo evitam decidir vazio com analyze antigo. | D-P5-10 |

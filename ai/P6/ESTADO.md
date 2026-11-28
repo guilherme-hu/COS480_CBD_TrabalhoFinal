@@ -41,8 +41,10 @@ ser apagados.
   (a camada 4 do P1 já entrou em 19/11).
 - #25 (consolidar as decisões no relatório): capítulo 2 escrito por item do enunciado §7.2.2.a
   (organização escolhida pelo integrante em 19/11) e índice gerado `gerado/decisoes.md`.
-  Faltam os cartões de P2 (#62), P3 (#44/#63), P5 (#71) e o PR do P4 (#67); lacunas
-  comentadas nas issues em 19/11. Linhas "cartão pendente" trocam pelo id quando chegarem.
+  Em 28/11 (branch `p6/25-decisoes-relatorio`): todos os 59 cartões de P1, P2, P4, P5 e P6
+  citados; a seção solta da P5 virou subseção de "Demais escolhas", com os exemplos
+  recalculados nos volumes atuais (aluno 1 664, inscricao 3 449). Falta só a P3 (#44/#63,
+  cobrada em 19/11 na #63): 3 linhas "cartão pendente" (nó da B+, (chave, seq), fan-out).
   Lacuna própria fechada em 19/11: D-P6-11 (campos de ordenação, plano físico da #5).
 - #16, #17 experimentos de justificativa (#19 já tem a lista; falta medir com a pilha real); #18 revisores independentes;
   #20–#23 rodada final e análise; #24–#27 relatório e fechamento.
