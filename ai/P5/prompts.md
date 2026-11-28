@@ -1,5 +1,14 @@
 # Registro de prompts — P5
 
+## 28/11/2026 — Revisão para a apresentação, Claude Code (Claude Opus 5.5)
+
+- Pedido de Enzo: continuar a p5/entrega, fazer toda a parte P5 e tomar as decisões por ele, com base no SKS e no E&N (capítulos da parte) e levando em conta o Trabalho 3 (perguntas da arguição: SKS caps. 17–19, E&N caps. 20–22). Cada decisão, antiga e nova, justificada em `Enzo_decisoes.md`.
+- Situação encontrada: código da P5 já no `main` (d1e450c); B+ do P3 (#49) ainda é esqueleto em `origin/p3/44-btree-bulk-loading`, então a integração B+ continua bloqueada.
+- Conferidos no PDF: SKS §13.5 (pp. 604–609), §15.4–15.5 (pp. 701–718) e sumário dos caps. 17–19; E&N §18.4 J3/J4 (pp. 669–670) e sumário dos caps. 18–22.
+- Achados: R-P5-12 (números do estimador antigo), R-P5-13 (citação da folga de 20%) e R-P5-14 (justificativa falsa em D-P5-11). Registrados antes das correções.
+- Decisões novas sob delegação: D-P5-15 (manter a divisão de WORK; materialização seletiva documentada) e D-P5-16 (operadores neutros quanto à política; experimento LRU×MRU×toss em `experimento_politica.py`).
+- Nenhuma mudança de código de produção. Nenhum push, PR ou escrita no GitHub sem pedido.
+
 ## 27/11/2026 — Entrega integrada, Codex (GPT-6)
 
 - Pedido de Enzo: completar a parte P5 e tomar as decisões por ele, consultando os dois livros anexos e usando o Trabalho 3 para estudo de apresentação. Cada escolha anterior e nova deve estar justificada em Enzo_decisoes.md.

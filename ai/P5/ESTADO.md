@@ -1,6 +1,8 @@
-# Estado da parte P5 · 27/11/2026
+# Estado da parte P5 · 28/11/2026
 
 ## Pronto
+
+- 28/11: código da P5 já está no `main` (d1e450c). Sessão de revisão para a apresentação: R-P5-12/13/14 corrigidos na documentação (números de B=4096 do `base_stats.csv` atual, citação da folga de 20% e justificativa de D-P5-11). Cartões novos D-P5-15 (sort-merge: dividir WORK mantido, materialização seletiva quantificada) e D-P5-16 (política neutra, experimento LRU×MRU×toss em `experimento_politica.py`). `Enzo_decisoes.md` reescrito com o roteiro do Trabalho 3. Nenhuma mudança de código de produção.
 
 - Worktree p5/entrega, base baae948 de origin/main. P1, P2 e P4 reais disponíveis. Worktrees intermediárias preservadas.
 - #61: GRACE, build automático/r/s, recursão, skew, nulos, vazio, teto em registros/bytes e cleanup. N1, N2 e base universitária N3 executados.
@@ -27,9 +29,11 @@
 
 ## Pendências de integração
 
-- A B+ real da #49 está ausente no checkout. Repetir a matriz física a–e e as contagens B+ com P3. Os casos já ordenados e mistos têm testes de contrato com dublê de B+ e adaptador P4 real.
+- A B+ real da #49 continua ausente: em 28/11, `origin/p3/44-btree-bulk-loading` só tem esqueleto (nó, core e interfaces). Repetir a matriz física a–e e as contagens B+ com P3. Os casos já ordenados e mistos têm testes de contrato com dublê de B+ e adaptador P4 real.
 - M=3 com duas entradas não ordenadas não é aplicável sob a interface P4, que demanda três páginas por sort. A bancada registra N/A. Medição do estresse com dois heaps usa M=6, e o caso misto em M=3 tem teste de lógica.
 - Verificar a execução após eventual integração no main e fechar issues pelo fluxo do grupo. A entrega atual está no worktree local.
+- Issues #61, #65, #66, #68, #69 e #71 seguem abertas no GitHub, embora o código esteja no `main`; fechá-las depende do Enzo.
+- Se houver nova rodada de medições, avaliar implementar D-P5-15 opção C (materializar o lado menor, escolhido por custo).
 - Nenhum cartão provisório. D-P5-03 registra o primeiro limite lógico, revisto por D-P5-06 e completado fisicamente por D-P5-10.
 
 ## Armadilhas e verificações

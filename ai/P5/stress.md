@@ -1,5 +1,25 @@
 # Ensaios e comparação de versões — P5
 
+## Política de substituição — LRU × MRU × toss, 28/11/2026
+
+Script: [experimento_politica.py](experimento_politica.py). Pilha real, B=2048,
+`eng.cold()`, um registro CHAR(1200) por página. "Balanceado" usa os dados de
+`test_costs` (180+360 blocos, M=20). "Skew" usa 40 registros com chave 7 no
+construtor (40 blocos > M−2=4, M=6), o que força três níveis e o laço em blocos.
+
+| Cenário | Operador | LRU | LRU+toss | MRU | MRU+toss |
+| :--- | :--- | ---: | ---: | ---: | ---: |
+| Balanceado | hash_join (GRACE) | 1.080+540 = 1.620 | 1.618 | 1.618 | 1.619 |
+| Balanceado | sort_merge_join | 1.620+1.080 = 2.700 | 2.680 | 1.595+1.061 = 2.656 | 2.675 |
+| Skew | hash_join (laço) | 273+212 = 485 | 484 | 484 | 482 |
+
+Leitura: diferenças de 0,1% a 1,6%. Cada bloco é lido uma vez por passada,
+então a política tem pouco reuso para explorar. No sort-merge, o MRU economiza
+25 leituras (hits em páginas de runs ainda no buffer) e 19 gravações (páginas
+sujas de runs descartadas antes de serem expulsas). No skew, a
+partição de sondagem tem um bloco, então não houve *sequential flooding*.
+Base de D-P5-16.
+
 ## Pilha real, 27/11/2026
 
 Seed 480, bloco de 2.048 B, uma linha com CHAR(1200) por bloco. O mestre
