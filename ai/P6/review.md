@@ -664,3 +664,16 @@ Na primeira redação, três afirmações não batiam com as tabelas:
 
 As três foram corrigidas antes do PR.
 
+## Revisão das decisões provisórias com o integrante — 29/11
+
+### D-P6-17 citava "volumes do enunciado" (médio, erro do agente)
+- **Errado:** o cartão, o capítulo 2, o `ESTADO.md` e o estudo diziam que a escala 1 são "os
+  volumes do enunciado". A proposta (§6.4) deixa os volumes a critério do grupo. O que ela pede
+  é que as tabelas pequenas caibam inteiras na área de buffer reservada e as grandes não
+  (§5.1.2, §6.2).
+- **Como foi achado:** o integrante pediu que a D-P6-17 seguisse "explicitamente o que é pedido
+  na proposta". Ao reler a proposta para isso, o agente viu que a afirmação não tinha base.
+- **Correção:** o cartão foi reescrito em torno do critério da proposta, com a correção
+  registrada no próprio cartão. Capítulo 2, `ESTADO.md` e estudo também foram corrigidos, e
+  nenhum número mudou.
+

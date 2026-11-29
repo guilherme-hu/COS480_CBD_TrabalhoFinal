@@ -378,3 +378,15 @@ Ferramenta: Claude Code, modelo Claude Opus 5.5.
     `ESTADO.md` final (tudo fechado; 3 provisórias a rever), `post_mortem.md` com números reais
     e estudo da rodada final. P1 avisado na #72.
 
+15. Pedido do usuário (29/11): "oq precisamos ver das decisoes provisorias". Respostas:
+    - D-P6-15: "pode manter como esta mas deixar explicito no relatorio que a escolha foi por
+      conta da consistencia de ser sempre a menor contagem, e poe como observacao mesmo que os
+      livros falem o oposto, a diferenca foi pequena e preferimos isso";
+    - D-P6-16: confirmada;
+    - D-P6-17: "segue explicitamente o que eh pedido na proposta", com a decisão documentada
+      explicitamente.
+
+    Resultado: os três cartões passaram a `decidida`. A observação da D-P6-15 entrou no cartão,
+    no capítulo 2 e no capítulo 5. A D-P6-17 foi reescrita pelo critério da proposta (§5.1.2,
+    §6.2, §6.4), corrigindo o "volumes do enunciado" do agente (`review.md`).
+

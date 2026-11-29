@@ -22,7 +22,6 @@ A rodada final em escala 1 está versionada, e o relatório técnico (PDF de 26 
 - Nada.
 
 ## Falta
-- **Rever com o integrante as decisões provisórias** D-P6-15, D-P6-16 e D-P6-17 (abaixo).
 - Fora da P6: P1 consolida os post-mortems (#72); slides e ensaio (#73, PR #117 em rascunho, do P2).
 
 
@@ -71,8 +70,6 @@ A rodada final em escala 1 está versionada, e o relatório técnico (PDF de 26 
   contagem da suíte; conte numa worktree limpa.
 
 ## Decisões provisórias a rever
-- **D-P6-15** (política por operação): regra aplicada pelo agente. O ponto a discutir é se
-  diferenças ≤ 0,3% (hash join, sort-merge) devem virar LRU (opção C do cartão).
-- **D-P6-16** (janela das 3 últimas repetições): adotada para a rodada não gastar 10 repetições
-  por um tempo fora da curva.
-- **D-P6-17** (escala 1): os volumes do enunciado, 33,5 min de rodada.
+- Nenhuma. D-P6-15 (A, menor contagem por consistência, com a divergência do livro registrada),
+  D-P6-16 (janela das 3 últimas) e D-P6-17 (escala 1, critério da proposta §5.1.2/§6.2) foram
+  revistas com o integrante em 29/11.

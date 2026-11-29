@@ -118,6 +118,17 @@ parte das releituras do interno. No indexado, o LRU guarda os níveis de cima da
 de *flooding* (DATA logo abaixo do tamanho do interno), o MRU lê uma fração pequena do que o LRU
 lê, que é o exemplo clássico do SKS §13.5.1.
 
+**Por que MRU no hash join e no sort-merge (D-P6-15).** A regra do grupo é a mesma para toda
+operação: vale a política de menor contagem de blocos, sem limiar de empate. A escolha é por
+**consistência**: a contagem é exata, e qualquer limiar seria uma segunda regra arbitrária. Por
+essa regra, o hash join e o sort-merge ficaram com MRU.
+
+> **Observação.** Os livros tratam o LRU como a política geral e recomendam o MRU só para
+> releituras como as do nested-loop (SKS §13.5.1). No hash join e no sort-merge a diferença
+> medida a favor do MRU é pequena (ver a tabela da política), e na prática as duas políticas
+> empatam. Mesmo assim, o grupo preferiu manter a regra única a abrir uma exceção para seguir
+> o padrão do livro.
+
 ## Ocupação e manutenção (§6.1.1)
 
 A tabela de ocupação compara as cópias de manutenção antes e depois de +10% de inserções e
