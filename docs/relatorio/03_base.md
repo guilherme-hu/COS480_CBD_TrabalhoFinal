@@ -28,14 +28,11 @@ Distribuições relevantes para os experimentos:
 `turma` e `detalhes` ficam só na base lógica, para a integridade referencial e
 a referência SQLite, e não entram nos experimentos.
 
-## Volumes e tamanhos de bloco (D-P6-02)
+## Volumes e tamanho de bloco (D-P1-01, D-P6-02)
 
-Os volumes são os mesmos nos três tamanhos de bloco. O que muda com o bloco é o
-número de páginas de cada área do buffer: a memória em **bytes** é a mesma da
-configuração-base (DATA = 512 KiB, por exemplo, são 256, 128 ou 64 páginas em
-2, 4 ou 8 KiB). Assim, o experimento de tamanho de bloco compara blocos com a
-mesma memória, sem misturar "bloco maior" com "buffer maior". Com essa regra, a
-tabela menor de cada junção cabe em M − 2 páginas e a maior passa de 10 × DATA
-em todos os tamanhos (tabela abaixo). A alternativa preterida de aumentar a base
-para ~67 mil alunos alongaria a rodada em ~34% e manteria a mistura entre bloco e
-memória.
+Toda a bancada usa B = 4096 bytes com as áreas padrão do buffer (D-P1-01,
+D-P1-06). Nessa configuração, a tabela menor de cada junção cabe em M − 2 páginas
+e a maior passa de 10 × DATA (tabela abaixo). O tamanho de bloco não é variado
+nos experimentos: o enunciado (§6.2) pede variar o tamanho das tabelas e a
+seletividade, e a escolha de 4 KB se justifica pela contagem de blocos no
+capítulo 2.

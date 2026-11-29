@@ -186,7 +186,7 @@ def test_load_physical_heap_variants_with_hash_indexes(tmp_path):
              for t, cols in ACCESS_COLUMNS.items()}
     plan = [dict(item, indexes=[i for i in item["indexes"] if i["kind"] == IndexKind.HASH])
             for item in physical_plan(stats) if item["org"]["org"] == Org.HEAP]
-    assert sum(len(p["indexes"]) for p in plan) == 2           # aluno__heap.dre e curso__heap.codigo
+    assert sum(len(p["indexes"]) for p in plan) == 3           # aluno__heap.dre, curso__heap.codigo e aluno__heap_mnt.dre (D-P6-12)
     e = engine(tmp_path)
     load_physical(e, SimpleNamespace(records=ds.records), plan)
     e.close()

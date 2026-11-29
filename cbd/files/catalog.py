@@ -285,6 +285,7 @@ class Catalog:
             for col in list(t.indexes):
                 self._rebuild_index(name, col)
         else:
+            t._require_writable()                                    # antes de ler a entrada (issue #116)
             for r in recs:
                 t.insert(r)
         self._flush()                                                # os dados antes das estatísticas
