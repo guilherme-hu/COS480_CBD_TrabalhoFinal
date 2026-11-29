@@ -63,7 +63,7 @@ def test_select_series_averages_the_20_dres():
 def test_one_command_writes_every_figure(tmp_path):
     write_summary(tmp_path / 'summary.csv', synthetic_rows())
     made = plot_all(tmp_path / 'summary.csv', tmp_path / 'figs')
-    assert sorted(p.name for p in made) == ['fator_block.png', 'fator_prefetch.png', 'fator_toss.png',
+    assert sorted(p.name for p in made) == ['fator_prefetch.png', 'fator_toss.png',
                                             'fator_work.png', 'joins_large_large.png',
                                             'joins_small_large.png', 'joins_small_small.png',
                                             'selecoes.png']
@@ -109,8 +109,9 @@ def test_figure_draws_measured_bar_and_estimated_mark(tmp_path, monkeypatch):
 
 def test_factor_series_by_level():
     rows = [{k: str(v) for k, v in r.items()} for r in synthetic_rows()]
-    block = factor_series(rows, 'block')
-    assert len(block) == 18 and all(set(v) == {'2048', '4096', '8192'} for v in block.values())
+    toss = factor_series(rows, 'toss')
+    assert len(toss) == 3 and all(set(v) == {'off', 'on'} for v in toss.values())
+    assert factor_series(rows, 'block') == {}   # sem fator bloco (D-P6-02 revista, #115)
     row = next(r for r in rows if r['exp_id'] == 'factor.work_16.join.large_large.a.hash_join')
     assert factor_series(rows, 'work')['large_large.a.hash_join']['16'] == \
         (float(row['io.reads']) + 5, float(row['est.reads']) + 7)

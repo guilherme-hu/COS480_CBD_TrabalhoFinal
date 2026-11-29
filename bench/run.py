@@ -43,6 +43,11 @@ OPERATORS = {
 }
 
 
+# Argumentos que vão ao operador mas não à função de custo (arquitetura §7:
+# select_eq/select_range têm sort_ptrs, select_eq_cost/select_range_cost não).
+OPERATOR_ONLY_ARGS = frozenset({'sort_ptrs'})
+
+
 # Enunciado §6 / P6 §6.2: no mínimo 3 repetições, até a variação do TEMPO ficar < 5%,
 # no máximo 10. Os contadores de blocos têm de ser idênticos entre repetições.
 MIN_REPS, MAX_REPS, MAX_SPREAD = 3, 10, .05
@@ -129,7 +134,9 @@ def measure(eng, exp, rep=1, functions=None, expected=None):
     args = resolve(exp, eng)
     try:
         before = eng.snapshot()
-        est = cost_fn(eng, **args)          # ANTES da janela medida (P6 §6.1)
+        # sort_ptrs é só do operador: as assinaturas *_cost da arquitetura §7 não o recebem
+        # (o estimador da P4 assume fetch convencional; ver compare_cost).
+        est = cost_fn(eng, **{k: v for k, v in args.items() if k not in OPERATOR_ONLY_ARGS})
         if eng.snapshot() != before:
             row['note'] = 'cost_fn alterou contadores (avisar o dono); medição isolada por cold()'
     except NotApplicable as error:
@@ -142,15 +149,22 @@ def measure(eng, exp, rep=1, functions=None, expected=None):
     info = {}
     eng.cold()                              # cache frio + contadores zerados
     t0 = clock()
+    output, failure = None, None
     try:
         # Consome TODA a saída (o operador é lazy) dentro da janela medida.
-        n, checksum = output_signature(_query_for_signature(exp), op(eng, **args, info=info))
+        output = op(eng, **args, info=info)
+        n, checksum = output_signature(_query_for_signature(exp), output)
     except NotApplicable as error:
-        row.update(status='N/A', note=f'operador: {error}')
-        _check_pins(eng, exp)
-        return row
+        failure = ('N/A', f'operador: {error}')
     except Exception as error:  # bug do operador: registra e segue; a linha nunca vira resultado
-        row.update(status='error', note=f'{type(error).__name__}: {error}')
+        failure = ('error', f'{type(error).__name__}: {error}')
+    finally:
+        # Revisão #18: se a exceção nasce no consumidor (saída malformada), o gerador fica
+        # suspenso segurando os pins; fechá-lo libera as páginas antes de conferir.
+        if hasattr(output, 'close'):
+            output.close()
+    if failure:
+        row.update(status=failure[0], note=failure[1])
         _check_pins(eng, exp)
         return row
     dt = clock() - t0
@@ -251,10 +265,16 @@ def diverging_counters(rows):
 
 
 def stable(rows):
-    """Repetições suficientes: ≥ MIN_REPS, contadores idênticos e tempo variando < 5%."""
+    """Repetições suficientes: ≥ MIN_REPS, contadores idênticos em TODAS e tempo variando
+    < 5% nas MIN_REPS últimas.
+
+    D-P6-16: a janela é das últimas repetições, não de todas. Com todas, um único tempo fora
+    da curva (outro processo na máquina) prendia o experimento em MAX_REPS para sempre, porque
+    max/min nunca volta a cair. Os contadores continuam comparados em todas as repetições.
+    """
     if len(rows) < MIN_REPS or diverging_counters(rows):
         return False
-    return spread([float(r['time_s']) for r in rows]) < MAX_SPREAD
+    return spread([float(r['time_s']) for r in rows[-MIN_REPS:]]) < MAX_SPREAD
 
 
 def _bad(row):
@@ -311,6 +331,18 @@ def load_previous(path):
     return rows
 
 
+# Colunas que dizem COM QUE configuração a linha foi medida (o exp_id da matriz não as
+# codifica). Revisão #18: o --resume compara com o Experiment atual.
+CONFIG_COLUMNS = ('block_size', 'policy', 'area_catalog', 'area_index', 'area_data', 'area_work',
+                  'toss', 'prefetch')
+
+
+def config_mismatch(exp, rows):
+    """Colunas de CONFIG_COLUMNS em que alguma linha antiga difere do `exp` atual."""
+    now = base_row(exp, 0)
+    return sorted({c for r in rows for c in CONFIG_COLUMNS if str(r.get(c, '')) != str(now[c])})
+
+
 def run(experiments, engines, log, expected, functions=None, previous=(), dataset=''):
     """Mede cada experimento até estabilizar e devolve as linhas que bloqueiam o relatório.
 
@@ -320,6 +352,8 @@ def run(experiments, engines, log, expected, functions=None, previous=(), datase
     em error, nondeterministic ou valid=False é medida de novo, com as repetições
     numeradas depois das existentes (o operador pode ter sido corrigido).
     Devolvidas: valid=False e nondeterministic. Abra issue para o dono do operador.
+    Linha antiga medida com outra configuração (política, áreas, toss, prefetch, bloco: por
+    exemplo, depois de regravar `policy_choice.json`) -> ValueError: misturaria fatores.
     """
     other = {r.get('dataset', '') for r in previous} - {dataset}
     if other:
@@ -327,6 +361,11 @@ def run(experiments, engines, log, expected, functions=None, previous=(), datase
     done = {}
     for row in previous:
         done.setdefault(row['exp_id'], []).append(row)
+    for exp in experiments:
+        changed = config_mismatch(exp, done.get(exp.exp_id, []))
+        if changed:
+            raise ValueError(f'--resume: {exp.exp_id} foi medido com outra configuração '
+                             f'({", ".join(changed)}); use outro --output')
     invalid = []
     for exp in experiments:
         old = sorted(done.get(exp.exp_id, []), key=lambda r: int(r['rep']))
@@ -415,19 +454,37 @@ def report_invalid(invalid):
 
 
 def main():
-    from bench.matrix import factor_experiments, join_experiments, select_experiments
+    from bench.matrix import (BASE_BLOCK_SIZE, POLICY_CHOICE, factor_experiments, join_experiments,
+                              policy_choice_dataset, policy_experiments, select_experiments)
     parser = argparse.ArgumentParser(description='Roda a matriz de experimentos e grava o CSV bruto.')
     parser.add_argument('--data', type=FsPath, default=FsPath('data/prepared'),
                         help='Pasta de bench.build (workload.json e db_<B>k/ da carga física)')
-    parser.add_argument('--only', choices=('joins', 'selects', 'factors', 'all'), default='all',
-                        help='factors = experimentos de fator único (P6 §4.4)')
-    parser.add_argument('--output', type=FsPath, default=None, help='CSV de saída (padrão results/raw/<data>_<only>.csv)')
+    parser.add_argument('--only', choices=('joins', 'selects', 'factors', 'policy', 'all'), default='all',
+                        help='factors = experimentos de fator único (P6 §4.4); policy = escolha da '
+                             'política (#16, D-P6-15), fora de "all": roda antes da matriz')
+    parser.add_argument('--output', type=FsPath, default=None,
+                        help='CSV de saída (padrão results/raw/<data>_<only>.csv; policy: results/policy/raw.csv)')
     parser.add_argument('--resume', action='store_true',
                         help='Continua um CSV existente: pula exp_id/rep já gravados (rodada que caiu)')
-    parser.add_argument('--summary', type=FsPath, default=FsPath('results/summary.csv'),
-                        help='Onde gravar as medianas dos CSVs de results/raw/ desta mesma base')
+    parser.add_argument('--summary', type=FsPath, default=None,
+                        help='Onde gravar as medianas dos CSVs da pasta do --output desta mesma base '
+                             '(padrão results/summary.csv; policy: results/policy/summary.csv)')
+    parser.add_argument('--default-policy', action='store_true',
+                        help='Roda a matriz sem a escolha de política medida nesta base (tudo LRU); '
+                             'só para testes e bases de desenvolvimento')
     args = parser.parse_args()
+    if args.resume and args.output is None:
+        # Revisão #18: o nome padrão leva a data de hoje; depois da meia-noite o --resume
+        # abriria um CSV novo e mediria tudo de novo, em silêncio.
+        parser.error('--resume precisa de --output com o CSV da rodada que caiu')
     workload = json.loads((args.data / 'workload.json').read_text())
+    # D-P6-15 / revisão #18: a política de cada operação tem de vir do experimento de política
+    # rodado NESTA base; senão a matriz rodaria toda em LRU sem aviso.
+    chosen_on = policy_choice_dataset()
+    if (args.only != 'policy' and not args.default_policy
+            and chosen_on != dataset_id(args.data / 'workload.json')):
+        parser.error(f'{POLICY_CHOICE} ausente ou medido em outra base ({chosen_on}): rode '
+                     '`--only policy` e `python -m bench.policy` nesta base, ou use --default-policy')
     exps = []
     if args.only in ('joins', 'all'):
         exps += join_experiments()
@@ -435,7 +492,17 @@ def main():
         exps += select_experiments(workload)
     if args.only in ('factors', 'all'):
         exps += factor_experiments(workload)
-    output = args.output or FsPath('results/raw') / f'{date.today().isoformat()}_{args.only}.csv'
+    if args.only == 'policy':
+        stats = json.loads((args.data / f'physical_stats_{BASE_BLOCK_SIZE}.json').read_text())
+        exps += policy_experiments(workload, {v['variant']: v['b'] for v in stats})
+    # O experimento de política fica numa pasta própria: o summary.csv da matriz lê todos os
+    # CSVs de results/raw/, e as linhas policy.* não são da matriz.
+    if args.only == 'policy':
+        output = args.output or FsPath('results/policy/raw.csv')
+        summary = args.summary or FsPath('results/policy/summary.csv')
+    else:
+        output = args.output or FsPath('results/raw') / f'{date.today().isoformat()}_{args.only}.csv'
+        summary = args.summary or FsPath('results/summary.csv')
     if read_rows(output) and not args.resume:
         parser.error(f'{output} já tem linhas; use --resume para continuar sem duplicar')
     dataset = dataset_id(args.data / 'workload.json')
@@ -446,8 +513,9 @@ def main():
     finally:
         engines.close()
         log.close()
-    n = summarize(sorted(output.parent.glob('*.csv')), args.summary, dataset=dataset)
-    print(f'{len(exps)} experimentos em {output}; {n} linhas em {args.summary}')
+    raws = [p for p in sorted(output.parent.glob('*.csv')) if p.resolve() != summary.resolve()]
+    n = summarize(raws, summary, dataset=dataset)
+    print(f'{len(exps)} experimentos em {output}; {n} linhas em {summary}')
     if report_invalid(invalid):
         raise SystemExit(f'{len(invalid)} linha(s) inválida(s) ou não determinística(s): '
                          'o relatório fica bloqueado')

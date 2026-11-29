@@ -402,7 +402,7 @@ def test_load_physical_tiny_base_hash_variants(engine):
                  "distinct": {c: len({r[SCHEMAS[t].idx(c)] for r in ds.records(t)}) for c in cols}}
              for t, cols in ACCESS_COLUMNS.items()}
     plan = [dict(item, indexes=[]) for item in physical_plan(stats) if item["org"]["org"] == Org.HASH]
-    assert len(plan) == 6 + 6          # 6 colunas de acesso (__hs_<col>) + 3 joins × 2 lados (_eq_)
+    assert len(plan) == 6 + 6 + 2      # 6 colunas de acesso (__hs_<col>) + 3 joins × 2 lados (_eq_) + 2 cópias de manutenção (D-P6-12)
     e = engine()
     load_physical(e, SimpleNamespace(records=ds.records), plan)
     before = {p["name"]: e.catalog.table(p["name"]).data.stats() for p in plan}

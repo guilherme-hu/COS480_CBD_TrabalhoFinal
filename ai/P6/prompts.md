@@ -281,3 +281,125 @@ Ferramenta: Claude Code, modelo Claude Opus 5.5.
    caiu de 1 962 para 1 664 blocos em 4 KB, e `inscricao` de 4 588 para 3 449. A queda vem
    também do INT de 4 B (D-P2-05 revista), não só dos 2 B por campo variável que a #90
    previa. Size checks seguem `ok` nos 3 blocos.
+
+9. Pedidos do usuário (27–28/11): "como estamos de PRs", "tem algo que eu possa fazer",
+   "da uma olhada se tem algo pra fazer agora" e "pode seguir". Ferramenta: Claude Code
+   (Claude Opus 5.5).
+
+   Resultado: nenhum PR aberto; a P5 subiu os joins direto no `main` (`d1e450c`, sem PR).
+   Com o `main` na branch da #36, conferido que os 5 operadores da matriz e as funções de
+   custo importam e aceitam os argumentos de `measure()`, e que os três joins preenchem
+   `variant`. Teste novo em `tests/test_run.py` para o critério 1 da #36, validado por
+   mutação (renomear `build` em `hash_join` faz o teste falhar). Carga física em escala
+   minúscula tentada: para em `cbd.files.btree_file` (P3), então o teste de fumaça segue
+   bloqueado.
+
+10. Pedidos do usuário (29/11): "tem alguma issue agora que eu possa resolver?" e, depois do
+    debate da D-P6-12, "faz a A". Ferramenta: Claude Code (Claude Opus 5.5).
+
+    Resultado: com a B+ da P3 no `main` (#113), a carga física parava em `aluno__bt_dre_inc`
+    (B+ só leitura, D-P3-01). D-P6-12 escolhida: a variante incremental saiu e entraram 4 cópias
+    de manutenção sem B+ (`aluno`/`inscricao` em heap e hash), lidas só pela #17. Testes: plano
+    com 26 variantes, todas em massa, e toda variante usada pela matriz menos as cópias. Carga
+    física real em escala 0,002 nos 3 blocos: 26 variantes cada. Matriz inteira sobre ela:
+    1 562 de 1 596 medições `ok` e `valid`, 2 `N/A` esperadas (faixa em hash) e 32 `error` de
+    `sort_ptrs` na função de custo, o defeito que o PR #111 corrige.
+
+11. Pedidos do usuário (29/11): "checa os PRs abertos, revisa e mergeia" e "resolva as
+    pendencias apos isso e veja o que falta pra mim". Ferramenta: Claude Code (Claude Opus 5.5).
+
+    Resultado: PR #119 (P3) revisado e mesclado (suíte 1 022 passaram e 1 pulado com o `main`);
+    #117 ficou de fora por ser rascunho. O #119 retirou `expected_height`; debatida e escolhida
+    a D-P6-13 (A: tirar a regra de altura do `compare_cost`). Guia P6, capítulo 2 e teste
+    ajustados. Depois, debate da #115 e "segue com a A": fator bloco removido da
+    bancada (D-P6-02 revista), `bench.build` sem `--block-sizes`, `base_stats.csv` só com 4096.
+
+12. Pedidos do usuário (29/11): "revisa meus PRs aberto e mergeia caso de", "revisa e merge para
+    o 120" e "pode seguir" (seguir com #115 e #114). Ferramenta: Claude Code (Claude Opus 5.5).
+
+    Resultado: #111 e #112 revisados e mesclados (suíte com os dois sobre o `main`: 1 005
+    passaram, 1 pulado). #120 revisado; conflitos de documentação com #111/#112 resolvidos
+    mantendo os dois lados, suíte 1 008 passaram; mesclado (fecha #14). #115 já estava no PR
+    #122 (sobre o #121): revisados, suíte com os dois sobre o `main` 1 023 passaram; mesclados
+    por outra sessão às 18:10–18:14. #114: guarda contra `bulk = False` em variante com B+, teste
+    da carga física real sem inserção incremental (espiões) e retirada do `fill` .9 das B+ do
+    plano. Suíte sobre o `main` com #123: 1 036 passaram, 1 pulado (o 1 158 do PR #124 contava cópias " 2" não versionadas de testes da P4).
+
+13. Pedidos do usuário (29/11): "ok" (push/PR da #114) e "pode ir na 15"; escolha "0,01 e M = 8".
+    Ferramenta: Claude Code (Claude Opus 5.5).
+
+    Resultado: PR #124 aberto (#114). O comentário na #17 foi barrado pelo classificador de
+    permissões e ficou para o integrante. Na #15, medida a matriz inteira com a pilha real em 4
+    configurações (0,002/M=8: 3,3 s sem GRACE; 0,002/M=4: 18 sort-merges N/A; 0,01/M=8: 17,6 s com
+    todas as variantes; 0,02/M=8: 64 s). Debate e D-P6-14. `tests/integration/test_bench_e2e.py`
+    com 5 testes (matriz válida, variantes, outra política, determinismo, --resume), 21 s;
+    --resume validado por mutação (ignorar `previous` duplica e o teste falha). README e guia §8.
+    Revisores independentes (qualidade dos testes; aderência): 3 achados confirmados por mutação
+    e corrigidos, 2 descartados com motivo (`ai/P6/review.md`); as 3 mutações agora derrubam os testes.
+
+14. Pedido do usuário (29/11): "revisa os PRs abertos se precisar corrige e depois mergeia" e, em
+    seguida, "Fecha o que falta" (#16, #17, #18, #20, #21, #26, #27; a #36 já estava coberta).
+    Ferramenta: Claude Code (Claude Opus 5.5). O integrante delegou as decisões ao agente: as
+    escolhas novas entram como `provisória` e voltam a ele no fim (AGENTS §3.2, item 9).
+
+    Resultado (#17): `bench/maintenance.py`, que roda a manutenção numa cópia temporária de
+    `db_4k/` (a base medida nunca muda). São +10% de inserções e −10% de remoções, intercaladas,
+    via `Table`, com `random.Random(6017)`, e `stats()` antes e depois de cada estrutura das 4
+    cópias `*_mnt`. As B+ entram só com a ocupação depois da carga em massa. Em escala 1, 14 s:
+    os heaps não crescem (reusam os slots liberados) e o hash de `inscricao` vai de 39 para 96
+    blocos de overflow. A primeira versão está em `raw/maintenance_v1.py`, já com o filtro das
+    linhas B+ duplicadas, feito antes de salvar.
+
+    Resultado (#16): experimento de política em escala 1 (`results/policy/`): 22 medições,
+    os 3 joins grandes nas configs a e b, a faixa de 50% por 4 caminhos, LRU e MRU, e o BNL com
+    *flooding*. `bench/policy.py` aplica a regra (menos leituras; empate → seeks → LRU) e grava
+    `bench/policy_choice.json`, que a matriz carrega. Escolhas: MRU no BNL, no sort-merge, no
+    hash join e na seleção por índice; LRU no INL e no scan (empate). No *flooding*, o MRU lê
+    7 180 blocos contra 94 787 do LRU. D-P6-15 (provisória). Os revisores da #18 acharam 3 pontos
+    aqui (desempate do interno, escolha sem aviso quando falta o arquivo, testes fracos),
+    corrigidos antes do PR.
+
+
+    Resultado (#20, #21): escala 1 (D-P6-17, provisória), estimada em ~30 min a partir das
+    medições avulsas e medida em 33,5 min (`time`: 2 007 s), num processo só, no `main` 25e4ad7.
+    Comando: `python -m bench.run --data data/final --output results/raw/final.csv`. São 237
+    experimentos e 891 medições: 235 `ok`/`valid` e 2 N/A (faixa em hash). Repetições: 141 com 3, 48
+    com 4 e 1 com 10. O `compare_cost` deixou 31 pendências; três regras novas, conferidas nos
+    contadores do buffer, explicam todas (`ai/P6/review.md`).
+
+    Resultado (#26): `bench/report.py` gera `gerado/resultados.md` com as tabelas de junções
+    (vencedor, empates), lado interno/externo, seleções (média das 20 igualdades), fatores,
+    política, ocupação e estimado × medido. Os capítulos 5 (análise de cada figura) e 6
+    (conclusões, recomendações por carga e limitações) foram escritos sem números digitados.
+    O PDF tem 26 páginas e é versionado. Também foram corrigidos um caractere de controle
+    pré-existente no capítulo 2 e os símbolos que sumiam na fonte.
+
+    Resultado (#27): resumo das decisões com D-P6-15 a 17 e o parágrafo de fechamento,
+    `ESTADO.md` final (tudo fechado; 3 provisórias a rever), `post_mortem.md` com números reais
+    e estudo da rodada final. P1 avisado na #72.
+
+15. Pedido do usuário (29/11): "oq precisamos ver das decisoes provisorias". Respostas:
+    - D-P6-15: "pode manter como esta mas deixar explicito no relatorio que a escolha foi por
+      conta da consistencia de ser sempre a menor contagem, e poe como observacao mesmo que os
+      livros falem o oposto, a diferenca foi pequena e preferimos isso";
+    - D-P6-16: confirmada;
+    - D-P6-17: "segue explicitamente o que eh pedido na proposta", com a decisão documentada
+      explicitamente.
+
+    Resultado: os três cartões passaram a `decidida`. A observação da D-P6-15 entrou no cartão,
+    no capítulo 2 e no capítulo 5. A D-P6-17 foi reescrita pelo critério da proposta (§5.1.2,
+    §6.2, §6.4), corrigindo o "volumes do enunciado" do agente (`review.md`).
+
+16. Pedido do usuário (29/11), com captura da tabela de política: "quero que tanto no relatorio
+    quanto aqui [...] vc explique pq definimos q vamos pegar o menor e pq no nosso caso diferiu do
+    teorico".
+
+    Resultado: hits por área conferidos no `results/policy/summary.csv` antes de escrever (INDEX
+    igual nas duas políticas; a diferença está em DATA na seleção e em WORK nos joins). As colunas
+    de hits por área entraram em `choice.csv` e na tabela gerada. Capítulo 5 com duas subseções
+    (a regra; a diferença da teoria), cartão D-P6-15 e estudo.
+
+
+17. Pedido do usuário (29/11): "revisa o PR aberto e merge"; depois da revisão, "pode remover
+    duplicada e corrigir". Correção do nested-loop indexado (`review.md`) e remoção das cópias
+    " 2" da P4.

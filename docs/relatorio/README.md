@@ -14,7 +14,9 @@ python -m bench.report --capa   # só a folha de rosto (capa.pdf), para os demai
   senão `test_every_decision_card_is_justified_in_the_design_chapter` falha), tabelas da base (de
   `results/base_stats.csv`) e composição da matriz (de `bench/matrix.py`). O teste
   `test_generated_parts_are_up_to_date` falha se estiverem desatualizadas.
-- Nenhum número de resultado é digitado à mão: tabelas e figuras de resultados
-  virão de `results/summary.csv` (#22, #23).
+- Nenhum número de resultado é digitado à mão: `gerado/resultados.md` sai de
+  `results/summary.csv`, `results/policy/choice.csv`, `results/occupancy.csv` e
+  `bench.compare_cost`; as figuras de `results/figs/` saem de `python -m bench.plots`.
 - Use `$\bowtie$` para o símbolo de junção (a fonte padrão não tem o caractere ⋈).
-- O PDF não é versionado; gere-o na entrega.
+- `relatorio.pdf` é versionado (entrega, #26). Gere de novo com `--pdf` sempre que um capítulo ou
+  um resultado mudar. `unicode.tex` mapeia ≤, ≥, ≈, ⋈ e →, que a fonte padrão não tem.

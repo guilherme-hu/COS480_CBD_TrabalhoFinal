@@ -3,6 +3,7 @@
 from collections import Counter
 from contextlib import closing
 import json
+import math
 import random
 import sqlite3
 from types import SimpleNamespace
@@ -15,7 +16,7 @@ from bench.generator import Dataset
 from bench.sqlite_ref import SQLiteReference, output_signature
 from bench.workload import JOINS
 from cbd.contracts import (
-    BufferConfig, Field, FType, JoinSide, NotApplicable, Org, OrgSpec, PageType,
+    BufferConfig, Field, FType, IndexKind, IndexSpec, JoinSide, NotApplicable, Org, OrgSpec, PageType,
     Path, Schema, StorageConfig,
 )
 from cbd.engine import Engine
@@ -347,3 +348,70 @@ def test_skew_50_times_work_against_sqlite(engine):
     for label, counters in (("ingênuo", naive_io), ("GRACE limitado", hash_io),
                             ("sort-merge", sorted_eng.snapshot())):
         print(label, "leituras", counters["io.reads"], "gravações", counters["io.writes"])
+
+
+def _btree(eng, name, rows, unique, length):
+    schema = Schema(name, (Field("k", FType.INT, nullable=not unique, unique=unique),
+                           Field("payload", FType.CHAR, length)))
+    table = eng.catalog.create_table(schema, OrgSpec(Org.BTREE, "k", unique))
+    eng.catalog.load_table(name, iter(rows))
+    return table
+
+
+@pytest.mark.parametrize("case,n_detail", [
+    ("primary", 2400), ("fits", 1200), ("boundary", 1800), ("above", 2400)])
+def test_smj_real_btree_cost_matches_leaves(engine, case, n_detail):
+    # D-P5-17 com a B+ real do P3 (B=2048, M=6, cache frio, área DATA de 128
+    # quadros, LRU). Mestre: 600 chaves UNIQUE, CHAR(200), 67 folhas em B+.
+    eng, _ = engine(6)
+    rng = random.Random(480)
+    rr = [(i, f"r{i}") for i in range(600)]
+    ss = [(rng.randrange(600), f"s{i}") for i in range(n_detail)]
+    if case == "above":
+        # 10% de chaves NULL: ficam no heap, mas não no índice (references < n).
+        ss = [(None if i % 10 == 0 else k, p) for i, (k, p) in enumerate(ss)]
+    rng.shuffle(rr)
+    master = _btree(eng, "r", rr, True, 200)
+    if case == "primary":
+        detail = _btree(eng, "s", ss, False, 120)
+        s = JoinSide(detail, "k", Path.PRIMARY)
+    else:
+        detail = load(eng, "s", ss, False, length=120).table
+        eng.catalog.create_index(IndexSpec("s", "k", IndexKind.BTREE, False))
+        s = JoinSide(detail, "k", Path.SECONDARY)
+    r = JoinSide(master, "k", Path.PRIMARY)
+    estimate = sort_merge_join_cost(eng, r, s)
+    eng.cold()
+    info = {}
+    assert Counter(sort_merge_join(eng, r, s, info)) == sqlite_join(rr, ss)
+    measured = eng.snapshot()["io.reads"]
+    assert info["variant"] == "ordered" and eng.snapshot()["io.writes"] == 0
+    r_leaves = master.data.stats()["leaf_blocks"]
+    if case == "primary":
+        # Só folhas, sem descida: o estimado é exato.
+        assert measured == estimate.reads == r_leaves + detail.data.stats()["leaf_blocks"]
+        return
+    idx, heap = detail.indexes["k"].stats(), detail.data.stats()
+    pages = heap["blocks"] - heap["meta_blocks"]
+    frames = eng.bp.capacity(PageType.DATA) - 1
+    floor = r_leaves + idx["leaf_blocks"] + idx["overflow_blocks"] + pages
+    # Piso físico: cada página de dados do heap é lida ao menos uma vez.
+    assert floor <= measured
+    # O caso declara o regime; se a carga mudar, o teste avisa em vez de trocar de ramo.
+    assert (pages <= frames) == (case != "above"), (case, pages, frames)
+    if case == "fits":
+        # 80 páginas: cabe com folga; cada página é lida uma vez.
+        assert estimate.reads == floor == measured
+    elif case == "boundary":
+        # 120 páginas: ainda "cabe", e o modelo dá o piso. As 67 folhas do
+        # mestre também passam pela área DATA e expulsam páginas do heap, que
+        # são relidas: medido 261 contra 202 (LIMITAÇÃO declarada em D-P5-17).
+        assert estimate.reads == floor < measured <= 1.5 * estimate.reads
+    else:
+        # 160 páginas > 127 quadros: faltas = P + (N − P)(1 − F/P), com N =
+        # references (sem os NULL). Diferença residual pela mesma disputa.
+        refs = idx["references"]
+        assert refs == n_detail - n_detail // 10   # 2.160: os 240 NULL não entram
+        misses = pages + (refs - pages) * (1 - frames / pages)
+        assert estimate.reads == floor - pages + math.ceil(misses)
+        assert abs(estimate.reads - measured) <= 0.25 * measured

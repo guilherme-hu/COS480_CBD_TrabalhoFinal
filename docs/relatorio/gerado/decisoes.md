@@ -1,6 +1,6 @@
 ## Índice dos cartões de decisão
 
-Gerado de `docs/decisoes/`: 73 cartões, 0 provisórios. A última coluna diz em que item da seção anterior o cartão é justificado.
+Gerado de `docs/decisoes/`: 82 cartões, 0 provisórios. A última coluna diz em que item da seção anterior o cartão é justificado.
 
 | Cartão | Decisão | Status | Item |
 | :--- | :--- | :--- | :--- |
@@ -52,22 +52,25 @@ Gerado de `docs/decisoes/`: 73 cartões, 0 provisórios. A última coluna diz em
 | D-P4-01 | Escolha do externo no nested-loop | decidida | Demais escolhas |
 | D-P4-02 | Tamanho do lote externo do BNL | decidida | Demais escolhas |
 | D-P4-03 | Lotes por bytes e fusão final da ordenação externa | decidida | Demais escolhas |
-| D-P5-01 | Execução direta quando o construtor cabe na memória | decidida | Funções de hash; Escolhas da P5 — hash join e sort-merge |
-| D-P5-02 | Fan-out limitado e término após três níveis | decidida | Funções de hash; Escolhas da P5 — hash join e sort-merge |
-| D-P5-03 | Limite lógico com bfr nos testes isolados | revista | Escolhas da P5 — hash join e sort-merge |
-| D-P5-04 | Custo por rodadas uniformes e arredondamento explícito | decidida | Escolhas da P5 — hash join e sort-merge |
-| D-P5-05 | Plano vazio por quantidade de registros | decidida | Escolhas da P5 — hash join e sort-merge |
-| D-P5-06 | Mínimo de um registro por página para bfr esparso em N1 | decidida | Escolhas da P5 — hash join e sort-merge |
-| D-P5-07 | HASH primários incompatíveis não usam reaproveitamento | decidida | Escolhas da P5 — hash join e sort-merge |
-| D-P5-08 | Alinhar o lado externo pelo bucket físico | decidida | Funções de hash; Escolhas da P5 — hash join e sort-merge |
-| D-P5-09 | Excesso em par alinhado sem novas gravações | decidida | Escolhas da P5 — hash join e sort-merge |
-| D-P5-10 | Teto físico de WORK e estatísticas correntes | decidida | Escolhas da P5 — hash join e sort-merge |
-| D-P5-11 | Reutilizar ordem e dividir WORK entre os sorts | decidida | Demais escolhas; Escolhas da P5 — hash join e sort-merge |
-| D-P5-12 | Fusão PK→FK sem acumular grupos | decidida | Escolhas da P5 — hash join e sort-merge |
-| D-P5-13 | Custos por entrada do sort-merge | decidida | Demais escolhas; Escolhas da P5 — hash join e sort-merge |
-| D-P5-14 | Validação com multiconjunto, cache frio e estresse separado | decidida | Escolhas da P5 — hash join e sort-merge |
+| D-P5-01 | Execução direta quando o construtor cabe na memória | decidida | Funções de hash; Demais escolhas |
+| D-P5-02 | Fan-out limitado e término após três níveis | decidida | Funções de hash; Demais escolhas |
+| D-P5-03 | Limite lógico com bfr nos testes isolados | revista | Demais escolhas |
+| D-P5-04 | Custo por rodadas uniformes e arredondamento explícito | decidida | Demais escolhas |
+| D-P5-05 | Plano vazio por quantidade de registros | decidida | Demais escolhas |
+| D-P5-06 | Mínimo de um registro por página para bfr esparso em N1 | decidida | Demais escolhas |
+| D-P5-07 | HASH primários incompatíveis não usam reaproveitamento | decidida | Demais escolhas |
+| D-P5-08 | Alinhar o lado externo pelo bucket físico | decidida | Funções de hash; Demais escolhas |
+| D-P5-09 | Excesso em par alinhado sem novas gravações | decidida | Demais escolhas |
+| D-P5-10 | Teto físico de WORK e estatísticas correntes | decidida | Demais escolhas |
+| D-P5-11 | Reutilizar ordem e dividir WORK entre os sorts | decidida (revista) | Demais escolhas |
+| D-P5-12 | Fusão PK→FK sem acumular grupos | decidida | Demais escolhas |
+| D-P5-13 | Custos por entrada do sort-merge | decidida (revista) | Demais escolhas |
+| D-P5-14 | Validação com multiconjunto, cache frio e estresse separado | decidida | Demais escolhas |
+| D-P5-15 | Sort-merge: dividir WORK ou materializar um lado ordenado | decidida | Demais escolhas |
+| D-P5-16 | Política de substituição para os joins da P5 | decidida | Demais escolhas |
+| D-P5-17 | Custo da leitura completa de uma B+ no sort-merge | decidida | Demais escolhas |
 | D-P6-01 | Número de buckets comum nos pares hash do bucket-join | decidida | Funções de hash |
-| D-P6-02 | Memória do buffer constante em bytes no experimento de tamanho de bloco | decidida | Tamanhos de bloco; Descrição da base, dos campos e das chaves |
+| D-P6-02 | Memória do buffer constante em bytes no experimento de tamanho de bloco | revista | Tamanhos de bloco; Descrição da base, dos campos e das chaves |
 | D-P6-03 | Seeds por tabela e distribuições dos dados | decidida | Descrição da base, dos campos e das chaves |
 | D-P6-04 | Ordem física embaralhada por permutação Feistel | decidida | Descrição da base, dos campos e das chaves |
 | D-P6-05 | Validação por (contagem, soma de `hash_value` da chave lógica) | decidida | Demais escolhas |
@@ -77,3 +80,9 @@ Gerado de `docs/decisoes/`: 73 cartões, 0 provisórios. A última coluna diz em
 | D-P6-09 | Interpretação de "índice secundário clustering" (enunciado §4.2) | decidida | Demais escolhas |
 | D-P6-10 | Quais linhas o fator prefetch repete | decidida | Configurações da gerência do buffer pool |
 | D-P6-11 | Campos de ordenação: uma variante por organização e coluna de acesso | decidida | Campos de ordenação |
+| D-P6-12 | Manutenção (§6.1.1) com a B+ somente leitura | decidida | Campos de ordenação |
+| D-P6-13 | Altura da B+ no estimado × medido | decidida | Ordem das árvores e construção de P3; Demais escolhas |
+| D-P6-14 | Escala e memória do teste de integração ponta a ponta | decidida | Demais escolhas |
+| D-P6-15 | Política de substituição por operação | decidida | Demais escolhas |
+| D-P6-16 | Janela da regra de parada das repetições | decidida | Demais escolhas |
+| D-P6-17 | Escala final da rodada | decidida | Demais escolhas |

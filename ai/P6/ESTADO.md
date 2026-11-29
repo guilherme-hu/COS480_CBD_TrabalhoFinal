@@ -1,59 +1,29 @@
-# Estado da parte P6 — atualizado em 26/11
+# Estado da parte P6 — atualizado em 29/11 (fechamento)
 
-**26/11:** P1 (#96–#98) e P2 até o hash primário (#99–#102) mesclados no `main`. Na branch
-`p6/90-estimador-codec` (#90, #94), o estimador do `base_stats.csv` usa o codec e a slotted
-page reais (`test_estimated_blocks_match_real_heap_bulk_load`). Em 4 KB, `aluno` = 1 664 e
-`inscricao` = 3 449 blocos; size checks `ok` nos 3 blocos. Suíte: 516 passaram e 1 pulado.
-Seguem bloqueadas pela B+ (P3: #49, #51, #53), pelo índice hash (#52) e pelos operadores
-(P4/P5): #14, #15, #16, #17, #18, #20, #21, #36. A #83 (P2, PR #107) faz o heap chamar
-`allow_prefetch` e ler por `bp.seq_scan`; depois do #97 as duas são necessárias, porque
-`pin(seq=True)` não pré-lê mais. Sem isso o fator prefetch (D-P6-10) mede zero.
-
-
-PRs #28–#35 (#4–#13) mesclados no `main` em 12/11. Pilha #76–#82 mesclada em 19/11
-(fecha #24, #22, #23, #6, #19, #3; a #8 foi decidida sem consulta ao professor em 19/11, D-P6-09).
-PR #2 do P1 (camada 4: `FileManager`, `BufferPool`, LRU/MRU, toss, prefetch)
-mesclado em 19/11, depois da revisão final do P6 (ver "Camada 4 no `main`" abaixo).
-Suíte no `main`: 130 passaram e 2 pulados (o do Engine com a pilha real, que agora
-espera só `cbd.files.catalog` do P2, e o do PDF, que roda com `REPORT_PDF=1`).
-Revisão independente de 12/11 tratada (`ai/P6/review.md`); backups das branches
-anteriores ao rebase em `backup/p6-*` e branches `p6/*` locais já mescladas podem
-ser apagados.
+**Parte concluída.** Todas as issues da P6 estão fechadas (#3–#27, #36, #90, #94, #114, #115).
+A rodada final em escala 1 está versionada, e o relatório técnico (PDF de 26 páginas) está em
+`docs/relatorio/relatorio.pdf`. O post-mortem está em `ai/P6/post_mortem.md`.
 
 ## Pronto (com teste que prova)
-- Carga de trabalho no escopo novo (#4): `test_all_workload_results_against_python`.
-- Plano físico com as 23 variantes do escopo (#5): `test_plan_and_catalog_adapter`.
-- Engine documentado e testado com dublês (#7): `tests/test_engine.py`.
-- Matriz: 117 joins + 4 de lado forçado (#9) e 98 seleções (#10: 80 igualdades + 18 faixas, com o B+ secundário clustering sobre B+ e hash): `tests/test_matrix.py`.
-- Experimentos de fator único (#19): `factor_experiments` (bloco, toss, prefetch, WORK; 72 linhas, D-P6-10), `--only factors`: `test_factor_matrix_counts`, `test_each_factor_row_changes_only_its_factor`.
-- Cartões retroativos do gerador e da referência (#3): D-P6-03 a D-P6-08, `test_heap_order_is_not_key_order`, `test_signature_detects_swapped_duplicate_with_same_count`.
-- Volumes (#6): D-P6-02, `test_size_checks_use_areas_of_each_block_size`.
-- Protocolo de medição, CSV §6.3, validação SQLite, repetições, `--resume`,
-  `summary.csv` (#11, #12, #13): `tests/test_run.py`.
+- Base e carga de trabalho no escopo, plano físico com 26 variantes (23 + 4 de manutenção, B+ só
+  em massa) e carga física pela pilha real: `tests/test_data_preparation.py`.
+- Matriz de 237 experimentos (121 joins, 98 seleções, 18 fatores) e orquestrador (CSV §6.3,
+  validação SQLite, repetições, `--resume` com conferência de configuração): `tests/test_matrix.py`,
+  `tests/test_run.py`.
+- Experimento de política (#16, D-P6-15) e manutenção +10%/−10% (#17, D-P6-12):
+  `tests/test_policy.py`, `tests/test_maintenance.py`.
+- Integração ponta a ponta com a pilha real (#15, D-P6-14): `tests/integration/test_bench_e2e.py`.
+- Estresse ingênuo × refatorado do orquestrador (#18): `tests/stress/test_p6_stress.py`, `ai/P6/stress.md`.
+- Rodada final (#20, #21, D-P6-17): 237 experimentos, 891 medições, 235 válidas e 2 N/A, em
+  33,5 min. Estimado × medido sem pendências (`results/compare_cost.csv`).
+- Relatório (#24–#26): capítulos 1–6, partes geradas, figuras, recomendações e PDF.
 
 ## Em andamento
-- #27 (fechamento): resumo das decisões (AGENTS §9.1) gravado no topo de
-  `docs/decisoes/P6.md` em 20/11. Faltam o post-mortem e o ESTADO final, depois da rodada.
-- Nada pela metade.
+- Nada.
 
 ## Falta
-- #14 carga física real, #15 integração ponta a ponta: dependem de P2–P5 no `main`
-  (a camada 4 do P1 já entrou em 19/11).
-- #25 (consolidar as decisões no relatório): capítulo 2 escrito por item do enunciado §7.2.2.a
-  (organização escolhida pelo integrante em 19/11) e índice gerado `gerado/decisoes.md`.
-  Faltam os cartões de P2 (#62), P3 (#44/#63), P5 (#71) e o PR do P4 (#67); lacunas
-  comentadas nas issues em 19/11. Linhas "cartão pendente" trocam pelo id quando chegarem.
-  Lacuna própria fechada em 19/11: D-P6-11 (campos de ordenação, plano físico da #5).
-- #16, #17 experimentos de justificativa (#19 já tem a lista; falta medir com a pilha real); #18 revisores independentes;
-  #20–#23 rodada final e análise; #24–#27 relatório e fechamento.
+- Fora da P6: P1 consolida os post-mortems (#72); slides e ensaio (#73, PR #117 em rascunho, do P2).
 
-## Relatório técnico (#24)
-- Esqueleto em `docs/relatorio/` (Markdown → PDF via pandoc + tectonic), partes
-  numéricas geradas por `bench/report.py` e testadas em `tests/test_report.py`.
-  Formato escolhido pelo agente com aval do integrante ("pode seguir"); trocar
-  para LaTeX puro só muda a montagem.
-- Pendentes no texto: resumo das conclusões (#26), decisões (#25), política e
-  fatores (#16, #19), decisão de volumes (#6).
 
 ## Requisitos do enunciado cobertos
 | Enunciado § | Onde está | Teste que prova |
@@ -73,86 +43,33 @@ ser apagados.
 | §7.2.2.b gráficos com medido ao lado do estimado | `bench/plots.py` | `test_one_command_writes_every_figure`, `test_join_series_takes_the_13_configs_and_marks_na` |
 | §6 um fator por vez (bloco, toss, prefetch, WORK) | `bench/matrix.py` (`factor_experiments`) | `test_each_factor_row_changes_only_its_factor`, `test_factor_rows_reuse_main_matrix_queries` |
 | §7.2.2.a opções de projeto justificadas com as preteridas | `docs/relatorio/02_opcoes_de_projeto.md`, `bench/report.py` (`decision_cards`, `decisions_section`) | `test_every_decision_card_is_justified_in_the_design_chapter`, `test_malformed_cards_raise_instead_of_vanishing` |
-| §6.1.1 ocupação antes/depois da manutenção | — (#17) | — |
+| §6.1.3 / §7.2.2.b–c resultados, recomendações e PDF | `bench/report.py` (`results_section`), `docs/relatorio/05_resultados.md`, `06_conclusao.md`, `relatorio.pdf` | `test_results_section_marks_winner_status_and_eq_mean`, `test_tied_algorithms_are_all_marked_as_winners`, `test_generated_parts_are_up_to_date` |
+| §6 rodada final completa, ≤ 4 h | `results/raw/final.csv`, `results/summary.csv` (D-P6-17) | 235 linhas `valid = True`, 2 N/A; 33,5 min (PR #129) |
+| §6 matriz ponta a ponta com a pilha real, base reaberta com outra política, `--resume` | `tests/integration/test_bench_e2e.py` (D-P6-14) | `test_whole_matrix_is_valid_with_the_real_stack`, `test_every_join_variant_runs`, `test_reopen_the_base_with_another_policy_without_regenerating`, `test_resume_does_not_duplicate` |
+| §6.2 política de substituição mais apropriada por operação | `bench/matrix.py` (`policy_experiments`, `POLICY_BY_OPERATION`), `bench/policy.py`, `results/policy/` (D-P6-15) | `test_policy_experiments_cover_every_operation_with_both_policies`, `test_choose_fewest_reads_then_seeks_then_lru`, `test_matrix_rows_take_the_policy_of_their_operation`, `test_run_refuses_a_matrix_without_the_policy_measured_on_this_base` |
+| §6.1.1 ocupação antes/depois da manutenção (+10%/−10%) | `bench/maintenance.py`, `results/occupancy.csv` (D-P6-12) | `test_occupancy_csv_before_and_after_on_every_maintenance_copy`, `test_maintain_really_deletes_and_inserts`, `test_same_seed_same_maintenance_and_other_seed_changes_it`, `test_btree_rows_are_bulk_only_with_measured_height` |
 
 ## Desvios ou dúvidas sobre o contrato
-- `Experiment.op`/`cost_fn` guardam o **nome** da função (o guia diz "função"),
-  para a matriz não depender de P4/P5; `bench/run.py` resolve por `OPERATORS`.
-- CLI: `python -m bench.run --data <pasta>` em vez de `--scale` (a escala vem da
-  pasta preparada por `bench.build`, evitando medir uma base com a escala errada).
-- O `Engine` ainda não foi testado com a pilha real no `main`: a camada 4 entrou,
-  falta o catálogo do P2 (`cbd.files.catalog`). Em 17/11 ele foi sondado com a camada
-  4 do PR #2 e um catálogo dublê, e passou.
+- `Experiment.op`/`cost_fn` guardam o **nome** da função; `bench/run.py` resolve por `OPERATORS`.
+- CLI: `python -m bench.run --data <pasta>` em vez de `--scale`.
+- Nas configs b–e o nested-loop medido é o indexado (D-P4-01); o relatório declara isso.
+- O guia P6 §4.3 citava `info={"sel": ...}` nas `*_cost`; a arquitetura §7 não tem: vale a arquitetura.
 
 ## Armadilhas conhecidas / bugs abertos
-- Tempos de execução muito curtos (ms) tendem a nunca estabilizar em 5% e vão
-  até 10 repetições; avaliar na #20 (P6 §6.4 opção 3).
-- `POLICY_BY_ALGORITHM` está LRU em tudo até a #16. O P1 implementa só LRU e
-  MRU (D-P1-08, PR #2): a #16 compara só as duas.
-- Limitação a citar no relatório (revisão do PR #33): a validação compara
-  `(count, soma dos hash_value da PK lógica)`. Um join com as PKs certas e outra
-  coluna errada passa. Segue o P6 §5; não é bug, mas vai como limitação.
-
-- `compare_cost`: limiares escolhidos pelo P6 (tolerância de 10% ou 1 bloco;
-  "hits altos" = 10% dos pedidos de DATA). A regra da altura da B+ depende de
-  P4/P5 porem `height`/`expected_height` no `info` (conferir na #36).
-
-- `bench/plots.py` (#23, parcial): joins por combinação e seleções. Faltam as
-  figuras de política (#16), fatores (#19) e manutenção/bulk (#17), que dependem
-  dos `exp_id` desses experimentos. Cores: slots 1–3 da paleta de referência.
-
-- #19: "os scans" do guia §4.4 foram lidos como as faixas em `cr` pelo caminho a (1% e 50%); a igualdade por scan ficou de fora (20 DREs repetiriam o mesmo scan). O toss também roda no BNL maior ⋈ maior, config a.
-
-## Pendências da revisão de 12/11
-- Regra "altura da B+ ≠ esperada" do `compare_cost` nunca dispara: nenhum contrato
-  põe `height`/`expected_height` em `info`. Combinar com P3/P4 na #36.
-- Regra da faixa ("distribuição não uniforme") não tem limite de magnitude: debater
-  com o integrante se 50× ainda deve contar como explicada.
-- Nome do P6 na capa vem abreviado do README ("C. Costa"); o §7.3 pede nome
-  completo. Confirmar também a grafia "Rizawinsk" (P3).
-- Números de configuração digitados em `03_base.md`/`04_metodologia.md` (áreas,
-  "~34%"): não são resultado, mas podem divergir de `BASE_AREAS` sem teste.
-- Tabela estimado × medido ainda não vai para `docs/relatorio/gerado/` (#26).
-
-## Achados da revisão do PR #2 (P1) que afetam o P6 (13/11)
-- O fator prefetch (#19) usa os scans de faixa, mas num scan de um arquivo só o
-  prefetch não muda `io.reads` nem `io.seeks` (medido: 20 leituras e 1 seek com
-  prefetch 0 ou 8); só troca misses por hits (17 de 20 viram hits, o que infla
-  `bp.hit_rate`). O efeito em seeks só aparece com acessos intercalados (ex.: BNL).
-  Resolvido pela D-P6-10 (17/11, decidida em 19/11): scans como controle + INL.
-- O prefetch só liga se o dono do arquivo chamar `bp.allow_prefetch(fid, DATA)`;
-  o guia do P2 não cita essa chamada. Sem ela o fator prefetch mede zero efeito.
-
-## Camada 4 no `main` (PR #2 mesclado em 19/11)
-Revisão final antes do merge, no `f64e3e3` mesclado com o `main`, reproduzindo os
-achados da revisão do P2 de 12/11 (script na sessão, não versionado):
-- Prefetch entre cursores (LRU, 2 scans intercalados de 40 blocos): 80 leituras em
-  DATA = 8/16/32 e k = 0/4/8 (antes até 584). Seeks caem de 80 para 6–16.
-- Prefetch com MRU (DATA = 128, 2 × 300 blocos): 600 leituras com k = 0/4/8 (antes
-  1068); seeks 600 → 120 → 68. **O fator prefetch da D-P6-10 tem efeito mensurável.**
-- `allow_prefetch` só em arquivo de um tipo de página: a B+ primária (folhas DATA e
-  nós INDEX no mesmo `fid`) não pode chamá-lo; o uso indevido dá `ValueError`.
-- `toss_immediate=True` com MRU dá o mesmo que LRU (interno de 200 blocos 5×, DATA =
-  128: 1000 leituras contra 488 com `False`). D-P1-09 manda rodar LRU × MRU com
-  `toss_immediate=False`; a bancada usa `toss=False` fora do fator toss. **Na #16,
-  manter `toss=False`**, senão a comparação de políticas sai empatada por construção.
-- No fator toss (#19), o BNL com MRU e `toss=True` vai ler mais que com `False`:
-  é o efeito acima, não defeito da bancada. Explicar no relatório.
-- Commits do P6 na branch do P1 para destravar o merge (com o ok do integrante):
-  merge do `main` (conflito só na linha da política do guia P6 §4.4; ficou a do
-  `main`) e registro do marcador `stress` no `pyproject.toml`, que o `fb54146`
-  dizia registrar mas não estava no diff.
+- A rodada exige `bench/policy_choice.json` medido na mesma base. Numa base nova, rode
+  `--only policy` e `python -m bench.policy` antes, ou use `--default-policy` em desenvolvimento.
+- `--resume` precisa de `--output` e recusa linhas medidas com outra configuração (política,
+  áreas, toss, prefetch).
+- A validação compara `(count, soma dos hash_value da PK lógica)`: uma coluna não-chave errada
+  passa (limitação declarada no relatório).
+- `compare_cost`: os limiares (10% ou 1 bloco; hits ≥ 10% dos pedidos ao buffer) são do P6, não
+  dos livros.
+- Política e manutenção aparecem no relatório como tabelas, sem figura própria.
+- O `#19` leu "os scans" do guia §4.4 como as faixas em `cr` pelo caminho a.
+- Na pasta local podem existir cópias " 2" não versionadas de arquivos da P4. Elas inflam a
+  contagem da suíte; conte numa worktree limpa.
 
 ## Decisões provisórias a rever
-- Nenhuma. D-P6-09 decidida em 19/11 (sem canal com o professor; delegada ao agente).
-
-## Decisões tomadas nesta parte
-- D-P6-11 (19/11): uma variante por organização e coluna de acesso (23 por tamanho de
-  bloco); retroativo ao plano da #5, delegado ao agente após o debate.
-- Revisão das provisórias em 19/11 (branch `p6/revisao-provisorias`): D-P6-01
-  confirmada pelo integrante (B); D-P6-10 (C) e D-P6-03 a D-P6-08 delegadas pelo
-  integrante ao agente, que manteve a recomendação de cada cartão. A D-P6-01 tinha
-  pedido do P2 (PR #29) para ele e o P5 participarem da revisão: avisar no PR.
-  D-P6-10 continua dependendo de o P2 chamar `allow_prefetch` (#83).
-- D-P6-02 — memória do buffer constante em bytes no experimento de bloco
-  (`areas_for_block`); base com volumes padrão, sem `--rows turma=100000` (#6).
+- Nenhuma. D-P6-15 (A, menor contagem por consistência, com a divergência do livro registrada),
+  D-P6-16 (janela das 3 últimas) e D-P6-17 (escala 1, critério da proposta §5.1.2/§6.2) foram
+  revistas com o integrante em 29/11.

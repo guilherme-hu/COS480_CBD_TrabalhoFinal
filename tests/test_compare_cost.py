@@ -39,8 +39,6 @@ def test_each_reason_rule():
         # Faixa com estimativa uniforme por min/max errando.
         row('faixa', 300, 150, kind='select', sel_type='range_nonunique', algorithm='select_range',
             path='SECONDARY'),
-        # B+ com altura diferente da esperada.
-        row('altura', 9, 6, info_json=json.dumps({'height': 4, 'expected_height': 3})),
         # Skew: fallback para nested-loop no hash join.
         row('skew', 5000, 1000, writes=900, est_writes=900, info_json=json.dumps({'skew_fallback': 2})),
     ]
@@ -48,7 +46,6 @@ def test_each_reason_rule():
     assert 'reaproveitamento do buffer' in lines['buffer']['reason']
     assert 'temporárias' in lines['temp']['reason']
     assert 'não uniforme' in lines['faixa']['reason']
-    assert 'altura da B+ 4' in lines['altura']['reason']
     assert 'skew' in lines['skew']['reason']
     assert unexplained == []
 
@@ -102,15 +99,16 @@ def test_rules_need_their_condition():
     rows = [
         # Leu menos sem hits: não é reaproveitamento do buffer.
         row('sem_hits', 500, 1000, bp__DATA__hits=0, bp__DATA__misses=500),
-        # Altura igual à esperada não explica nada.
-        row('altura_ok', 9, 6, info_json=json.dumps({'height': 3, 'expected_height': 3})),
+        # D-P6-13: altura da B+ no info não explica nada, nem diferente da "esperada"
+        # (os estimadores já usam a altura medida da árvore montada em massa).
+        row('altura', 9, 6, info_json=json.dumps({'height': 4, 'expected_height': 3})),
         # Faixa pelo SCAN: custo b_r, a distribuição não importa.
         row('faixa_scan', 4000, 1962, kind='select', sel_type='range_nonunique', path='SCAN'),
         # Recursão sem fallback de skew (ex.: WORK = 16) é prevista pela fórmula.
         row('recursao', 3000, 2000, info_json=json.dumps({'levels': 1})),
     ]
     _, unexplained = by_id(rows)
-    assert unexplained == ['sem_hits', 'altura_ok', 'faixa_scan', 'recursao']
+    assert unexplained == ['sem_hits', 'altura', 'faixa_scan', 'recursao']
 
 
 def test_invalid_or_unmeasured_rows_are_pending_not_compared():
@@ -129,3 +127,46 @@ def test_error_rows_with_numbers_are_skipped():
     err['status'] = 'error'
     lines, unexplained = compare([err])
     assert lines == [] and unexplained == []
+
+
+def test_sorted_pointers_explain_only_reading_less_than_the_estimate():
+    # O estimador da P4 assume 1 bloco por ponteiro (fetch convencional). Com sort_ptrs,
+    # ponteiros do mesmo bloco saem de 1 leitura: medido < estimado é esperado. A regra
+    # não pode explicar o contrário (ler MAIS que o estimado) nem a linha sem ordenação.
+    sel = dict(kind='select', algorithm='select_eq', sel_type='eq_unique', path='SECONDARY')
+    rows = [row('sorted_less', 40, 400, sort_ptrs=True, **sel),
+            row('sorted_more', 800, 400, sort_ptrs=True, **sel),
+            row('unsorted_less', 40, 400, sort_ptrs=False, **sel)]
+    lines, unexplained = by_id(rows)
+    assert 'ponteiros ordenados' in lines['sorted_less']['reason']
+    assert set(unexplained) == {'sorted_more', 'unsorted_less'}
+
+
+
+# ---------------------------------------------------------------- regras da rodada final (#21)
+
+def test_index_hits_explain_the_indexed_nested_loop():
+    # INL real da rodada final: 99 987 hits em INDEX e só 1 561 em DATA (abaixo de 10% dos pedidos
+    # de DATA). A regra antiga, só com DATA, deixava a linha sem motivo.
+    line = row('inl', 54451, 151664, algorithm='nl_join', bp__hits=101548, bp__requests=155999,
+               bp__DATA__hits=1561, bp__DATA__misses=54438)
+    lines, unexplained = by_id([line])
+    assert 'reaproveitamento do buffer' in lines['inl']['reason'] and unexplained == []
+
+
+def test_temp_pages_kept_explain_reads_only_up_to_the_writes_saved():
+    rows = [
+        # Hash join real: 1 366 gravações a menos e 1 366 leituras a menos.
+        row('hj', 11584, 12950, writes=5150, est_writes=6516),
+        # Leu 3 000 a menos mas só deixou de gravar 300: o motivo não cobre as leituras.
+        row('demais', 7000, 10000, writes=700, est_writes=1000),
+    ]
+    lines, unexplained = by_id(rows)
+    assert 'não são relidas' in lines['hj']['reason'] and unexplained == ['demais']
+
+
+def test_unique_equality_by_scan_depends_on_the_record_position():
+    rows = [row('eq_scan', 45, 832, kind='select', sel_type='eq_unique', path='SCAN'),
+            row('eq_index', 9, 3, kind='select', sel_type='eq_unique', path='SECONDARY')]
+    lines, unexplained = by_id(rows)
+    assert 'posição do registro' in lines['eq_scan']['reason'] and unexplained == ['eq_index']

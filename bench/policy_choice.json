@@ -1,0 +1,74 @@
+{
+  "rule": "D-P6-15: menos io.reads somadas por chave; empate -> menos io.seeks; empate -> LRU",
+  "dataset": "674aab6dbbe4",
+  "choice": {
+    "nl_join.block": "MRU",
+    "nl_join.indexed": "LRU",
+    "sort_merge_join": "MRU",
+    "hash_join": "MRU",
+    "select.scan": "LRU",
+    "select.index": "MRU"
+  },
+  "totals": {
+    "hash_join": {
+      "LRU": {
+        "reads": 21007,
+        "seeks": 17070
+      },
+      "MRU": {
+        "reads": 21005,
+        "seeks": 17066
+      }
+    },
+    "nl_join.block": {
+      "LRU": {
+        "reads": 94787,
+        "seeks": 54
+      },
+      "MRU": {
+        "reads": 93422,
+        "seeks": 54
+      }
+    },
+    "nl_join.indexed": {
+      "LRU": {
+        "reads": 54451,
+        "seeks": 50327
+      },
+      "MRU": {
+        "reads": 55840,
+        "seeks": 51511
+      }
+    },
+    "select.index": {
+      "LRU": {
+        "reads": 25779,
+        "seeks": 22124
+      },
+      "MRU": {
+        "reads": 25304,
+        "seeks": 21714
+      }
+    },
+    "select.scan": {
+      "LRU": {
+        "reads": 1664,
+        "seeks": 1
+      },
+      "MRU": {
+        "reads": 1664,
+        "seeks": 1
+      }
+    },
+    "sort_merge_join": {
+      "LRU": {
+        "reads": 22608,
+        "seeks": 16687
+      },
+      "MRU": {
+        "reads": 22535,
+        "seeks": 16600
+      }
+    }
+  }
+}

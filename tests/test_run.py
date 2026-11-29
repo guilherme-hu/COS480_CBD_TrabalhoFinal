@@ -10,6 +10,8 @@ from types import SimpleNamespace
 import pytest
 
 from bench.generator import Dataset
+from dataclasses import replace
+
 from bench.matrix import Experiment, Side, join_experiments
 import bench.run as runmod
 from bench.run import (COLUMNS, CsvLog, EngineCache, PinLeak, measure, read_rows, report_invalid,
@@ -180,6 +182,30 @@ def test_operator_bug_is_recorded_not_fatal_unless_pins_leak():
 
     with pytest.raises(PinLeak):
         measure(eng, select_exp(), functions={'select_range': buggy_leak, 'select_range_cost': ok_cost})
+
+
+def test_sort_ptrs_goes_to_the_operator_but_not_to_the_cost_function():
+    # Achado da P4 (PR #108, PENDENCIAS_EXTERNAS): measure passava sort_ptrs também ao
+    # cost_fn, e select_range_cost (arquitetura §7) não tem esse parâmetro: todas as
+    # linhas _sorted/_unsorted saíam status=error com TypeError. O dublê de custo tem a
+    # assinatura exata da arquitetura, sem **kwargs, para o TypeError aparecer.
+    eng = FakeEngine()
+    side = Side('aluno', 'aluno__heap', 'cr', Path.SECONDARY, 'HEAP')
+    exp = select_exp(args=dict(table=side, column='cr', lo=None, hi=5.0, path=Path.SECONDARY,
+                               sort_ptrs=True), path='SECONDARY', sort_ptrs=True)
+    seen = {}
+
+    def cost(eng_, table, column, lo, hi, lo_inc=True, hi_inc=True, path=Path.SCAN):
+        return Cost(reads=3, formula='A6')
+
+    def op(eng_, table, column, lo, hi, lo_inc=True, hi_inc=True, path=Path.SCAN,
+           sort_ptrs=False, info=None):
+        seen['sort_ptrs'] = sort_ptrs
+        yield from ()
+
+    row = measure(eng, exp, functions={'select_range': op, 'select_range_cost': cost})
+    assert row['status'] == 'ok', row['note']
+    assert seen == {'sort_ptrs': True} and row['est.reads'] == 3
 
 
 def test_cost_fn_bug_is_recorded_like_operator_bug():
@@ -408,7 +434,8 @@ def test_resume_retries_error_but_not_na(tmp_path, monkeypatch):
     eng, exp = FakeEngine(), select_exp()
     sig = output_signature(dict(kind='select', r_table='aluno'), ALUNOS[:3])
     log = CsvLog(tmp_path / 'raw.csv')
-    log.write({'exp_id': exp.exp_id, 'rep': 1, 'status': 'error', 'note': 'IndexError: antes da correção'})
+    # Linha como measure() grava (base_row traz a configuração, que o --resume confere).
+    log.write(dict(runmod.base_row(exp, 1), status='error', note='IndexError: antes da correção'))
     log.close()
     log = CsvLog(tmp_path / 'raw.csv')
     run([exp], SimpleNamespace(get=lambda e: eng), log, {exp.query_id: sig},
@@ -442,3 +469,99 @@ def test_resume_drops_truncated_last_line_and_checks_header(tmp_path):
     bad.write_text('exp_id,rep\ne1,1\n')
     with pytest.raises(ValueError, match='cabeçalho'):
         load_previous(bad)
+
+
+# --- Issue #36, critério 1: a matriz bate com os operadores reais de P4/P5 ---------------
+# Os testes acima usam dublês. Estes importam de verdade cada operador e função de custo
+# que a matriz referencia e conferem, com inspect.signature().bind, que eles aceitam os
+# argumentos que measure() vai passar. Um parâmetro renomeado em cbd/exec (ex.: `build`
+# virar `build_side`) só apareceria como status=error no meio da rodada; aqui falha antes.
+# Pula sozinho enquanto o módulo de cbd/exec não existir (pytest.importorskip).
+
+@pytest.fixture(scope='module')
+def all_experiments(tmp_path_factory):
+    import json
+    from bench.build import prepare
+    from bench.matrix import factor_experiments, select_experiments
+    folder = tmp_path_factory.mktemp('wl36')
+    prepare(folder, Dataset(.002))
+    workload = json.loads((folder / 'workload.json').read_text())
+    return join_experiments() + select_experiments(workload) + factor_experiments(workload)
+
+
+def test_every_matrix_operator_is_mapped(all_experiments):
+    names = {e.op for e in all_experiments} | {e.cost_fn for e in all_experiments}
+    assert {n.removesuffix('_cost') for n in names} <= set(runmod.OPERATORS)
+    # cada operador tem a função de custo de mesmo nome (arquitetura §7)
+    assert all(e.cost_fn == f'{e.op}_cost' for e in all_experiments)
+
+
+@pytest.mark.parametrize('op', sorted(runmod.OPERATORS))
+def test_real_operator_accepts_matrix_args(op, all_experiments):
+    import inspect
+    pytest.importorskip(runmod.OPERATORS[op])
+    exps = [e for e in all_experiments if e.op == op]
+    assert exps, f'{op} está em OPERATORS mas a matriz não o usa'
+    operator, cost_fn = runmod.load_function(op), runmod.load_function(f'{op}_cost')
+    for exp in exps:
+        args = dict(exp.args)
+        # mesmo filtro de measure(): sort_ptrs vai ao operador, não à função de custo
+        cost_args = {k: v for k, v in args.items() if k not in runmod.OPERATOR_ONLY_ARGS}
+        inspect.signature(operator).bind('eng', **args, info={})
+        inspect.signature(cost_fn).bind('eng', **cost_args)
+
+
+# ---------------------------------------------------------------- revisão independente (#18)
+
+def test_malformed_output_becomes_error_row_not_pinleak():
+    # A exceção nasce no consumidor (registro que não é tupla); o gerador segura um pin.
+    eng = FakeEngine()
+
+    def op(eng_, **k):
+        eng.pins += 1
+        try:
+            yield 42
+        finally:
+            eng.pins -= 1
+    row = measure(eng, select_exp(), functions={'select_range': op,
+                                               'select_range_cost': lambda *a, **k: Cost(reads=1)})
+    assert row['status'] == 'error' and eng.pins == 0
+
+
+def test_resume_refuses_rows_measured_with_another_configuration():
+    exp = select_exp()
+    old = [dict(runmod.base_row(exp, i), dataset='d', status='ok', valid='True', time_s='1.0')
+           for i in (1, 2, 3)]
+    log = SimpleNamespace(write=lambda row: pytest.fail('não deveria medir'))
+    for changed in (dict(policy=Policy.MRU), dict(toss=True), dict(prefetch=8),
+                    dict(areas={**exp.areas, runmod.PageType.DATA: 16})):
+        with pytest.raises(ValueError, match='outra configuração'):
+            run([replace(exp, **changed)], None, log, {exp.query_id: (0, 0)}, previous=old, dataset='d')
+    # A mesma configuração segue: 3 repetições estáveis, nada a medir.
+    run([exp], None, log, {exp.query_id: (0, 0)}, previous=old, dataset='d')
+
+
+def test_stability_window_is_the_last_three_repetitions(tmp_path, monkeypatch):
+    # D-P6-16: um tempo fora da curva no começo não prende o experimento em 10 repetições.
+    rows = _run_with_times(tmp_path, monkeypatch, [2.0, 1.0, 1.0, 1.0] + [1.0] * 6, [select_exp()])
+    assert len(rows) == 4
+
+
+def test_spread_of_exactly_five_percent_is_not_stable(tmp_path, monkeypatch):
+    rows = _run_with_times(tmp_path, monkeypatch, [1.0, 1.05, 1.0, 1.0, 1.0] + [1.0] * 5, [select_exp()])
+    # 1,05/1 − 1 = 0,05 não é < 5%: as janelas (1; 1,05; 1) e (1,05; 1; 1) são instáveis, e
+    # só a 5ª repetição fecha uma janela estável (1; 1; 1).
+    assert len(rows) == 5
+
+
+def test_summary_uses_only_the_last_attempt_and_the_median(tmp_path):
+    raw = tmp_path / 'raw'
+    log = CsvLog(raw / 'a.csv')
+    log.write(_ok_row('e1', 1, 10))
+    log.write(dict(_ok_row('e1', 2, 10), valid=False))         # tentativa 1 terminou mal
+    for rep, t in zip((3, 4, 5), (1.0, 1.0, 10.0)):
+        log.write(_ok_row('e1', rep, 20, t=t))                  # tentativa 2
+    log.close()
+    summarize([raw / 'a.csv'], tmp_path / 's.csv')
+    row = read_rows(tmp_path / 's.csv')[0]
+    assert (row['n_reps'], float(row['io.reads']), float(row['time_s'])) == ('3', 20.0, 1.0)
