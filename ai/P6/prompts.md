@@ -359,3 +359,10 @@ Ferramenta: Claude Code, modelo Claude Opus 5.5.
     aqui (desempate do interno, escolha sem aviso quando falta o arquivo, testes fracos),
     corrigidos antes do PR.
 
+
+    Resultado (#20, #21): escala 1 (D-P6-17, provisória), estimada em ~30 min a partir das
+    medições avulsas e medida em 33,5 min (`time`: 2 007 s), num processo só, no `main` 25e4ad7.
+    Comando: `python -m bench.run --data data/final --output results/raw/final.csv`. São 237
+    experimentos e 891 medições: 235 `ok`/`valid` e 2 N/A (faixa em hash). Repetições: 141 com 3, 48
+    com 4 e 1 com 10. O `compare_cost` deixou 31 pendências; três regras novas, conferidas nos
+    contadores do buffer, explicam todas (`ai/P6/review.md`).

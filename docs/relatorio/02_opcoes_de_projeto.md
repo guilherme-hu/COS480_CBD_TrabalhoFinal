@@ -128,6 +128,7 @@ As leituras foram verificadas com P1/P2 reais, seleções P4 contra referência 
 | Teste de integração ponta a ponta em escala 0,01 com M = 8 (B = 4096) | escala 0,002 com M = 8; 0,002 com M = 4; 0,02 | Em 0,002 o construtor do hash join (`aluno`, 4 blocos) cabe em M − 2 = 6 e GRACE, bucket-join e prepartitioned nunca rodam; com M = 4 o sort-merge que ordena os dois lados recusa. Em 0,01 as 9 variantes dos três joins rodam com a pilha real em ~21 s. | D-P6-14 |
 | Política de substituição por operação: a de menos leituras somadas (empate: seeks, depois LRU), com o nested-loop em blocos separado do indexado e a seleção por varredura separada da por índice | política fixa de livro; uma política para tudo; empate abaixo de 1% vira LRU | O enunciado pede a política "mais apropriada" e o resultado é a contagem de blocos, determinística. BNL e INL escolheram políticas opostas, então a separação era necessária. No hash join e no sort-merge a diferença é desprezível. | D-P6-15 |
 | Repetições: tempo estável nas 3 últimas (contadores idênticos em todas) | todas as repetições; desvio padrão relativo | Um único tempo fora da curva prendia o experimento em 10 repetições; a contagem de blocos, que é o resultado, continua conferida em todas. | D-P6-16 |
+| Escala 1 na rodada final (volumes do enunciado), um processo | escala 0,1; escala 2–4; escala 1 em paralelo | Os critérios de tamanho valem com folga (menor ≤ 62 blocos, maior ≥ 1 280) e a rodada mede 33,5 min, 14% do teto de 4 h; paralelizar só contaminaria os tempos. | D-P6-17 |
 
 ### Hash join e sort-merge
 

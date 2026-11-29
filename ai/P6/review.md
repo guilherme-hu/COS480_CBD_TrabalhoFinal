@@ -606,3 +606,25 @@ anterior.
 
 ### Descartados
 - Nenhum.
+
+## Estimado × medido da rodada final (#21) — 29/11 (autorrevisão)
+
+A rodada final (escala 1) deixou 31 diferenças fora da tolerância sem motivo. Nenhuma era defeito
+de operador; faltavam três regras no `compare_cost`, conferidas nos contadores do buffer antes de
+virarem regra:
+- **INL (8 linhas, alto):** a regra de reaproveitamento olhava só os hits da área DATA. No INL os
+  hits estão em INDEX (`b_s_btree`: 99 987 hits em INDEX, 1 561 em DATA): a raiz e o nível
+  interno da B+ ficam no buffer, e cada busca lê só a folha. A estimativa da P4 não assume reuso
+  (`1664 + 50000 × 3`). A taxa agora usa todos os pedidos (`bp.hits / bp.requests`).
+- **Sort-merge e hash join sobre arquivo hash (5 linhas, médio):** a regra de "temporárias
+  descartadas" explicava só as gravações. A página temporária que fica no buffer também não é
+  relida. No hash join `c_hash`, a falta de leituras é igual à de gravações (1 366 = 1 366). As
+  leituras ficam explicadas só quando a falta delas não passa da falta de gravações (teste
+  `test_temp_pages_kept_explain_reads_only_up_to_the_writes_saved`, com o caso que não explica).
+- **Igualdade UNIQUE pelo scan (20 linhas, baixo):** a estimativa é a média b/2 (o scan para no
+  registro achado). Cada DRE lê até onde o registro está (45 a 1 655 blocos). A média das 20
+  é 877,75 contra 832 estimados, dentro da tolerância.
+
+Depois das três regras: 235 comparados, 0 pendências. Os testes antigos de "regra não explica
+demais" continuam passando.
+
