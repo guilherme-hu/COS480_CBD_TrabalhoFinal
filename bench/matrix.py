@@ -13,7 +13,8 @@ Seleções: igualdade em aluno.dre (20 valores) e faixa em aluno.cr (1% e 50%),
 nos caminhos a (SCAN), b (PRIMARY em B+ e em hash) e c (SECONDARY; na faixa,
 também o B+ secundário sobre os arquivos B+ e hash, enunciado §4.2).
 Experimentos de fator único (P6 §4.4, `factor_experiments`): repetem consultas da
-matriz principal mudando um único fator (bloco, toss-immediate, prefetch, WORK).
+matriz principal mudando um único fator (toss-immediate, prefetch, WORK).
+Tudo em B = 4096 (D-P1-01, D-P6-02 revista em 29/11): o tamanho de bloco não é fator.
 Combinações que o operador recusar (NotApplicable) continuam na lista: o
 orquestrador grava a linha com status N/A e o motivo, nunca a omite.
 """
@@ -23,6 +24,7 @@ from typing import Any
 from bench.workload import JOINS
 from cbd.contracts import Path, PageType, Policy
 
+# D-P6-02 (revista): a bancada oficial só usa B = 4096 (D-P1-01, issue #115).
 BASE_BLOCK_SIZE = 4096
 BASE_AREAS = {PageType.CATALOG: 8, PageType.INDEX: 64, PageType.DATA: 128, PageType.WORK: 64}
 
@@ -32,8 +34,9 @@ def areas_for_block(block_size, work=None):
     da configuração-base (D-P6-02, ver docs/decisoes/P6.md).
 
     Em B = 4096 são as BASE_AREAS; em 8192 cada área tem metade das páginas e em 2048
-    o dobro. Assim o experimento de tamanho de bloco não mistura "bloco maior" com
-    "buffer maior". `work` = páginas de WORK em B = 4096, se diferente da base.
+    o dobro. A bancada oficial só chama com B = 4096 (para mudar WORK); os outros B
+    servem aos testes de corretude que rodam a pilha com outro bloco.
+    `work` = páginas de WORK em B = 4096, se diferente da base.
     """
     base = dict(BASE_AREAS)
     if work is not None:
@@ -208,25 +211,23 @@ def select_experiments(workload):
     return out
 
 
-# Experimentos de fator único (P6 §4.4, issue #19). Níveis do guia; a base é o nível
-# do meio (B = 4096, toss off, prefetch 0, WORK = 64). Toss (D-P1-09) e prefetch
+# Experimentos de fator único (P6 §4.4, issue #19). Níveis do guia; a base é a da
+# matriz principal (B = 4096, toss off, prefetch 0, WORK = 64). O fator bloco saiu
+# em 29/11 (D-P6-02 revista, #115). Toss (D-P1-09) e prefetch
 # (D-P1-12) estão no main desde o PR #2 (19/11). Desde o #97 (D-P1-12 revista), o
 # prefetch exige as duas coisas: o dono declarar o arquivo com bp.allow_prefetch e
 # ler dentro de bp.seq_scan; pin(seq=True) não pré-lê. Sem as duas no heap (#83,
 # P2), as linhas de prefetch medem efeito zero.
-BLOCK_SIZES = (2048, 4096, 8192)
 TOSS_LEVELS = (False, True)
 PREFETCH_LEVELS = (0, 8)
 WORK_LEVELS = (16, 64, 256)
 
 
 def factor_experiments(workload):
-    """72 linhas: cada uma é uma linha da matriz principal com um fator mudado.
+    """18 linhas: cada uma é uma linha da matriz principal com um fator mudado.
 
     exp_id = `factor.<fator>_<nível>.<exp_id da matriz>`, para o resto da linha
     (operador, lados, consulta esperada) ser rastreável até a matriz principal.
-    - bloco: joins nos 3 tamanhos × 3 algoritmos, configs a e c_btree, áreas com a
-      mesma memória em bytes (D-P6-02): 3 × 18 = 54;
     - toss-immediate: os scans (faixa em cr, caminho a, 1% e 50%) e o BNL maior ⋈
       maior em config a: 2 × 3 = 6;
     - prefetch: os scans de seleção como controle (um arquivo só: sem efeito em
@@ -244,10 +245,6 @@ def factor_experiments(workload):
         return replace(exp, exp_id=f'factor.{factor}_{level}.{exp.exp_id}', **change)
 
     out = []
-    block_joins = [joins[f'join.{combo}.{label}.{alg}'] for combo, *_ in JOINS
-                   for label in ('a', 'c_btree') for alg in JOIN_ALGORITHMS]
-    for b in BLOCK_SIZES:
-        out += [row(e, 'block', b, block_size=b, areas=areas_for_block(b)) for e in block_joins]
     for toss in TOSS_LEVELS:
         level = 'on' if toss else 'off'
         out += [row(e, 'toss', level, toss=toss) for e in (*scans, joins['join.large_large.a.nl_join'])]

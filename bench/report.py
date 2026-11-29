@@ -116,8 +116,7 @@ def base_section(stats_path):
         numeric=range(1, 1 + 2 * len(sizes))))
     parts.append('\n## Adequação das combinações de tamanho\n\n'
                  'Critério (P6 §2.3): a tabela menor cabe em M − 2 blocos e a maior tem pelo menos '
-                 '10 × DATA blocos. As áreas do buffer têm a mesma memória em bytes em todos os '
-                 'tamanhos de bloco (D-P6-02), então M e DATA, em páginas, dependem de B:\n')
+                 '10 × DATA blocos, com as áreas padrão do buffer em B = 4096 (D-P1-01, D-P1-06):\n')
     parts.append(_table(['B', 'WORK = M', 'DATA', 'menor ≤', 'maior ≥'],
                         [(b, a[PageType.WORK], a[PageType.DATA], a[PageType.WORK] - 2,
                           _int(10 * a[PageType.DATA])) for b, a in ((b, areas_for_block(b)) for b in sizes)],
@@ -156,7 +155,7 @@ def matrix_section():
               f'\nTotal: {len(selects)} linhas de seleção ({EQ_SAMPLES} igualdades em `dre` e '
               f'{len(CR_RANGES)} faixas em `cr`).']
     factors = Counter(e.exp_id.split('.')[1].rsplit('_', 1)[0] for e in factor_experiments(_schematic_workload()))
-    names = {'block': 'tamanho de bloco', 'toss': 'toss-immediate', 'prefetch': 'prefetch', 'work': 'memória WORK'}
+    names = {'toss': 'toss-immediate', 'prefetch': 'prefetch', 'work': 'memória WORK'}
     parts += ['\n', _table(['Fator único', 'Linhas'], [(names[f], n) for f, n in factors.items()], numeric=(1,)),
               f'\nTotal: {sum(factors.values())} linhas de fator único, cada uma igual a uma linha da '
               'matriz principal com um só fator mudado.']

@@ -11,7 +11,7 @@ from bench.generator import Dataset, BASE_COUNTS, SEEDS
 from bench.schema import SCHEMAS, ACCESS_COLUMNS, PHYSICAL_TABLES
 from bench.sqlite_ref import SQLiteReference
 from bench.workload import JOINS, prepare_workload
-from bench.matrix import areas_for_block
+from bench.matrix import BASE_BLOCK_SIZE, areas_for_block
 from cbd.contracts import Schema, Org, OrgSpec, IndexKind, IndexSpec, PageType
 
 
@@ -141,7 +141,12 @@ def write_json(path, value):
     Path(path).write_text(json.dumps(value, ensure_ascii=False, indent=2) + '\n')
 
 
-def prepare(output, dataset, block_sizes=(2048, 4096, 8192), work_pages=64, force=False):
+def prepare(output, dataset, block_sizes=(BASE_BLOCK_SIZE,), work_pages=64, force=False):
+    """Gera a referência SQLite, a carga de trabalho e o plano físico de cada B.
+
+    D-P6-02 (revista, #115): a bancada oficial só usa B = 4096 (D-P1-01). Os outros B
+    continuam aceitos aqui para testes de corretude que montam a pilha com outro bloco.
+    """
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
     target = output / 'ref.sqlite'
@@ -267,10 +272,9 @@ def main():
     parser.add_argument('--output', type=Path, default=Path('data/prepared'))
     parser.add_argument('--results', type=Path, default=Path('results'),
                         help='Diretório do CSV de estatísticas versionável')
-    parser.add_argument('--block-sizes', type=int, nargs='+', default=[2048, 4096, 8192])
     parser.add_argument('--work-pages', type=int, default=64,
-                        help='Páginas WORK (M) em B=4096; nos outros blocos escala para a mesma '
-                             'memória em bytes (D-P6-02). Confere se a tabela menor cabe em M-2')
+                        help='Páginas WORK (M), em blocos de 4096 B (D-P1-01). '
+                             'Confere se a tabela menor cabe em M-2')
     parser.add_argument('--rows', action='append', default=[], metavar='TABLE=N',
                         help='Ajusta um volume; detalhes sempre acompanha aluno')
     parser.add_argument('--force', action='store_true', help='Recria a preparação lógica existente')
@@ -292,7 +296,7 @@ def main():
         else:
             overrides = tuple((name, int(count)) for name, count in (v.split('=') for v in args.rows))
             dataset = Dataset(.1 if args.scale is None else args.scale, overrides)
-            metadata = prepare(args.output, dataset, tuple(args.block_sizes), args.work_pages, args.force)
+            metadata = prepare(args.output, dataset, (BASE_BLOCK_SIZE,), args.work_pages, args.force)
     except (ValueError, FileExistsError) as error:
         parser.error(str(error))
     for block_size, checks in metadata['sizes'].items():
@@ -301,7 +305,7 @@ def main():
                 print(f'Volume a calibrar (estimativa, B={block_size}): {problem}')
     if args.physical:
         try:
-            measured = load_physical_folder(args.output, args.block_sizes, args.work_pages, args.force)
+            measured = load_physical_folder(args.output, (BASE_BLOCK_SIZE,), args.work_pages, args.force)
         except ModuleNotFoundError as error:
             parser.exit(2, f'Base lógica pronta. Carga física depende das partes P1–P3 ausentes: {error.name}\n')
         except FileExistsError as error:

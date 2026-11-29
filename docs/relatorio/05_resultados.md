@@ -10,7 +10,6 @@ Figuras previstas (P6 §9), sempre com o medido ao lado do estimado:
 - escolha da política de substituição, incluindo LRU × MRU no nested-loop;
 - seleções: caminho × seletividade;
 - memória de trabalho (WORK) × passadas da ordenação e recursão do hash join;
-- tamanho de bloco;
 - ocupação antes e depois da carga de manutenção no heap e no hash (a B+ é só
   leitura depois da carga em massa, D-P3-01 e D-P6-12).
 

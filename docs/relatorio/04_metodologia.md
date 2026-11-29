@@ -31,9 +31,8 @@ antecipada e carga em massa. A política de substituição de cada operação é
 teve menos I/O no experimento de escolha da política.
 
 Os níveis de cada fator e o número de linhas estão na tabela gerada a seguir
-("Fator único"). No experimento de tamanho de bloco a memória do buffer fica
-constante em bytes (D-P6-02): as áreas têm o dobro das páginas em 2 KiB e a metade
-em 8 KiB.
+("Fator único"). O tamanho de bloco não é um fator: toda a bancada usa 4096 bytes
+(D-P1-01, D-P6-02).
 
 > **A preencher (#16):** política escolhida por operação.
 

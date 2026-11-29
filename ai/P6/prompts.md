@@ -311,4 +311,5 @@ Ferramenta: Claude Code, modelo Claude Opus 5.5.
     Resultado: PR #119 (P3) revisado e mesclado (suíte 1 022 passaram e 1 pulado com o `main`);
     #117 ficou de fora por ser rascunho. O #119 retirou `expected_height`; debatida e escolhida
     a D-P6-13 (A: tirar a regra de altura do `compare_cost`). Guia P6, capítulo 2 e teste
-    ajustados. Próxima: #115 (só 4 KiB).
+    ajustados. Depois, debate da #115 e "segue com a A": fator bloco removido da
+    bancada (D-P6-02 revista), `bench.build` sem `--block-sizes`, `base_stats.csv` só com 4096.

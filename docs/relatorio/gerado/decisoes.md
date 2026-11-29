@@ -67,7 +67,7 @@ Gerado de `docs/decisoes/`: 75 cartões, 0 provisórios. A última coluna diz em
 | D-P5-13 | Custos por entrada do sort-merge | decidida | Demais escolhas |
 | D-P5-14 | Validação com multiconjunto, cache frio e estresse separado | decidida | Demais escolhas |
 | D-P6-01 | Número de buckets comum nos pares hash do bucket-join | decidida | Funções de hash |
-| D-P6-02 | Memória do buffer constante em bytes no experimento de tamanho de bloco | decidida | Tamanhos de bloco; Descrição da base, dos campos e das chaves |
+| D-P6-02 | Memória do buffer constante em bytes no experimento de tamanho de bloco | revista | Tamanhos de bloco; Descrição da base, dos campos e das chaves |
 | D-P6-03 | Seeds por tabela e distribuições dos dados | decidida | Descrição da base, dos campos e das chaves |
 | D-P6-04 | Ordem física embaralhada por permutação Feistel | decidida | Descrição da base, dos campos e das chaves |
 | D-P6-05 | Validação por (contagem, soma de `hash_value` da chave lógica) | decidida | Demais escolhas |
