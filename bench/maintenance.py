@@ -38,9 +38,9 @@ def new_records(table, existing, count, rng):
     """`count` registros novos para `table`, com chaves que não colidem com as da base.
 
     aluno: cópia de um aluno sorteado com dre e cpf novos (depois do maior da base), para o
-    hash UNIQUE em dre aceitar. inscricao: cópia de uma inscrição sorteada com dre de um aluno
-    existente e turma trocada; (dre, turma) só repete com chance desprezível e nenhum índice
-    das cópias é UNIQUE nessa coluna, então a carga não falha por isso.
+    hash UNIQUE em dre aceitar. inscricao: cópia de uma inscrição sorteada com o mesmo dre e
+    outra turma, sorteada até a PK (dre, turma) não existir na base nem entre as novas
+    (revisão #18: sem essa conferência, ~50 PKs repetidas em escala 1 e metade em 0,002).
     """
     schema = SCHEMAS[table]
     if table == 'aluno':
@@ -54,10 +54,20 @@ def new_records(table, existing, count, rng):
             out.append(tuple(rec))
         return out
     if table == 'inscricao':
-        turma = schema.idx('turma')
+        dre, turma = schema.idx('dre'), schema.idx('turma')
         turmas = sorted({r[turma] for r in existing})
-        return [tuple(rec[:turma]) + (rng.choice(turmas),) + tuple(rec[turma + 1:])
-                for rec in (rng.choice(existing) for _ in range(count))]
+        used = {(r[dre], r[turma]) for r in existing}
+        out = []
+        while len(out) < count:
+            rec = list(rng.choice(existing))
+            # Até 100 sorteios de turma por aluno; se todos repetem a PK, sorteia outro aluno.
+            for _ in range(100):
+                rec[turma] = rng.choice(turmas)
+                if (rec[dre], rec[turma]) not in used:
+                    used.add((rec[dre], rec[turma]))
+                    out.append(tuple(rec))
+                    break
+        return out
     raise ValueError(f'sem gerador de manutenção para {table}')
 
 

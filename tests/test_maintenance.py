@@ -185,3 +185,14 @@ def test_btree_index_rows_come_only_from_heap_variants(loaded, tmp_path):
     assert all(r['org'] == 'HEAP' for r in btree if r['structure'].startswith('index:'))
     pairs = [(r['variant'], r['structure']) for r in btree]
     assert len(pairs) == len(set(pairs))
+
+
+def test_new_inscricoes_never_repeat_the_primary_key():
+    # Revisão #18: com 2 turmas e 3 alunos, sortear a turma sem conferir repetia (dre, turma).
+    rng = random.Random(1)
+    schema = SCHEMAS['inscricao']
+    dre, turma = schema.idx('dre'), schema.idx('turma')
+    existing = [(d, t, 1.0, None) for d in (1, 2, 3) for t in (10,)] + [(1, 11, 1.0, None)]
+    fresh = mnt.new_records('inscricao', existing, 2, rng)
+    keys = [(r[dre], r[turma]) for r in existing + fresh]
+    assert len(keys) == len(set(keys))
