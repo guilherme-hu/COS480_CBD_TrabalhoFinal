@@ -63,7 +63,9 @@ def physical_plan(stats):
         seed = SEEDS[table]  # seeds distintas entre tabelas: caso "sem bucket-join"
         add(table, f'{table}__heap', Org.HEAP)
         for col in ACCESS_COLUMNS[table]:
-            add(table, f'{table}__bt_{col}', Org.BTREE, col, {'fill': .9})
+            # Sem parâmetro de ocupação: a B+ da P3 faz carga densa (D-P3-11, folga de 90%
+            # preterida) e ignoraria um `fill` (#114).
+            add(table, f'{table}__bt_{col}', Org.BTREE, col)
             add(table, f'{table}__hs_{col}', Org.HASH, col,
                 _hash_params(table, col, stats[table], seed=seed, load=.8))
     # D-P6-12: cópias só para a manutenção +10%/−10% da #17, sem índice B+ (uma tabela com
@@ -95,6 +97,13 @@ def load_physical(eng, ref, plan):
     conflicts = existing.intersection(item['name'] for item in plan)
     if conflicts:
         raise ValueError(f'Variantes já existentes: {sorted(conflicts)}')
+    # D-P6-12 / #114: a B+ só é montada em massa (D-P3-01). Uma variante com B+ (primária ou
+    # índice) e bulk = False iria para Table.insert e pararia no meio da carga com NotApplicable;
+    # aqui o plano inteiro é recusado antes de criar qualquer arquivo.
+    incremental_btree = [item['name'] for item in plan if not item['bulk'] and (
+        item['org']['org'] == Org.BTREE or any(i['kind'] == IndexKind.BTREE for i in item['indexes']))]
+    if incremental_btree:
+        raise ValueError(f'B+ só aceita carga em massa (D-P3-01): {incremental_btree}')
     rows = []
     for item in plan:
         source, name = item['source'], item['name']

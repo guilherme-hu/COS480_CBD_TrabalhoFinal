@@ -1,5 +1,14 @@
 # Estado da parte P6 — atualizado em 29/11
 
+**29/11 (branch `p6/114-bplus-bulk-only`, #114):** o que faltava da #114
+depois do #120. `load_physical` recusa, antes de criar qualquer arquivo, um plano com
+`bulk = False` em variante com B+ primária ou índice B+
+(`test_load_physical_refuses_incremental_btree_before_creating_anything`, falhava com
+`NotApplicable` no meio da carga). Carga física real em 4096 B com espiões em
+`Table`/`BTreeFile`/`BTreeIndex.insert/delete` e em `load_table(bulk=False)`: nenhum chamado
+(`test_physical_load_with_real_btree_never_inserts_incrementally`). O plano não passa mais
+`{'fill': .9}` às B+, que a P3 ignorava (carga densa, D-P3-11). #121, #122 (fecha #115) e #123 (P5) já no `main`. Suíte: 1 158 passaram, 1 pulado.
+
 **29/11 (branch `p6/14-carga-fisica`, #14):** com a B+ da P3 no `main` (#113), a carga física
 parava em `aluno__bt_dre_inc` (B+ só leitura, D-P3-01). D-P6-12 (escolha do integrante): a
 variante incremental saiu e entraram 4 cópias de manutenção sem B+ (`MAINTENANCE_VARIANTS`),
@@ -17,7 +26,8 @@ não vai mais à função de custo (`ef35608`) e o critério 1 tem teste
 operadores da matriz e suas `*_cost` importam e aceitam os argumentos passados por
 `measure()`. Os três joins preenchem `info['variant']` (critério 3). O teste de fumaça
 (critério 2) continua bloqueado: `bench.build --physical` para em `cbd.files.btree_file`
-(B+ da P3, #49/#51/#53). Suíte: 882 passaram e 2 pulados.
+(B+ da P3, #49/#51/#53). Suíte: 882 passaram e 2 pulados. *(Superado em 29/11: a B+ entrou
+no `main` no #113 e a carga física roda desde o #120.)*
 
 **26/11:** P1 (#96–#98) e P2 até o hash primário (#99–#102) mesclados no `main`. Na branch
 `p6/90-estimador-codec` (#90, #94), o estimador do `base_stats.csv` usa o codec e a slotted
@@ -125,7 +135,7 @@ ser apagados.
   (D-P6-13): os estimadores usam a altura medida da árvore montada em massa.
 
 - `bench/plots.py` (#23, parcial): joins por combinação e seleções. Faltam as
-  figuras de política (#16), fatores (#19) e manutenção/bulk (#17), que dependem
+  figuras de política (#16), fatores (#19) e manutenção heap/hash (#17), que dependem
   dos `exp_id` desses experimentos. Cores: slots 1–3 da paleta de referência.
 
 - #19: "os scans" do guia §4.4 foram lidos como as faixas em `cr` pelo caminho a (1% e 50%); a igualdade por scan ficou de fora (20 DREs repetiriam o mesmo scan). O toss também roda no BNL maior ⋈ maior, config a.

@@ -405,3 +405,24 @@ Não verificável: as citações de livros (`refs/` não está no repositório).
   falha antes da correção). `compare_cost` ganhou o motivo "ponteiros ordenados por bloco" só
   para medido < estimado com `sort_ptrs=True`, porque o estimador assume fetch convencional
   (`test_sorted_pointers_explain_only_reading_less_than_the_estimate`).
+
+## Achados na #114 — 29/11 (autorrevisão, ao fechar o que restava depois do #120)
+
+### Plano físico passava `{'fill': .9}` às B+ primárias (baixo)
+- Onde: `bench/build.py`, `physical_plan`: `add(..., Org.BTREE, col, {'fill': .9})`.
+- Errado: a B+ da P3 ignora `fill` e faz carga densa (D-P3-11, que preteriu a folga de 90%).
+  O parâmetro ficava gravado no `physical_plan_<B>.json` e no catálogo, sugerindo uma
+  ocupação de 90% que não existe; o critério 4 da #114 pede para não apresentar o fill 90%
+  como implementado. Nenhuma contagem mudava.
+- **Como foi achado:** `grep` por `fill` na bancada, ao conferir os critérios da #114.
+- **Correção:** as B+ do plano saem sem parâmetro de ocupação, com comentário D-P3-11.
+
+### `load_physical` aceitava `bulk = False` em variante com B+ (médio)
+- Onde: `bench/build.py`, `load_physical`.
+- Errado: um plano com `bulk = False` numa variante com B+ (primária ou índice) ia a
+  `Table.insert` e parava com `NotApplicable` no meio da carga, depois de já ter criado as
+  variantes anteriores do plano. O #120 só garantia que o plano gerado não tem esse caso.
+- **Como foi achado:** critério 3 da #114; teste escrito antes da correção
+  (`test_load_physical_refuses_incremental_btree_before_creating_anything`) falhou com
+  `NotApplicable: aluno__bt_dre: tabela com B+ é só leitura depois da carga`.
+- **Correção:** o plano inteiro é conferido antes de criar qualquer arquivo; `ValueError`.
