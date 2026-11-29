@@ -2,7 +2,7 @@
 
 Parte P5 do COS480: **hash join** (GRACE, execução direta, aproveitamento de
 HASH primário), **sort-merge join** e as **funções de custo** dos dois.
-Atualizado em 28/11/2026. O histórico formal de cada decisão está em
+Atualizado em 29/11/2026. O histórico formal de cada decisão está em
 [docs/decisoes/P5.md](docs/decisoes/P5.md); este arquivo é a versão de estudo.
 
 **Como ler cada decisão.** Todas seguem a mesma ordem: o **problema**, o que o
@@ -49,6 +49,9 @@ Medições reais (pilha real, cache frio, B=2048, um registro de 1.200 B por pá
 | GRACE, 180+360 blocos, M=20 | 1.668 | 1.620 | O termo 4n_h=48 prevê páginas parcialmente cheias que não existiram |
 | Sort-merge, mesmos dados, M=20 | 2.700 | 2.700 | Dois sorts com 10 páginas e as passadas previstas |
 | Bucket-join, 11+11 buckets, M=4 | 22 leituras, 0 escritas | 22, 0 | Um bloco por bucket, nenhum temporário |
+| Sort-merge, B+ primária nos dois lados (67+160 folhas) | 227 | 227 | Só as folhas são lidas (D-P5-17) |
+| Sort-merge, B+ secundária, heap de 160 páginas (área de 127) | 708 | 801 | Modelo LRU; o outro lado também disputa a área DATA |
+| Matriz da bancada, base pequena, configurações a–e | 80 experimentos | 80 iguais | Todos válidos contra o SQLite |
 
 ---
 
@@ -326,8 +329,9 @@ Regras que valem para tudo: só a área WORK (M páginas) guarda registros; todo
 ### D-P5-13 · Custo do sort-merge por entrada
 
 - **Escolha.** Somar o custo de cada entrada no caminho escolhido:
-  `external_sort_cost` do P4 com as páginas daquele sort; B+ primária
-  `h−1 + folhas`; B+ secundária `h−1 + folhas + postagens + n·fetch`. A fusão
+  `external_sort_cost` do P4 com as páginas daquele sort; B+ primária e
+  secundária conforme D-P5-17 (a versão original cobrava uma descida `h−1`
+  que a B+ real não faz). A fusão
   final do sort já entrega ao merge: sem cobrar escrita e releitura da saída.
 - **Livro.** SKS §15.5.4.2, p. 710: o merge lê cada bloco uma vez (b_r+b_s);
   ordenar acrescenta o custo do sort. E&N §19.5, p. 717.
@@ -414,6 +418,59 @@ Regras que valem para tudo: só a área WORK (M páginas) guarda registros; todo
   overflow, nossos algoritmos leem cada bloco uma vez por passada. A política
   importa quando um bloco volta muitas vezes, como no nested-loop.
 
+### D-P5-17 · Quanto custa ler uma B+ inteira (nova, 29/11)
+
+- **Problema.** O estimador do sort-merge foi escrito antes de a B+ existir.
+  Ele cobrava uma descida da raiz (`h−1 + folhas`) e, no índice secundário,
+  `ponteiros × altura`. Quando a B+ do P3 entrou no `main`, ele deixou um teste
+  mostrando 60 blocos medidos contra 62 estimados.
+- **Livro.** Uma varredura ordenada da B+ percorre as folhas encadeadas; a
+  descida só serve para achar o começo de uma faixa (SKS §14.3). Ler por índice
+  secundário pode custar um acesso por registro no pior caso (SKS §15.4,
+  p. 701; E&N J3, p. 669). O livro não modela o buffer; o LRU está no SKS
+  §13.5.2.
+- **O que a B+ real faz.** Sem limite inferior, começa pela primeira folha,
+  cujo endereço está no metadado: os nós internos nunca são lidos. O RID é
+  físico (bloco e slot), então `fetch` vai direto à folha, sem descida.
+- **Opções** (experimento B=2048: mestre B+ com 67 folhas, detalhe em heap
+  com B+ secundária, área DATA de 128 quadros):
+
+  | Opção | Heap com 80 / 120 / 134 / 160 páginas | Medido |
+  | :--- | :--- | :--- |
+  | A. Original: descida + altura por ponteiro | 1.280 / 1.884 / 2.085 / 2.487 | 158 / 261 / 420 / 801 |
+  | B. Só folhas + um acesso por ponteiro (teto) | 1.278 / 1.882 / 2.083 / 2.485 | |
+  | C. Dois regimes: `min(N, P)` se cabe, senão teto | 158 / 202 / 2.083 / 2.485 | |
+  | **D. Modelo LRU contínuo** | **158 / 202 / 315 / 708** | |
+
+- **Escolha.** (D):
+  - **B+ primária:** custa o número de folhas, exato.
+  - **B+ secundária:** folhas + auxiliares + faltas de N acessos a P páginas
+    com F quadros: `min(N,P) + (N − min(N,P))·(1 − F/P)` se P > F; senão
+    `min(N,P)`. N = ponteiros não nulos (`references`); P = páginas que o
+    fetch alcança (num arquivo B+, só as folhas); F = quadros DATA − 1.
+- **Por quê.** É o modelo de referências independentes: as P primeiras leituras
+  são obrigatórias, e depois a chance de a página ainda estar na memória é F/P.
+  Ele coincide com os dois casos que se explicam sem conta (arquivo que cabe:
+  cada página uma vez; arquivo muito maior: quase um acesso por ponteiro) e não
+  tem o salto da opção C. Na escala real, inscricao tem 3.449 páginas para 127
+  quadros: cerca de 481.700 faltas para 500.000 ponteiros.
+- **Preço (LIMITAÇÃO).** O outro lado também lê páginas DATA, e elas expulsam
+  páginas do heap. O modelo não vê isso e, perto da fronteira, fica **abaixo**
+  do medido: 202 contra 261 com 120 páginas; um revisor achou 243 contra 1.141
+  com dois heaps disputando a área (configuração e). Na base pequena e na escala
+  quase real o efeito é zero ou de poucos blocos (+8 em 1.671).
+- **Resultado.** Na matriz da bancada (base pequena, carga física, a–e), os 80
+  experimentos da P5 têm estimado igual ao medido, e todas as execuções conferem
+  com o SQLite.
+- **Achado para o P4.** O `fetch_cost` do P4 cobra a altura por ponteiro numa
+  B+, mas o fetch real lê uma folha. A P5 deixou de usá-lo; avise o colega.
+- **Pergunta provável.** *"Por que o custo da B+ não inclui a altura?"* Porque,
+  sem limite inferior, a leitura começa pela primeira folha, cujo endereço já
+  está no metadado, e o fetch usa o endereço físico do registro. *"E o
+  secundário?"* Um acesso por ponteiro, mas só vira leitura quando a página não
+  está na memória: se o arquivo cabe, uma vez por página; se é muito maior,
+  quase sempre.
+
 ### Decisões de implementação que valem para os dois operadores
 
 - **Contrato.** Os operadores devolvem `r_rec + s_rec` e um dicionário `info`
@@ -437,6 +494,11 @@ Regras que valem para tudo: só a área WORK (M páginas) guarda registros; todo
 | R-P5-12 | Exemplos com 1.962/4.588 blocos depois do novo estimador | Conferência com `base_stats.csv` (28/11) |
 | R-P5-13 | Folga de 20% citada em §15.5.5.1; está em §15.5.5.3 | Leitura do SKS (28/11) |
 | R-P5-14 | "Materializar sempre custa mais" em D-P5-11 | Refazendo o exemplo do SKS §15.5.4.2 (28/11) |
+| R-P5-15 | D = 2.340 em vez de 3.060; economia de D-P5-07 subestimada; opção toss mal descrita | Revisor independente de números (28/11) |
+| R-P5-16 | Imprecisões no roteiro do Trabalho 3 (2PL e recuperabilidade, TO, checkpoint fuzzy etc.) | Revisor independente de teoria (28/11) |
+| R-P5-17 | Estimador cobrava `h−1` que a B+ não lê, e um fetch por ponteiro com o heap no buffer (1.008 × 15) | Teste do P3 (60 × 62) e matriz da bancada (29/11) |
+| R-P5-18 | Dois regimes erravam −36% e +396% perto da fronteira; testes não pegavam a condição | Revisor independente de testes (29/11) |
+| R-P5-19 | Fetch de B+ cobrado pela altura, mas o RID é físico; disputa da área DATA com o outro lado | Revisor independente de I/O (29/11) |
 
 ### Perguntas da P5 para responder sem consultar
 

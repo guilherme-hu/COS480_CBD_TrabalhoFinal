@@ -1,6 +1,6 @@
 ## Índice dos cartões de decisão
 
-Gerado de `docs/decisoes/`: 76 cartões, 0 provisórios. A última coluna diz em que item da seção anterior o cartão é justificado.
+Gerado de `docs/decisoes/`: 77 cartões, 0 provisórios. A última coluna diz em que item da seção anterior o cartão é justificado.
 
 | Cartão | Decisão | Status | Item |
 | :--- | :--- | :--- | :--- |
@@ -64,10 +64,11 @@ Gerado de `docs/decisoes/`: 76 cartões, 0 provisórios. A última coluna diz em
 | D-P5-10 | Teto físico de WORK e estatísticas correntes | decidida | Demais escolhas |
 | D-P5-11 | Reutilizar ordem e dividir WORK entre os sorts | decidida (revista) | Demais escolhas |
 | D-P5-12 | Fusão PK→FK sem acumular grupos | decidida | Demais escolhas |
-| D-P5-13 | Custos por entrada do sort-merge | decidida | Demais escolhas |
+| D-P5-13 | Custos por entrada do sort-merge | decidida (revista) | Demais escolhas |
 | D-P5-14 | Validação com multiconjunto, cache frio e estresse separado | decidida | Demais escolhas |
 | D-P5-15 | Sort-merge: dividir WORK ou materializar um lado ordenado | decidida | Demais escolhas |
 | D-P5-16 | Política de substituição para os joins da P5 | decidida | Demais escolhas |
+| D-P5-17 | Custo da leitura completa de uma B+ no sort-merge | decidida | Demais escolhas |
 | D-P6-01 | Número de buckets comum nos pares hash do bucket-join | decidida | Funções de hash |
 | D-P6-02 | Memória do buffer constante em bytes no experimento de tamanho de bloco | decidida | Tamanhos de bloco; Descrição da base, dos campos e das chaves |
 | D-P6-03 | Seeds por tabela e distribuições dos dados | decidida | Descrição da base, dos campos e das chaves |

@@ -1,5 +1,70 @@
 # Revisão do código gerado por IA — P5
 
+## R-P5-19 — Achados do revisor independente de corretude e I/O (29/11/2026)
+
+Revisor em contexto limpo, só leitura, sobre a mesma versão de D-P5-17.
+
+| Item | Gravidade | Defeito | Verificação | Tratamento |
+| :--- | :--- | :--- | :--- | :--- |
+| a | Alta | O regime "cabe" ignora as páginas DATA do outro lado. Contraexemplos: B+ de 134 folhas × heap de 120 páginas, 272 estimados × 422 medidos; caso e com dois heaps de 100 e 114 páginas, 243 × 1.141; com MRU, 272 × 1.118 | Confirmado pela varredura de R-P5-18 (mesma causa) | O modelo LRU contínuo reduz o salto, mas não modela a disputa. Declarada como LIMITAÇÃO em D-P5-17 e no código, com os números. Na escala quase real o efeito medido pelo revisor foi +8 em 1.671, e na base pequena é zero |
+| b | Média | `fetch_cost` (P4) cobra `height` por ponteiro em B+, mas `BTreeFile.fetch` lê só a folha pelo RID físico (D-P3-04): 1.096 estimados × 331 medidos. O cálculo de páginas também contava os internos, que ficam na área INDEX | Confirmado lendo `btree_file.py` | O estimador da P5 deixa de usar `fetch_cost`: um acesso por ponteiro e `leaf_blocks` como páginas de um arquivo B+. O `fetch_cost` do P4 continua igual: é código do P4 e o Enzo vai avisá-lo |
+| c | Baixa | `min(N, P)` conta páginas que nenhum ponteiro referencia (buckets vazios, páginas só com NULL) | Aceito | Texto do cartão passa a dizer "no máximo uma vez" |
+| d | Baixa | Dublês com `stats()` incompleto levantariam KeyError | Aceito | Sem mudança: os dublês atuais não têm `stats` no arquivo; o caminho sem stats é testado |
+
+## R-P5-18 — Dois regimes de fetch erram perto da fronteira; testes fracos (29/11/2026)
+
+Revisor independente de testes, contexto limpo, sobre a primeira versão de
+D-P5-17. Reproduzido com uma varredura (600 mestres em B+, detalhe em heap
+com B+ secundária, B=2048, área DATA de 128 quadros):
+
+| Páginas do heap | 80 | 100 | 107 | 114 | 120 | 127 | 134 | 160 |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Medido | 158 | 180 | 192 | 218 | 261 | 328 | 420 | 800 |
+| Dois regimes | 158 | 180 | 188 | 196 | 202 | 210 | **2.083** | **2.485** |
+| IRM com LRU | 158 | 180 | 188 | 196 | 202 | 210 | 315 | 708 |
+
+**Defeitos:** (a) ALTO, `sort_merge.py`, regime "cabe": entre 107 e 127
+páginas o estimado fica abaixo do medido (−36% em 127), porque as folhas da B+
+do mestre também usam a área DATA; logo depois da fronteira, o teto salta para
++396%. (b) MÉDIO, `test_p5_joins.py`: o teste repetia a condição do código para
+escolher o ramo, então não detectava erro nela (mutações `capacity` sem −1 e
+`capacity − 40` sobreviviam). (c) MÉDIO: nenhum teste tinha chave NULL, e trocar
+`references` por `n_records` sobrevivia. (d) BAIXO: tirar `× fetch_cost`
+sobrevivia. (e) BAIXO: docstrings de `sort_merge_join` e
+`sort_merge_join_cost` ainda falavam em descida e em "sem reuso".
+**Correção:** D-P5-17 passa a usar o modelo de referências independentes com
+LRU, contínuo e igual aos dois regimes nas pontas; teste unitário com números
+fixos para a fórmula (mata as mutações acima); teste de integração com regime
+esperado explícito, chaves NULL e caso perto da fronteira.
+
+## R-P5-17 — Estimador do sort-merge cobra uma descida que a B+ real não faz (29/11/2026)
+
+**Onde:** `cbd/exec/sort_merge.py`, `_input_cost`, linhas 108 e 114:
+`max(0, height − 1) + …` nos dois caminhos B+. **Categoria:** contagem de I/O
+(estimado × medido). **Como foi achado:** o P3, ao integrar a B+ (#49),
+deixou o teste `test_smj_cold_full_primary_cost_and_old_estimator_gap` em
+`tests/integration/test_p3_monitor.py`: com 30+30 folhas, o medido é 60 e o
+estimador dá 62. Reproduzido na pilha real com 600 mestres e 2.400 detalhes
+(B=2048): estimado 229, medido 227 = 67+160 folhas. **Causa:** os cartões
+D-P5-11/13 foram escritos contra dublês, antes da B+ existir, supondo que
+`range(None, None)` desce da raiz. A B+ do P3 guarda `first_leaf` no
+metadado (D-P3-14) e, sem limite inferior, visita só as folhas (docstring de
+`BTreeFile.range` e `BTreeIndex.range`). **Achado relacionado:** na B+
+secundária o mesmo experimento mede 800 contra 2.487 estimados, porque
+`n·fetch` ignora o reaproveitamento das páginas do heap no buffer DATA.
+**Correção:** D-P5-17. Primária: folhas. Secundária: folhas + auxiliares +
+referências × `fetch_cost`, mantendo `n·fetch` como limite superior. O teste do
+P3 passa a exigir estimado = medido (60).
+
+**Segundo achado, na bancada (29/11):** com a primeira versão da correção, a
+matriz na base pequena (`bench.run --only joins`, escala 0,002) deu 1.008
+estimados contra 15 medidos em `join.large_large.d_r_btree.sort_merge_join` e
+103 contra 7 em `small_large`. O heap de inscricao tem 7 blocos e cabe na área
+DATA (128 quadros): cada página é lida uma vez, não uma vez por ponteiro.
+**Correção:** D-P5-17 passa a ter dois regimes. Se as páginas de dados cabem na
+área DATA (menos um quadro para o outro cursor), o fetch custa
+`min(refs·fetch, páginas)`; senão, mantém o teto `refs·fetch`.
+
 ## R-P5-16 — Achados do revisor independente de teoria do Trabalho 3 (28/11/2026)
 
 Revisor em contexto limpo, só leitura, com os PDFs dos livros. Sem erro

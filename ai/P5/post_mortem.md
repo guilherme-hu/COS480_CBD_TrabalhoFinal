@@ -30,6 +30,7 @@ codec, TempHeap, WORK, adaptador de acesso e external sort reais.
 | Prefixo incorreto para detectar temporário órfão | Qualidade de teste | Conferência da fixture com o catálogo real | Usar __temp e comparar o diretório no abandono | Fixture de integração e `test_abandon_real_temp_files` |
 | Exemplos com 1.962/4.588 blocos depois que o estimador mudou para 1.664/3.449 (R-P5-12) | Documentação de custo | Conferência contra `results/base_stats.csv` ao preparar a arguição | Recalcular com `hash_join_cost` e `_partition_count` | Revisão manual; os testes não leem esses textos |
 | "Materializar sempre custa mais" em D-P5-11 (R-P5-14) | Raciocínio de custo | Comparação com o exemplo do SKS §15.5.4.2 | Argumento corrigido; alternativa quantificada em D-P5-15 | Contas com `external_sort_cost` no cartão |
+| Estimador cobrava a descida `h−1` que a B+ real não faz, e um fetch por ponteiro mesmo com o heap no buffer (R-P5-17) | Contagem de I/O | Teste deixado pelo P3 (60 × 62) e matriz na base pequena (15 × 1.008) | D-P5-17: só folhas; fetch com modelo LRU contínuo (após dois revisores derrubarem a versão com dois regimes) | `test_smj_real_btree_cost_matches_leaves`, teste do P3 com 60 = 60 |
 
 Revisores também detectaram lacunas de teste: limite chão/teto, ordem de
 escolha in-memory, orientação física e sort-one. [review.md](review.md)

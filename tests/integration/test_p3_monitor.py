@@ -135,6 +135,6 @@ def test_smj_cold_full_primary_cost_and_old_estimator_gap(tmp_path):
         assert eng.snapshot()['io.reads'] == 60
         assert eng.snapshot()['io.writes'] == 0
         assert eng.bp.pinned() == 0
-        # Estimador P5 atual soma uma descida de cada lado. Divergência
-        # explicitada para alinhamento do colega, sem alterar seu código.
-        assert estimated.reads == 62
+        # D-P5-17 (P5 alinhado ao first_leaf de D-P3-14): o estimador cobra
+        # só as folhas, 30+30, igual ao medido. Antes somava h−1 por lado (62).
+        assert estimated.reads == 60

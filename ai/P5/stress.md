@@ -1,5 +1,27 @@
 # Ensaios e comparação de versões — P5
 
+## B+ real e matriz da bancada, 29/11/2026
+
+Experimento com a B+ do P3 (B=2048, cache frio): mestre de 600 chaves UNIQUE
+(67 folhas, h=2) e detalhe de 2.400 linhas.
+
+| Caminho | Antes (D-P5-13) | Depois (D-P5-17) | Medido |
+| :--- | ---: | ---: | ---: |
+| Sort-merge, B+ primária × B+ primária | 229 | 227 | 227 |
+| Sort-merge, B+ primária × heap ordenado | 708+480 | 707+480 | 707+480 |
+| Sort-merge, B+ secundária, heap de 160 páginas (área de 128) | 2.487 | 708 (LRU) | 801 |
+| Sort-merge, B+ secundária, heap de 120 páginas (fronteira) | 1.884 | 202 (LRU) | 261 |
+| Sort-merge, B+ secundária, heap de 80 páginas (cabe) | 1.280 | 158 | 158 |
+| Hash join lendo B+ (M=6 / M=20) | 1.255 / 701 | igual | 1.181 / 691 (termo 4P) |
+
+Matriz `bench.run --only joins` sobre `bench.build --scale 0.002 --physical`:
+80 experimentos da P5 (hash e sort-merge, a–e, B=4096, M=64), todas as
+repetições válidas contra o SQLite. Por configuração: 8 a, 24 b, 18 c, 24 d e
+6 e. Por variante: 41 hash in-memory, 18 sort-both, 15 sort-one e 6 ordered.
+Nessa escala o construtor sempre cabe em M−2, então GRACE, prepartitioned e
+bucket-join só são exercitados nos testes de integração. Antes da correção, os caminhos por B+
+secundária davam 103 × 7 e 1.008 × 15; depois, os 80 têm estimado = medido.
+
 ## Política de substituição — LRU × MRU × toss, 28/11/2026
 
 Script: [experimento_politica.py](experimento_politica.py). Pilha real, B=2048,

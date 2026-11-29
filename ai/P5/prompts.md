@@ -1,5 +1,14 @@
 # Registro de prompts — P5
 
+## 29/11/2026 — Integração com a B+ real e PR, Claude Code (Claude Opus 5.5)
+
+- Pedido de Enzo: continuar o trabalho depois das atualizações dos colegas e, ao terminar toda a parte, abrir o PR da branch.
+- `origin/main` trouxe a B+ do P3 (#49 fechada), a carga física da P6 (#14) e o capítulo 2 com os cartões da P5. Merge na `p5/entrega` com conflito só em `02_opcoes_de_projeto.md` e no índice gerado: mantida a redação da P6, acrescentados o 8.507 (R-P5-15c) e a opção toss corrigida.
+- `base_stats.csv` agora traz blocos medidos; batem com os estimados (aluno 1.664, inscricao 3.449 em B=4096). Números de referência mantidos.
+- O P3 deixou um teste que documenta o estimador da P5 cobrando 62 contra 60 medidos (R-P5-17). Reproduzido, corrigido como D-P5-17 (primária só folhas; secundário em dois regimes), com o teste do P3 alinhado para 60 = 60 e um teste N2 novo com a B+ real.
+- Dois revisores independentes (testes; corretude e I/O) derrubaram a primeira versão de D-P5-17: salto perto da fronteira, mutações que sobreviviam e fetch de B+ cobrado pela altura (R-P5-18, R-P5-19). Versão final com modelo LRU contínuo, um acesso por ponteiro e testes por regime; todas as mutações não equivalentes passam a ser detectadas.
+- Matriz de joins na base pequena com carga física (`bench.build --physical`, escala 0,002): 534 execuções da P5 válidas contra o SQLite em a–e. A primeira rodada revelou o teto de 1.008 contra 15 no secundário, que motivou o segundo regime.
+
 ## 28/11/2026 — Revisão para a apresentação, Claude Code (Claude Opus 5.5)
 
 - Pedido de Enzo: continuar a p5/entrega, fazer toda a parte P5 e tomar as decisões por ele, com base no SKS e no E&N (capítulos da parte) e levando em conta o Trabalho 3 (perguntas da arguição: SKS caps. 17–19, E&N caps. 20–22). Cada decisão, antiga e nova, justificada em `Enzo_decisoes.md`.
