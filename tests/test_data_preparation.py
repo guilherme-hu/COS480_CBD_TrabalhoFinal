@@ -1,3 +1,4 @@
+import csv
 import json
 from pathlib import Path
 import random
@@ -8,9 +9,9 @@ from types import SimpleNamespace
 
 import pytest
 
-from bench.build import prepare, load_physical, physical_plan, size_checks
+from bench.build import MAINTENANCE_VARIANTS, prepare, load_physical, physical_plan, size_checks
 from bench.generator import Dataset, permutation, BASE_COUNTS
-from bench.schema import SCHEMAS, PK
+from bench.schema import SCHEMAS, PK, PHYSICAL_TABLES
 from bench.sqlite_ref import SQLiteReference, to_sql, query_sql, output_signature, from_sql
 from cbd.contracts import Org, IndexKind
 from cbd.records.hashing import hash_value
@@ -215,7 +216,8 @@ def test_plan_and_catalog_adapter(prepared):
         stats = {table: ref.stats(table) for table in SCHEMAS}
         plan = physical_plan(stats)
         assert len({v['name'] for v in plan}) == len(plan)
-        assert any(not item['bulk'] for item in plan)
+        # D-P6-12: a B+ é só carga em massa (D-P3-01), então nenhuma variante é incremental.
+        assert all(item['bulk'] for item in plan)
         for item in plan:
             for index in item['indexes']:
                 if item['org']['org'] == Org.HEAP:
@@ -230,10 +232,17 @@ def test_plan_and_catalog_adapter(prepared):
             'aluno__heap', 'aluno__bt_dre', 'aluno__hs_dre', 'aluno__bt_curso',
             'aluno__hs_curso', 'aluno__bt_cr', 'aluno__hs_cr',
             'inscricao__heap', 'inscricao__bt_dre', 'inscricao__hs_dre',
-            'aluno__bt_dre_inc',
+            'aluno__heap_mnt', 'aluno__hs_dre_mnt', 'inscricao__heap_mnt', 'inscricao__hs_dre_mnt',
             'curso__hs_codigo_eq_small_small', 'disciplina__hs_curso_eq_small_small',
             'curso__hs_codigo_eq_small_large', 'aluno__hs_curso_eq_small_large',
             'aluno__hs_dre_eq_large_large', 'inscricao__hs_dre_eq_large_large'}
+        # D-P6-12: as cópias de manutenção não têm índice B+ (tabela com B+ recusa alteração, #116).
+        maintenance = [item for item in plan if item['name'] in MAINTENANCE_VARIANTS]
+        assert len(maintenance) == len(MAINTENANCE_VARIANTS) == 4
+        for item in maintenance:
+            assert item['org']['org'] != Org.BTREE
+            assert all(index['kind'] != IndexKind.BTREE for index in item['indexes'])
+        assert [i['column'] for i in next(m for m in maintenance if m['name'] == 'aluno__heap_mnt')['indexes']] == ['dre']
         for item in plan:
             org = item['org']
             if org['org'] == Org.HASH:
@@ -270,7 +279,8 @@ def test_row_override():
 
 
 def test_size_checks_use_areas_of_each_block_size():
-    # D-P6-02: o critério acompanha as áreas do bloco (memória constante em bytes).
+    # O critério acompanha as áreas do bloco (memória constante em bytes). Só a função:
+    # a bancada oficial usa B = 4096 (D-P6-02 revista, #115).
     from bench.build import size_checks_for_block
     stats = {'curso': dict(estimated_blocks=1), 'disciplina': dict(estimated_blocks=14),
              'aluno': dict(estimated_blocks=968), 'inscricao': dict(estimated_blocks=2273)}
@@ -312,3 +322,133 @@ def test_estimated_blocks_match_real_heap_bulk_load(prepared, tmp_path, block_si
     finally:
         bp.flush_all()
         fm.close_all()
+
+
+# --- #14: carga física a partir da preparação existente, base_stats com o medido -------------
+
+def _build_main(monkeypatch, *argv):
+    import sys
+    from bench import build
+    monkeypatch.setattr(sys, 'argv', ['bench.build', *map(str, argv)])
+    build.main()
+
+
+def test_physical_load_reuses_reference_and_writes_measured_stats(tmp_path, monkeypatch):
+    import hashlib
+    data, results = tmp_path / 'data', tmp_path / 'results'
+    prepare(data, Dataset(.002), block_sizes=(4096,))
+    ref = data / 'ref.sqlite'
+    before = (ref.stat().st_mtime_ns, hashlib.sha256(ref.read_bytes()).hexdigest())
+    # Plano gravado por uma versão anterior (com a variante incremental): tem de ser recalculado.
+    stale = json.loads((data / 'physical_plan_4096.json').read_text())
+    stale.append(dict(stale[0], name='aluno__bt_dre_inc', bulk=False))
+    (data / 'physical_plan_4096.json').write_text(json.dumps(stale))
+
+    _build_main(monkeypatch, '--output', data, '--results', results, '--physical')
+
+    # Critério 1: a referência não foi gerada de novo (mesmo arquivo, mesmos bytes).
+    assert (ref.stat().st_mtime_ns, hashlib.sha256(ref.read_bytes()).hexdigest()) == before
+    measured = {r['variant']: r for r in json.loads((data / 'physical_stats_4096.json').read_text())}
+    assert len(measured) == 26
+    with (results / 'base_stats.csv').open(newline='') as handle:
+        rows = {r['table']: r for r in csv.DictReader(handle)}
+    for table in PHYSICAL_TABLES:
+        row = rows[table]
+        # Critério 2: b e bfr medidos, vindos da variante heap carregada pela pilha real.
+        assert row['basis'] == 'physical'
+        assert int(row['b']) == measured[f'{table}__heap']['b']
+        assert float(row['bfr']) == measured[f'{table}__heap']['bfr']
+        # N4: o estimador do base_stats (#90/#94) dá exatamente os blocos do heap real.
+        assert int(row['b']) == int(row['estimated_blocks'])
+    assert {r['basis'] for t, r in rows.items() if t not in PHYSICAL_TABLES} == {'estimate'}
+    # Critério 3: size checks físicos registrados.
+    sizes = json.loads((data / 'physical_sizes_4096.json').read_text())
+    assert sizes and {c['basis'] for c in sizes} == {'physical'}
+
+
+def test_physical_load_refuses_existing_load_and_other_scale(tmp_path, monkeypatch):
+    data, results = tmp_path / 'data', tmp_path / 'results'
+    prepare(data, Dataset(.002), block_sizes=(4096,))
+    _build_main(monkeypatch, '--output', data, '--results', results, '--physical')
+    stamp = (data / 'db_4k').stat().st_mtime_ns
+    # Uma segunda carga sem --force para antes de tocar na carga existente.
+    with pytest.raises(SystemExit):
+        _build_main(monkeypatch, '--output', data, '--results', results, '--physical')
+    assert (data / 'db_4k').stat().st_mtime_ns == stamp
+    # Reaproveitar com outra escala seria medir uma base que não é a pedida.
+    with pytest.raises(SystemExit):
+        _build_main(monkeypatch, '--output', data, '--results', results, '--physical', '--scale', .01)
+
+
+# --- #114: B+ só por carga em massa (D-P3-01, D-P6-12) ------------------------------------
+
+def test_physical_load_with_real_btree_never_inserts_incrementally(tmp_path, monkeypatch):
+    # Carga física real em 4096 B com a B+ da P3: nenhuma inserção ou remoção registro a
+    # registro pode acontecer, nem na Table nem nas estruturas B+. Os espiões levantam erro
+    # se forem chamados, então basta a carga terminar para provar o critério.
+    from bench.build import load_physical_folder
+    from cbd.files.btree_file import BTreeFile
+    from cbd.files.btree_index import BTreeIndex
+    from cbd.files.catalog import Catalog
+    from cbd.files.table import Table
+    calls = []
+
+    def spy(name):
+        def fail(*args, **kwargs):
+            calls.append(name)
+            raise AssertionError(f'{name} chamado na carga física')
+        return fail
+    for cls in (Table, BTreeFile, BTreeIndex):
+        for method in ('insert', 'delete'):
+            monkeypatch.setattr(cls, method, spy(f'{cls.__name__}.{method}'))
+    real_load = Catalog.load_table
+
+    def bulk_only(self, name, recs, bulk=True):
+        assert bulk, f'{name}: load_table com bulk=False'
+        return real_load(self, name, recs, bulk=bulk)
+    monkeypatch.setattr(Catalog, 'load_table', bulk_only)
+
+    data = tmp_path / 'data'
+    prepare(data, Dataset(.002), block_sizes=(4096,))
+    rows = load_physical_folder(data, (4096,), 64)[4096]
+
+    assert calls == []
+    plan = json.loads((data / 'physical_plan_4096.json').read_text())
+    btree_primary = {r['variant'] for r in rows if r['org'] == Org.BTREE.value}
+    # Todas as B+ primárias do plano foram carregadas (6: uma por coluna de acesso).
+    assert btree_primary == {i['name'] for i in plan if i['org']['org'] == Org.BTREE}
+    assert len(btree_primary) == 6 and 'aluno__bt_dre' in btree_primary
+    # A B+ montada em massa tem dados: todo registro da tabela de origem está nela.
+    by_name = {r['variant']: r for r in rows}
+    for name in btree_primary:
+        assert by_name[name]['n'] == by_name[f"{by_name[name]['table']}__heap"]['n'] > 0
+    # Índices B+ secundários também vieram da carga (create_index -> bulk_load).
+    assert any(by_name['aluno__heap']['indexes'].get(col) for col in ('curso', 'cr'))
+
+
+def test_load_physical_refuses_incremental_btree_before_creating_anything(tmp_path):
+    # Um plano antigo (ou editado à mão) com bulk = False numa variante com B+ pararia no meio
+    # da carga com NotApplicable (Table._require_writable). load_physical recusa antes.
+    from cbd.contracts import BufferConfig, StorageConfig
+    from cbd.engine import Engine
+    from bench.matrix import areas_for_block
+    data = tmp_path / 'data'
+    prepare(data, Dataset(.002), block_sizes=(4096,))
+    plan = json.loads((data / 'physical_plan_4096.json').read_text())
+    by_name = {item['name']: item for item in plan}
+    cases = [dict(by_name['aluno__bt_dre'], bulk=False),      # B+ primária
+             dict(by_name['aluno__heap'], bulk=False)]        # heap com índice B+ em curso/cr
+    for bad in cases:
+        with Engine(StorageConfig(str(tmp_path / f"db_{bad['name']}"), 4096),
+                    BufferConfig(areas=areas_for_block(4096))) as eng, \
+                SQLiteReference(data / 'ref.sqlite') as ref:
+            with pytest.raises(ValueError, match='carga em massa'):
+                load_physical(eng, ref, [by_name['curso__heap'], bad])
+            # Recusa antes de criar qualquer variante, inclusive as válidas que vinham antes.
+            assert not list(eng.catalog.tables())
+    # Heap sem índice B+ continua aceitando carga registro a registro (manutenção, #17).
+    with Engine(StorageConfig(str(tmp_path / 'db_mnt'), 4096),
+                BufferConfig(areas=areas_for_block(4096))) as eng, \
+            SQLiteReference(data / 'ref.sqlite') as ref:
+        rows = load_physical(eng, ref, [dict(by_name['inscricao__heap_mnt'], bulk=False)])
+    assert rows[0]['n'] > 0

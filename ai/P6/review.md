@@ -389,3 +389,305 @@ Não verificável: as citações de livros (`refs/` não está no repositório).
   cursor") como se o cursor substituísse a declaração, sem abrir o código.
 - **Correção:** os três textos corrigidos e um comentário de correção na #83. O capítulo 2
   também passou a descrever a D-P1-12 revista (cursor dono), em vez de `pin(seq=True)`.
+
+## Achado da P4 no PR #108 — 27/11
+
+### `measure` passava `sort_ptrs` ao `cost_fn` (alto)
+- Onde: `bench/run.py`, `measure`: `cost_fn(eng, **args)` usava o mesmo dicionário do operador.
+- Errado: a arquitetura §7 dá `sort_ptrs` a `select_eq`/`select_range`, mas não a
+  `select_eq_cost`/`select_range_cost`. Com os estimadores reais da P4, toda linha
+  `select.*_sorted`/`_unsorted` sairia `status=error` (`TypeError`) e não teria medição.
+- **Como foi achado:** pela P4 (`ai/P4/PENDENCIAS_EXTERNAS.md`, PR #108), rodando o estimador
+  real. Os testes da bancada usavam dublês `cost(eng_, **kwargs)`, que aceitam qualquer
+  argumento e por isso escondiam o defeito.
+- **Correção:** `OPERATOR_ONLY_ARGS = {'sort_ptrs'}` é filtrado antes do `cost_fn`; teste com dublê
+  de assinatura exata (`test_sort_ptrs_goes_to_the_operator_but_not_to_the_cost_function`,
+  falha antes da correção). `compare_cost` ganhou o motivo "ponteiros ordenados por bloco" só
+  para medido < estimado com `sort_ptrs=True`, porque o estimador assume fetch convencional
+  (`test_sorted_pointers_explain_only_reading_less_than_the_estimate`).
+
+## Achados na #114 — 29/11 (autorrevisão, ao fechar o que restava depois do #120)
+
+### Plano físico passava `{'fill': .9}` às B+ primárias (baixo)
+- Onde: `bench/build.py`, `physical_plan`: `add(..., Org.BTREE, col, {'fill': .9})`.
+- Errado: a B+ da P3 ignora `fill` e faz carga densa (D-P3-11, que preteriu a folga de 90%).
+  O parâmetro ficava gravado no `physical_plan_<B>.json` e no catálogo, sugerindo uma
+  ocupação de 90% que não existe; o critério 4 da #114 pede para não apresentar o fill 90%
+  como implementado. Nenhuma contagem mudava.
+- **Como foi achado:** `grep` por `fill` na bancada, ao conferir os critérios da #114.
+- **Correção:** as B+ do plano saem sem parâmetro de ocupação, com comentário D-P3-11.
+
+### `load_physical` aceitava `bulk = False` em variante com B+ (médio)
+- Onde: `bench/build.py`, `load_physical`.
+- Errado: um plano com `bulk = False` numa variante com B+ (primária ou índice) ia a
+  `Table.insert` e parava com `NotApplicable` no meio da carga, depois de já ter criado as
+  variantes anteriores do plano. O #120 só garantia que o plano gerado não tem esse caso.
+- **Como foi achado:** critério 3 da #114; teste escrito antes da correção
+  (`test_load_physical_refuses_incremental_btree_before_creating_anything`) falhou com
+  `NotApplicable: aluno__bt_dre: tabela com B+ é só leitura depois da carga`.
+- **Correção:** o plano inteiro é conferido antes de criar qualquer arquivo; `ValueError`.
+
+## Contagem da suíte inflada no PR #124 — 29/11 (autorrevisão)
+
+### Número de testes relatado com arquivos não versionados (baixo)
+- Onde: descrição do PR #124 e `ESTADO.md`/`prompts.md` da #114: "1 158 passaram".
+- Errado: a suíte rodou no diretório local, que tem 6 cópias não versionadas de testes da P4
+  (`tests/test_access 2.py` etc., duplicatas do Finder). O pytest coletou essas cópias. Na
+  árvore versionada são 1 036.
+- **Como foi achado:** a mesma suíte numa worktree limpa (#15) deu 1 041 com 5 testes novos;
+  `git status --untracked-files=all` mostrou as cópias.
+- **Correção:** números corrigidos nos registros; a partir daqui a suíte roda numa worktree
+  limpa. A descrição do PR #124 precisa da correção (escrita no GitHub, com o ok do integrante).
+
+## Revisores independentes do teste de integração (#15) — 29/11
+
+Dois revisores (qualidade dos testes; aderência à issue e ao guia), contexto limpo, só leitura.
+Registrados antes da correção (AGENTS §8.3).
+
+### "M = 8 de fato" conferia só o metadado (alto) — confirmado por mutação
+- Onde: `tests/integration/test_bench_e2e.py`, `assert {r['area_work'] ...} == {'8'}`.
+- Errado: `area_work` vem de `base_row(exp)`, isto é, de `exp.areas`, não do buffer aberto.
+- **Como foi achado:** revisor de qualidade; mutação em `bench/run.py:buffer_config` forçando
+  WORK ≥ 16: os 5 testes passaram (com aluno = 17 blocos o GRACE ainda roda com M = 16).
+- **Correção:** o teste registra `bp.capacity(WORK)` do engine realmente aberto para cada
+  experimento e confere 8 (16/64/256 no fator WORK).
+
+### "Outra política" conferia só o metadado (alto) — confirmado por mutação
+- Onde: `test_reopen_the_base_with_another_policy_without_regenerating`.
+- Errado: `row['policy']` vem de `exp.policy`. A mutação "`buffer_config` ignora a política e
+  usa LRU" passou em todos os testes; nada prova que o engine reaberto usou MRU.
+- **Correção:** caso com efeito observável: BNL com a área DATA menor que a relação interna
+  (flooding, P6 §4.4). LRU relê todos os blocos internos a cada bloco externo; MRU reaproveita
+  parte deles. O teste cobra `io.reads` de MRU < LRU, os dois `valid`.
+
+### Determinismo comparava só `workload.json` (médio) — confirmado por mutação
+- Errado: o checksum de `output_signature` cobre só a chave lógica; a mutação "nome do aluno
+  com sufixo `random.random()`" passou. Também não pegaria `hash()` do Python com
+  `PYTHONHASHSEED` diferente.
+- **Correção:** SHA-256 de todos os registros de todas as tabelas, gerados num subprocesso com
+  outro `PYTHONHASHSEED`, igual ao do processo do teste e ao conteúdo do `ref.sqlite` carregado.
+
+### Menores (aderência)
+- Tempos inconsistentes no cartão D-P6-14 (17,6 s / ~18 s / +21 s): o teste leva ~21 s, sendo
+  17,6 s da matriz e o resto preparação e carga. Unificado.
+- Opção B do cartão: "o sort-merge recusa M < 6" é impreciso; quem recusa é o sort-merge que
+  ordena os dois lados (`M ≥ 3·ordenações`, `cbd/exec/sort_merge.py`): as 18 N/A medidas são
+  todas `sort-both`.
+- A #15 pedia B = 2048: superado por D-P1-01 / #115; registrado no cartão.
+- README: o bloco novo separava "Para a base final" da frase que o explica; movido.
+- `curso` tem 1 registro em 0,01: joins com `curso` são só fumaça; registrado no cartão.
+- Descartado: "aluno tem 18 blocos, não 17" — `stats()` real dá 17 blocos de dados (o arquivo
+  tem 20 páginas por causa das páginas de cabeçalho e de espaço livre).
+- Descartado: assert de `block_size` ser metadado — só existe uma pasta `db_4k`, e o
+  `EngineCache` abre o engine pelo `exp.block_size`, então um B diferente falharia ao abrir.
+
+## Testes da manutenção (#17) — 29/11 (autorrevisão, primeira execução)
+
+Três falhas na primeira execução de `tests/test_maintenance.py`, todas no teste escrito pelo
+agente e nenhuma em `bench/maintenance.py`:
+- **`search` devolve `(Ptr, registro)`, não o registro (baixo, erro do agente).** O teste fazia
+  `r[dre]` sobre a tupla e comparava um RID com um inteiro. Correção:
+  `[rec[dre] for _, rec in ...]`.
+- **`inscricao__heap_mnt` não tem índice (baixo, erro do agente).** O teste exigia `index:dre`
+  em todo heap de manutenção. Mas `inscricao.dre` é NOT UNIQUE, então o índice seria B+, e as
+  cópias de manutenção não têm B+ (D-P6-12). O teste passou a exigir `{data, index:dre}` só em
+  `aluno__heap_mnt`.
+- **Seeds diferentes deram o mesmo `occupancy.csv` (médio, premissa errada do agente).** Contar
+  blocos e registros não mostra *quais* registros saíram. Em escala 0,002 duas seeds deram as
+  mesmas contagens. O teste agora compara os conjuntos de `dre` removidos e inseridos numa cópia
+  nova da base: a mesma seed dá os mesmos conjuntos, e outra seed remove outros registros.
+
+
+## Revisores independentes da manutenção (#17, #18) — 29/11
+
+Foram quatro revisores, com contexto limpo e só leitura, um por foco: corretude, aderência, I/O
+e memória, e qualidade dos testes. O revisor de testes fez 25 mutações e 13 sobreviveram. Aqui
+ficam os achados de `bench/maintenance.py`; os de `run.py` e da política estão na seção da #18.
+
+### Testes não conferiam o índice nem a intercalação (alto, qualidade dos testes)
+- **Mutações que sobreviviam:** `table.delete/insert` trocado por `table.data.delete/insert`,
+  com os índices sem manutenção e as linhas `index:*` do CSV erradas; `rng.shuffle` removido;
+  `eng.cold()` removido; e o filtro das linhas B+ duplicadas desligado.
+- **Correção:** quatro testes novos, um para cada caso. O índice hash em `dre` tem de perder as
+  chaves removidas e ganhar as novas. A ordem real das chamadas tem de alternar. Com
+  `fraction = 0`, a janela medida tem 0 leituras. O par (variante, estrutura) não pode repetir.
+  As quatro mutações agora derrubam a suíte, conferido uma a uma.
+
+### I/O da carga repetido em cada linha de estrutura (baixo, I/O)
+- **Errado:** `io.reads`/`io.writes` da carga inteira saíam na linha `data` e na de cada índice.
+  Uma soma da coluna contaria a mesma carga várias vezes.
+- **Correção:** o I/O sai só na linha `data`, e o teste confere que as outras linhas vêm vazias.
+
+### PK (dre, turma) repetida nas inscrições novas (médio, corretude)
+- **Errado:** a docstring dizia que a repetição tinha "chance desprezível". Pela densidade da
+  matriz aluno × turma, seriam ~50 PKs repetidas em escala 1 e metade das inserções em 0,002.
+- **Correção:** a turma é sorteada até a PK não existir na base nem entre as novas, com até 100
+  tentativas por aluno; se todas repetem, sorteia outro aluno. O teste usa 3 alunos e 2 turmas,
+  um caso que repetia antes da correção. O `occupancy.csv` de escala 1 não mudou.
+
+### Limitação declarada (aderência)
+- A §6.1.1 pede "antes e depois" de cada estrutura auxiliar. As B+ (primárias e secundárias) só
+  têm o "depois da carga", porque são só leitura (D-P3-01, #116). Isso já estava na D-P6-12 e
+  agora também vai para o capítulo de resultados.
+
+## Revisores independentes do orquestrador e da política (#18) — 29/11
+
+Foram quatro revisores com contexto limpo e só leitura (corretude, aderência, I/O e memória,
+qualidade dos testes), sobre `bench/matrix.py`, `bench/run.py`, `bench/policy.py` e
+`bench/maintenance.py`. Cada achado confirmado foi reproduzido com teste antes da correção, e
+cada mutação que sobrevivia foi conferida de novo depois. Os achados da manutenção estão na seção
+anterior.
+
+### Saída malformada abortava a rodada com `PinLeak` (alto, corretude)
+- **Errado:** quando a exceção nasce no consumidor (`output_signature`) e não no operador, o
+  gerador fica suspenso e segura os pins do `with bp.page(...)`. O `_check_pins` rodava com o
+  gerador vivo e levantava `PinLeak`, em vez de gravar a linha `error`.
+- **Correção:** `measure` guarda o iterador e o fecha num `finally` antes de conferir os pins.
+  Teste: `test_malformed_output_becomes_error_row_not_pinleak`.
+
+### `--resume` reaproveitava linhas medidas com outra configuração (médio, achado por 2 revisores)
+- **Errado:** o `--resume` só conferia o `dataset` (hash do `workload.json`). Depois de regravar
+  `policy_choice.json`, um experimento já estável ficava com as linhas LRU, e um no meio das
+  repetições misturava LRU com MRU e virava `nondeterministic` sem ser bug.
+- **Correção:** `config_mismatch` compara política, áreas, toss, prefetch e bloco de cada linha
+  antiga com o `Experiment` atual e recusa o `--resume`. Teste:
+  `test_resume_refuses_rows_measured_with_another_configuration` (4 configurações).
+- **Efeito colateral:** `test_resume_retries_error_but_not_na` gravava uma linha `error` sem as
+  colunas de configuração, coisa que o orquestrador real nunca faz (toda linha sai de
+  `base_row`). O dublê foi corrigido para gravar como `measure` grava; a checagem não mudou.
+
+### Matriz rodava toda em LRU sem aviso quando faltava a escolha de política (médio, 2 revisores)
+- **Errado:** sem `bench/policy_choice.json`, ou com um arquivo medido em outra base, a matriz
+  inteira saía em LRU, inclusive o BNL.
+- **Correção:** `bench.run` recusa uma rodada da matriz sem a escolha medida na mesma base. O
+  `--default-policy` existe só para bases de desenvolvimento. Teste:
+  `test_run_refuses_a_matrix_without_the_policy_measured_on_this_base`.
+
+### `--resume` sem `--output` recomeçava do zero depois da meia-noite (baixo, corretude)
+- **Correção:** `--resume` exige `--output`.
+
+### Desempate do interno no flooding oposto ao da P4 (baixo, 2 revisores)
+- **Errado:** com `b_r = b_s`, o `max` escolhia `r` como interno; a P4 usa `r` como externo.
+- **Correção:** o interno é `s` se `b_r <= b_s`. Teste: `test_flood_inner_follows_the_operator_on_a_tie`.
+
+### Um tempo fora da curva prendia o experimento em 10 repetições (médio, autorrevisão)
+- **Como foi achado:** no experimento de política em escala 1, 6 das 22 linhas foram a 10
+  repetições com contadores idênticos. A causa foi um tempo 10% acima dos outros enquanto outro
+  processo rodava. Como `max/min` sobre todas as repetições nunca volta a cair, o experimento
+  ficava preso. O revisor de testes confirmou que nenhum teste fixava a janela.
+- **Correção:** D-P6-16 (provisória). O tempo é conferido nas 3 últimas repetições, e os
+  contadores continuam conferidos em todas. Testes: `test_stability_window_is_the_last_three_repetitions`
+  e `test_spread_of_exactly_five_percent_is_not_stable`.
+
+### Testes fracos da política e do resumo (qualidade dos testes)
+- **Mutações que sobreviviam e agora morrem:**
+  - soma por chave sobrescrita (`total[0] = reads`);
+  - seeks decidindo antes das leituras;
+  - flood somado em `totals`;
+  - `FLOOD_MARGIN` comparado com a própria constante;
+  - linhas de fator com a política forçada em LRU (`test_matrix.py:218` era tautológico);
+  - `summarize` misturando tentativas;
+  - média em vez de mediana.
+- **Testes novos:** em `tests/test_policy.py` e no fim de `tests/test_run.py`.
+
+### Pontos de aderência levados ao relatório (sem mudança de código)
+- **Nested-loop nas configs b–e.** Nessas configs o nested-loop da P4 é o **indexado** (INL),
+  porque um lado tem caminho de busca (D-P4-01). O enunciado lista "nested-loop em blocos".
+  O BNL é medido na config a (e no flooding), e o relatório declara a substituição e o motivo.
+- **Seletividade real fora do estimador.** O guia P6 §4.3 citava `info={"sel": ...}` no custo,
+  mas a arquitetura §7 tira o `info` das `*_cost`. Vale a arquitetura: a faixa em `cr` usa a
+  estimativa por min/max, e a diferença tem motivo no `compare_cost`.
+- **Política da igualdade.** A política de `select.index` é escolhida com a faixa de 50% e
+  aplicada também à igualdade UNIQUE. O relatório não diz que ela foi medida na igualdade.
+- **Média das 20 igualdades.** Sai das tabelas do relatório (`bench/report.py`) e das figuras,
+  não do `summary.csv`.
+- **Gravações de operador.** Só as de despejo (eviction) contam. Os temporários de sort e hash
+  usam `drop`, que não grava.
+
+### Descartados
+- Nenhum.
+
+## Estimado × medido da rodada final (#21) — 29/11 (autorrevisão)
+
+A rodada final (escala 1) deixou 31 diferenças fora da tolerância sem motivo. Nenhuma era defeito
+de operador; faltavam três regras no `compare_cost`, conferidas nos contadores do buffer antes de
+virarem regra:
+- **INL (8 linhas, alto):** a regra de reaproveitamento olhava só os hits da área DATA. No INL os
+  hits estão em INDEX (`b_s_btree`: 99 987 hits em INDEX, 1 561 em DATA): a raiz e o nível
+  interno da B+ ficam no buffer, e cada busca lê só a folha. A estimativa da P4 não assume reuso
+  (`1664 + 50000 × 3`). A taxa agora usa todos os pedidos (`bp.hits / bp.requests`).
+- **Sort-merge e hash join sobre arquivo hash (5 linhas, médio):** a regra de "temporárias
+  descartadas" explicava só as gravações. A página temporária que fica no buffer também não é
+  relida. No hash join `c_hash`, a falta de leituras é igual à de gravações (1 366 = 1 366). As
+  leituras ficam explicadas só quando a falta delas não passa da falta de gravações (teste
+  `test_temp_pages_kept_explain_reads_only_up_to_the_writes_saved`, com o caso que não explica).
+- **Igualdade UNIQUE pelo scan (20 linhas, baixo):** a estimativa é a média b/2 (o scan para no
+  registro achado). Cada DRE lê até onde o registro está (45 a 1 655 blocos). A média das 20
+  é 877,75 contra 832 estimados, dentro da tolerância.
+
+Depois das três regras: 235 comparados, 0 pendências. Os testes antigos de "regra não explica
+demais" continuam passando.
+
+## Montagem do relatório (#26) — 29/11 (autorrevisão)
+
+### Caractere de controle no capítulo 2 quebrava o PDF (médio, pré-existente)
+- **Onde:** `docs/relatorio/02_opcoes_de_projeto.md`, linha da função de hash (PR #41, P2).
+  Um `\bmod` escrito por uma string Python virou o byte 0x08 (backspace) seguido de `mod`.
+- **Como foi achado:** o `tectonic` parou com "Text line contains an invalid character" ao
+  montar o PDF.
+- **Correção:** `\bmod` restaurado. Nenhum outro caractere de controle em `docs/`
+  (procura por `[\x00-\x08\x0b\x0c\x0e-\x1f]`).
+
+### Símbolos sumiam do PDF em silêncio (baixo)
+- **Errado:** ≤, ≥, ≈ e ⋈ não existem na fonte Latin Modern. O LaTeX só avisa e deixa o
+  espaço em branco.
+- **Correção:** `docs/relatorio/unicode.tex` mapeia cada um para o símbolo do LaTeX
+  (`newunicodechar`), incluído pelo `build_pdf`. A montagem termina com 0 avisos de
+  caractere faltando.
+- **Erro do agente no caminho:** a primeira tentativa trocou ≈ por `$\approx$` no texto. Onde
+  vinha colado num número (`$\approx$1 997`), o pandoc não reconhece math e imprimiu o código.
+  Voltou para ≈, que agora é mapeado.
+
+### Gerador de resultados: empates e ordem dos níveis (baixo)
+- **Errado:** em empate, só o primeiro algoritmo saía em negrito e como "vencedor". Em menor ⋈
+  menor isso escolhia o nested-loop por ordem de coluna. O fator toss listava "on" antes de
+  "off".
+- **Correção:** todos os empatados vão em negrito e a tabela de vencedores diz "empate: …"
+  (`test_tied_algorithms_are_all_marked_as_winners`); o nível-base vem primeiro.
+
+### Afirmações do capítulo de resultados conferidas contra as tabelas
+Na primeira redação, três afirmações não batiam com as tabelas:
+- o BNL ficava "uma ordem de grandeza" acima do hash join, mas são ~6×;
+- o bucket-join aparecia como "melhor resultado da combinação", mas o menor é o sort-merge em
+  c B+–B+;
+- o INL "empatava" com o sort-merge em c B+–B+, mas fica a 13 blocos.
+
+As três foram corrigidas antes do PR.
+
+## Revisão das decisões provisórias com o integrante — 29/11
+
+### D-P6-17 citava "volumes do enunciado" (médio, erro do agente)
+- **Errado:** o cartão, o capítulo 2, o `ESTADO.md` e o estudo diziam que a escala 1 são "os
+  volumes do enunciado". A proposta (§6.4) deixa os volumes a critério do grupo. O que ela pede
+  é que as tabelas pequenas caibam inteiras na área de buffer reservada e as grandes não
+  (§5.1.2, §6.2).
+- **Como foi achado:** o integrante pediu que a D-P6-17 seguisse "explicitamente o que é pedido
+  na proposta". Ao reler a proposta para isso, o agente viu que a afirmação não tinha base.
+- **Correção:** o cartão foi reescrito em torno do critério da proposta, com a correção
+  registrada no próprio cartão. Capítulo 2, `ESTADO.md` e estudo também foram corrigidos, e
+  nenhum número mudou.
+
+
+## Revisão do PR #133 (política × teoria) — 29/11
+
+### Nested-loop indexado explicado pela raiz da árvore (médio, erro do agente)
+- **Errado:** o capítulo 5 e o estudo diziam que, no nested-loop indexado, o LRU ganha porque
+  "guarda os níveis de cima da árvore", e a seção nova dizia que os dados confirmam isso. A
+  coluna de hits por área, adicionada no mesmo PR, mostra hits em INDEX iguais nas duas
+  políticas (99 987). A diferença está em DATA (LRU 1 561, MRU 172).
+- **Como foi achado:** revisão do PR antes do merge, cruzando o texto com `results/policy/choice.csv`.
+  É o mesmo argumento que o texto usa para a seleção por índice, só que aplicado ao contrário.
+- **Correção:** capítulo 5, estudo e cartão D-P6-15 passam a atribuir o ganho do LRU à
+  localidade temporal nos blocos de dados do interno. Nenhum número mudou.
+- **Também no PR:** duas cópias duplicadas (`docs/decisoes/P4 2.md`, `docs/estudo/P4 2.md`)
+  tinham entrado no commit e foram removidas.

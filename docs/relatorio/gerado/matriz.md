@@ -27,9 +27,8 @@ Total: 98 linhas de seleção (20 igualdades em `dre` e 2 faixas em `cr`).
 
 | Fator único | Linhas |
 | :--- | ---: |
-| tamanho de bloco | 54 |
 | toss-immediate | 6 |
 | prefetch | 6 |
 | memória WORK | 6 |
 
-Total: 72 linhas de fator único, cada uma igual a uma linha da matriz principal com um só fator mudado.
+Total: 18 linhas de fator único, cada uma igual a uma linha da matriz principal com um só fator mudado.

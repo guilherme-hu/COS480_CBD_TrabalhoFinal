@@ -68,21 +68,41 @@ def reasons(row):
     reads, est_reads = _num(row, 'io.reads'), _num(row, 'est.reads')
     writes, est_writes = _num(row, 'io.writes') or 0, _num(row, 'est.writes') or 0
     info = _info(row)
-    hits, misses = _num(row, 'bp.DATA.hits') or 0, _num(row, 'bp.DATA.misses') or 0
+    # Rodada final (#21): os hits que explicam o INL estão em INDEX (raiz e níveis de cima da
+    # B+ ficam no buffer entre as buscas), não em DATA. A taxa usa todos os pedidos ao buffer;
+    # sem as colunas gerais (linhas antigas), cai na área DATA.
+    hits, requests = _num(row, 'bp.hits'), _num(row, 'bp.requests')
+    if hits is None or not requests:
+        hits = _num(row, 'bp.DATA.hits') or 0
+        requests = hits + (_num(row, 'bp.DATA.misses') or 0)
     out = {'reads': [], 'writes': []}
     if (est_reads and reads < est_reads and not close(reads, est_reads)
-            and hits + misses and hits / (hits + misses) >= HIGH_HIT_RATE):
-        out['reads'].append('reaproveitamento do buffer (páginas de DATA reaproveitadas, ex.: interno do BNL em cache)')
+            and requests and hits / requests >= HIGH_HIT_RATE):
+        out['reads'].append('reaproveitamento do buffer (páginas reaproveitadas entre passadas ou buscas, '
+                            'ex.: interno do BNL, níveis de cima do índice)')
     if est_writes > 0 and writes < est_writes and not close(writes, est_writes):
         out['writes'].append('páginas temporárias descartadas sem ir ao disco')
+        # A página temporária que ficou no buffer não foi gravada e também não é relida: a
+        # falta de leituras explica-se pelo mesmo motivo se não passar da falta de gravações.
+        if (est_reads and reads < est_reads and not close(reads, est_reads)
+                and est_reads - reads <= (est_writes - writes) + max(ABS_TOL, REL_TOL * (est_writes - writes))):
+            out['reads'].append('páginas temporárias que ficaram no buffer não são relidas')
+    # Igualdade em campo UNIQUE pelo SCAN: o scan para no registro achado e a estimativa é a
+    # média b/2 (P4). Cada valor lê até onde o registro está; a média dos 20 é que se compara.
+    if row.get('sel_type') == 'eq_unique' and row.get('path') == 'SCAN':
+        out['reads'].append('posição do registro no arquivo (estimativa = média b/2 do scan que para no achado)')
     # A estimativa por min/max só entra no custo de quem usa índice ou organização;
     # o SCAN lê b_r blocos qualquer que seja a distribuição.
+    # O estimador da P4 assume fetch convencional (1 bloco por ponteiro); com os ponteiros
+    # ordenados por bloco, registros do mesmo bloco saem de 1 leitura só (P4, sort_ptrs).
+    if (str(row.get('sort_ptrs', '')).lower() == 'true' and est_reads
+            and reads < est_reads and not close(reads, est_reads)):
+        out['reads'].append('ponteiros ordenados por bloco (estimativa assume fetch convencional)')
     if row.get('sel_type') == 'range_nonunique' and row.get('path') not in ('SCAN', '', None):
         out['reads'].append('distribuição não uniforme (estimativa por min/max)')
-    # LIMITAÇÃO: nenhum contrato de P4/P5 define `height`/`expected_height` em `info`
-    # (revisão de 12/11); a regra só dispara quando isso for combinado na #36.
-    if 'height' in info and 'expected_height' in info and info['height'] != info['expected_height']:
-        out['reads'].append(f"altura da B+ {info['height']} ≠ esperada {info['expected_height']} (ocupação real ≠ fill)")
+    # D-P6-13: não há regra de altura da B+. Os estimadores de P4/P5 usam a altura da
+    # árvore já montada (`height`/`stats()['levels']`), e a B+ só é montada em massa
+    # (D-P3-01): estimado e medido sempre descem o mesmo número de níveis.
     if _skew(row, info):
         why = 'skew de chaves (fallback do hash join)'
         out['reads'].append(why)
