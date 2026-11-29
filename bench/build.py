@@ -198,9 +198,72 @@ def prepare(output, dataset, block_sizes=(2048, 4096, 8192), work_pages=64, forc
     return metadata
 
 
+def physical_base_stats(csv_path, measured):
+    """Preenche `b` e `bfr` medidos no base_stats.csv e marca `basis = physical` (#14).
+
+    `measured` = {block_size: linhas de load_physical}. O medido de cada tabela é o da
+    variante `<tabela>__heap` (blocos de dados do `stats()` real); tabelas fora da carga
+    física (as que nenhum experimento usa) continuam com `basis = estimate`.
+    """
+    heap = {(block_size, row['table']): row for block_size, rows in measured.items()
+            for row in rows if row['variant'] == f"{row['table']}__heap"}
+    with Path(csv_path).open(newline='') as handle:
+        reader = csv.DictReader(handle)
+        fields, rows = reader.fieldnames, list(reader)
+    for row in rows:
+        found = heap.get((int(row['block_size']), row['table']))
+        if found:
+            row.update(b=found['b'], bfr=found['bfr'], basis='physical')
+    with Path(csv_path).open('w', newline='') as handle:
+        writer = csv.DictWriter(handle, fieldnames=fields)
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def load_physical_folder(output, block_sizes, work_pages, force=False):
+    """Carrega as variantes do plano físico a partir do `ref.sqlite` existente.
+
+    Não gera dados (#14): lê a referência já preparada. Uma pasta `db_<B>k` que já existe é
+    de uma carga anterior; com `force` ela é apagada (a referência foi recriada e a carga
+    velha não vale mais), sem `force` a carga para antes de tocar em qualquer arquivo.
+    Grava `physical_stats_<B>.json` e `physical_sizes_<B>.json` e devolve {B: linhas}.
+    """
+    import shutil
+    from cbd.engine import Engine
+    from cbd.contracts import StorageConfig, BufferConfig
+    output = Path(output)
+    folders = {b: output / f'db_{b // 1024}k' for b in block_sizes}
+    stale = [str(f) for f in folders.values() if f.exists()]
+    if stale and not force:
+        raise FileExistsError(f'Carga física já existe em {stale}; apague a pasta ou use --force')
+    measured = {}
+    with SQLiteReference(output / 'ref.sqlite') as ref:
+        for block_size, folder in folders.items():
+            if folder.exists():
+                shutil.rmtree(folder)
+            # O plano é recalculado da referência: um physical_plan_<B>.json gravado por uma
+            # versão anterior do código (ex.: com a variante incremental, antes da D-P6-12)
+            # carregaria variantes que não existem mais.
+            plan = physical_plan({table: ref.stats(table, block_size) for table in SCHEMAS})
+            write_json(output / f'physical_plan_{block_size}.json', plan)
+            cfg = BufferConfig(areas=areas_for_block(block_size, work_pages))
+            with Engine(StorageConfig(str(folder), block_size), cfg) as eng:
+                rows = load_physical(eng, ref, plan)
+            write_json(output / f'physical_stats_{block_size}.json', rows)
+            # Só a variante heap de cada tabela: as cópias *_mnt (D-P6-12) têm os mesmos dados.
+            by_table = {row['table']: row for row in rows if row['variant'] == f"{row['table']}__heap"}
+            write_json(output / f'physical_sizes_{block_size}.json',
+                       size_checks_for_block(by_table, block_size, work_pages, physical=True))
+            measured[block_size] = rows
+    physical_base_stats(output / 'base_stats.csv', measured)
+    return measured
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--scale', type=float, default=.1)
+    parser.add_argument('--scale', type=float, default=None,
+                        help='Escala da base (padrão 0,1). Com --physical sobre uma preparação existente, '
+                             'se dada, tem de ser a mesma do manifest.json')
     parser.add_argument('--output', type=Path, default=Path('data/prepared'))
     parser.add_argument('--results', type=Path, default=Path('results'),
                         help='Diretório do CSV de estatísticas versionável')
@@ -211,37 +274,47 @@ def main():
     parser.add_argument('--rows', action='append', default=[], metavar='TABLE=N',
                         help='Ajusta um volume; detalhes sempre acompanha aluno')
     parser.add_argument('--force', action='store_true', help='Recria a preparação lógica existente')
-    parser.add_argument('--physical', action='store_true', help='Carrega via Engine P1–P3, quando disponível')
+    parser.add_argument('--physical', action='store_true',
+                        help='Carrega via Engine P1–P3. Sem --force, reaproveita o ref.sqlite existente '
+                             '(não gera os dados de novo, #14)')
     args = parser.parse_args()
+    reuse = args.physical and not args.force and (args.output / 'ref.sqlite').exists()
     try:
-        overrides = tuple((name, int(count)) for name, count in (v.split('=') for v in args.rows))
-        dataset = Dataset(args.scale, overrides)
-        metadata = prepare(args.output, dataset, tuple(args.block_sizes), args.work_pages, args.force)
+        if reuse:
+            # #14: a carga física parte da preparação existente, sem gerar os dados de novo.
+            metadata = json.loads((args.output / 'manifest.json').read_text())
+            if args.scale is not None and args.scale != metadata['scale']:
+                raise ValueError(f"{args.output} foi preparada com escala {metadata['scale']}, "
+                                 f"não {args.scale}; use --force para recriar")
+            if args.rows:
+                raise ValueError('--rows só vale ao preparar a base; use --force para recriar')
+            print(f"Reaproveitando a preparação de {args.output} (escala {metadata['scale']})", flush=True)
+        else:
+            overrides = tuple((name, int(count)) for name, count in (v.split('=') for v in args.rows))
+            dataset = Dataset(.1 if args.scale is None else args.scale, overrides)
+            metadata = prepare(args.output, dataset, tuple(args.block_sizes), args.work_pages, args.force)
     except (ValueError, FileExistsError) as error:
         parser.error(str(error))
-    import shutil
-    args.results.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(args.output / 'base_stats.csv', args.results / 'base_stats.csv')
     for block_size, checks in metadata['sizes'].items():
         for check in checks:
             for problem in check['problems']:
                 print(f'Volume a calibrar (estimativa, B={block_size}): {problem}')
     if args.physical:
-        from cbd.engine import Engine
-        from cbd.contracts import StorageConfig, BufferConfig, PageType
         try:
-            with SQLiteReference(args.output / 'ref.sqlite') as ref:
-                for block_size in args.block_sizes:
-                    plan = json.loads((args.output / f'physical_plan_{block_size}.json').read_text())
-                    cfg = BufferConfig(areas=areas_for_block(block_size, args.work_pages))
-                    with Engine(StorageConfig(str(args.output / f'db_{block_size // 1024}k'), block_size), cfg) as eng:
-                        rows = load_physical(eng, ref, plan)
-                    write_json(args.output / f'physical_stats_{block_size}.json', rows)
-                    by_table = {row['table']: row for row in rows if row['org'] == 'HEAP'}
-                    write_json(args.output / f'physical_sizes_{block_size}.json',
-                               size_checks_for_block(by_table, block_size, args.work_pages, physical=True))
+            measured = load_physical_folder(args.output, args.block_sizes, args.work_pages, args.force)
         except ModuleNotFoundError as error:
             parser.exit(2, f'Base lógica pronta. Carga física depende das partes P1–P3 ausentes: {error.name}\n')
+        except FileExistsError as error:
+            parser.exit(2, f'{error}\n')
+        for block_size in measured:
+            sizes = json.loads((args.output / f'physical_sizes_{block_size}.json').read_text())
+            for check in sizes:
+                for problem in check['problems']:
+                    print(f'Volume a calibrar (medido, B={block_size}): {problem}')
+    import shutil
+    args.results.mkdir(parents=True, exist_ok=True)
+    # Depois da carga física, para o CSV versionado já sair com basis = physical.
+    shutil.copyfile(args.output / 'base_stats.csv', args.results / 'base_stats.csv')
     print(f'Base e carga de trabalho prontas em {args.output}')
 
 

@@ -1,3 +1,4 @@
+import csv
 import json
 from pathlib import Path
 import random
@@ -10,7 +11,7 @@ import pytest
 
 from bench.build import MAINTENANCE_VARIANTS, prepare, load_physical, physical_plan, size_checks
 from bench.generator import Dataset, permutation, BASE_COUNTS
-from bench.schema import SCHEMAS, PK
+from bench.schema import SCHEMAS, PK, PHYSICAL_TABLES
 from bench.sqlite_ref import SQLiteReference, to_sql, query_sql, output_signature, from_sql
 from cbd.contracts import Org, IndexKind
 from cbd.records.hashing import hash_value
@@ -320,3 +321,60 @@ def test_estimated_blocks_match_real_heap_bulk_load(prepared, tmp_path, block_si
     finally:
         bp.flush_all()
         fm.close_all()
+
+
+# --- #14: carga física a partir da preparação existente, base_stats com o medido -------------
+
+def _build_main(monkeypatch, *argv):
+    import sys
+    from bench import build
+    monkeypatch.setattr(sys, 'argv', ['bench.build', *map(str, argv)])
+    build.main()
+
+
+def test_physical_load_reuses_reference_and_writes_measured_stats(tmp_path, monkeypatch):
+    import hashlib
+    data, results = tmp_path / 'data', tmp_path / 'results'
+    prepare(data, Dataset(.002), block_sizes=(4096,))
+    ref = data / 'ref.sqlite'
+    before = (ref.stat().st_mtime_ns, hashlib.sha256(ref.read_bytes()).hexdigest())
+    # Plano gravado por uma versão anterior (com a variante incremental): tem de ser recalculado.
+    stale = json.loads((data / 'physical_plan_4096.json').read_text())
+    stale.append(dict(stale[0], name='aluno__bt_dre_inc', bulk=False))
+    (data / 'physical_plan_4096.json').write_text(json.dumps(stale))
+
+    _build_main(monkeypatch, '--output', data, '--results', results, '--physical', '--block-sizes', 4096)
+
+    # Critério 1: a referência não foi gerada de novo (mesmo arquivo, mesmos bytes).
+    assert (ref.stat().st_mtime_ns, hashlib.sha256(ref.read_bytes()).hexdigest()) == before
+    measured = {r['variant']: r for r in json.loads((data / 'physical_stats_4096.json').read_text())}
+    assert len(measured) == 26
+    with (results / 'base_stats.csv').open(newline='') as handle:
+        rows = {r['table']: r for r in csv.DictReader(handle)}
+    for table in PHYSICAL_TABLES:
+        row = rows[table]
+        # Critério 2: b e bfr medidos, vindos da variante heap carregada pela pilha real.
+        assert row['basis'] == 'physical'
+        assert int(row['b']) == measured[f'{table}__heap']['b']
+        assert float(row['bfr']) == measured[f'{table}__heap']['bfr']
+        # N4: o estimador do base_stats (#90/#94) dá exatamente os blocos do heap real.
+        assert int(row['b']) == int(row['estimated_blocks'])
+    assert {r['basis'] for t, r in rows.items() if t not in PHYSICAL_TABLES} == {'estimate'}
+    # Critério 3: size checks físicos registrados.
+    sizes = json.loads((data / 'physical_sizes_4096.json').read_text())
+    assert sizes and {c['basis'] for c in sizes} == {'physical'}
+
+
+def test_physical_load_refuses_existing_load_and_other_scale(tmp_path, monkeypatch):
+    data, results = tmp_path / 'data', tmp_path / 'results'
+    prepare(data, Dataset(.002), block_sizes=(4096,))
+    _build_main(monkeypatch, '--output', data, '--results', results, '--physical', '--block-sizes', 4096)
+    stamp = (data / 'db_4k').stat().st_mtime_ns
+    # Uma segunda carga sem --force para antes de tocar na carga existente.
+    with pytest.raises(SystemExit):
+        _build_main(monkeypatch, '--output', data, '--results', results, '--physical', '--block-sizes', 4096)
+    assert (data / 'db_4k').stat().st_mtime_ns == stamp
+    # Reaproveitar com outra escala seria medir uma base que não é a pedida.
+    with pytest.raises(SystemExit):
+        _build_main(monkeypatch, '--output', data, '--results', results, '--physical', '--scale', .01,
+                    '--block-sizes', 4096)
