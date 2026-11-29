@@ -149,15 +149,22 @@ def measure(eng, exp, rep=1, functions=None, expected=None):
     info = {}
     eng.cold()                              # cache frio + contadores zerados
     t0 = clock()
+    output, failure = None, None
     try:
         # Consome TODA a saída (o operador é lazy) dentro da janela medida.
-        n, checksum = output_signature(_query_for_signature(exp), op(eng, **args, info=info))
+        output = op(eng, **args, info=info)
+        n, checksum = output_signature(_query_for_signature(exp), output)
     except NotApplicable as error:
-        row.update(status='N/A', note=f'operador: {error}')
-        _check_pins(eng, exp)
-        return row
+        failure = ('N/A', f'operador: {error}')
     except Exception as error:  # bug do operador: registra e segue; a linha nunca vira resultado
-        row.update(status='error', note=f'{type(error).__name__}: {error}')
+        failure = ('error', f'{type(error).__name__}: {error}')
+    finally:
+        # Revisão #18: se a exceção nasce no consumidor (saída malformada), o gerador fica
+        # suspenso segurando os pins; fechá-lo libera as páginas antes de conferir.
+        if hasattr(output, 'close'):
+            output.close()
+    if failure:
+        row.update(status=failure[0], note=failure[1])
         _check_pins(eng, exp)
         return row
     dt = clock() - t0
@@ -258,10 +265,16 @@ def diverging_counters(rows):
 
 
 def stable(rows):
-    """Repetições suficientes: ≥ MIN_REPS, contadores idênticos e tempo variando < 5%."""
+    """Repetições suficientes: ≥ MIN_REPS, contadores idênticos em TODAS e tempo variando
+    < 5% nas MIN_REPS últimas.
+
+    D-P6-16: a janela é das últimas repetições, não de todas. Com todas, um único tempo fora
+    da curva (outro processo na máquina) prendia o experimento em MAX_REPS para sempre, porque
+    max/min nunca volta a cair. Os contadores continuam comparados em todas as repetições.
+    """
     if len(rows) < MIN_REPS or diverging_counters(rows):
         return False
-    return spread([float(r['time_s']) for r in rows]) < MAX_SPREAD
+    return spread([float(r['time_s']) for r in rows[-MIN_REPS:]]) < MAX_SPREAD
 
 
 def _bad(row):
@@ -318,6 +331,18 @@ def load_previous(path):
     return rows
 
 
+# Colunas que dizem COM QUE configuração a linha foi medida (o exp_id da matriz não as
+# codifica). Revisão #18: o --resume compara com o Experiment atual.
+CONFIG_COLUMNS = ('block_size', 'policy', 'area_catalog', 'area_index', 'area_data', 'area_work',
+                  'toss', 'prefetch')
+
+
+def config_mismatch(exp, rows):
+    """Colunas de CONFIG_COLUMNS em que alguma linha antiga difere do `exp` atual."""
+    now = base_row(exp, 0)
+    return sorted({c for r in rows for c in CONFIG_COLUMNS if str(r.get(c, '')) != str(now[c])})
+
+
 def run(experiments, engines, log, expected, functions=None, previous=(), dataset=''):
     """Mede cada experimento até estabilizar e devolve as linhas que bloqueiam o relatório.
 
@@ -327,6 +352,8 @@ def run(experiments, engines, log, expected, functions=None, previous=(), datase
     em error, nondeterministic ou valid=False é medida de novo, com as repetições
     numeradas depois das existentes (o operador pode ter sido corrigido).
     Devolvidas: valid=False e nondeterministic. Abra issue para o dono do operador.
+    Linha antiga medida com outra configuração (política, áreas, toss, prefetch, bloco: por
+    exemplo, depois de regravar `policy_choice.json`) -> ValueError: misturaria fatores.
     """
     other = {r.get('dataset', '') for r in previous} - {dataset}
     if other:
@@ -334,6 +361,11 @@ def run(experiments, engines, log, expected, functions=None, previous=(), datase
     done = {}
     for row in previous:
         done.setdefault(row['exp_id'], []).append(row)
+    for exp in experiments:
+        changed = config_mismatch(exp, done.get(exp.exp_id, []))
+        if changed:
+            raise ValueError(f'--resume: {exp.exp_id} foi medido com outra configuração '
+                             f'({", ".join(changed)}); use outro --output')
     invalid = []
     for exp in experiments:
         old = sorted(done.get(exp.exp_id, []), key=lambda r: int(r['rep']))
@@ -441,6 +473,10 @@ def main():
                         help='Roda a matriz sem a escolha de política medida nesta base (tudo LRU); '
                              'só para testes e bases de desenvolvimento')
     args = parser.parse_args()
+    if args.resume and args.output is None:
+        # Revisão #18: o nome padrão leva a data de hoje; depois da meia-noite o --resume
+        # abriria um CSV novo e mediria tudo de novo, em silêncio.
+        parser.error('--resume precisa de --output com o CSV da rodada que caiu')
     workload = json.loads((args.data / 'workload.json').read_text())
     # D-P6-15 / revisão #18: a política de cada operação tem de vir do experimento de política
     # rodado NESTA base; senão a matriz rodaria toda em LRU sem aviso.
