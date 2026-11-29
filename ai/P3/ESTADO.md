@@ -164,3 +164,14 @@
 - Branch p3/44-btree-bulk-loading e PR#113 aberto preservados. Nenhuma alteração de contratos, código P1/P2/P4/P5/P6 ou implementação de stats; documentação local sem stage/commit/push.
 - Validação documental: referências relativas e diff sem erros; exemplos de níveis0/1/1000 folhas com F341 e342 folhas com F11 conferidos em cálculo isolado. Não é teste de implementação de stats, que permanece stub. Revisão independente de compatibilidade confirmou chaves/casos consumidos e ausência de dependência dos complementos.
 - Segunda revisão independente confirmou a recorrência contra percursos reais antes/depois de reabrir, nos três perfis, incluindo auxiliares intercaladas;6 testes existentes selecionados passaram. Nenhum defeito material nas duas revisões. Não comprova stats público implementado.
+
+## D13 implementada na branch — 28/11/2026
+
+- Commit documental89b778d separado. _TreeStorage.stats implementa campos D13 e coerência, sem leitura/pin/requests; wrappers de primária/secundária utilizam-no.
+-80 testes P3 passaram (inclui os67 anteriores e13 casos novos de stats). Testes independentes contam nós por ponteiros e RIDs por slots auxiliares, comparando também após reabrir. Catálogo cria/carrega/analyze/cria secundário/fecha/reabre em ambos os primários, com NULL excluído do índice.
+- Primeiro bloqueio de Catalog.analyze removido. Ainda falta leitura pública e merge; não anunciar matriz/joins B+ prontos por este marco.
+
+## Validação ampliada de D13 — 28/11/2026
+
+-82 testes P3 passaram em3,64s. Multinível antes/depois de reabrir nos três perfis; secundário com450 chaves/900 RIDs/24 folhas/3 auxiliares. Revisão independente sem defeito funcional, lacuna de cobertura resolvida.
+- Consultas públicas ainda pendentes nesta etapa; não anunciar integração de seleção/junção concluída.

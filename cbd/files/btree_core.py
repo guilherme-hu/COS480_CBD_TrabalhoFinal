@@ -1,8 +1,8 @@
-"""Persistência e construção comuns da B+ (P3), D-P3-04…12.
+"""Persistência e construção comuns da B+ (P3), D-P3-04…13.
 
 SKS §§14.3.1/14.4.4. Metadados BPT1, carga por níveis e recursos do plano
 atual §4.5–4.7. Somente o buffer acessa bytes de disco; até dois pins próprios
-na construção. Consultas/stats públicos ainda dependem de L05.
+na construção. Estatísticas públicas D13 implementadas; consultas ainda dependem de L05.
 """
 from dataclasses import replace
 
@@ -135,6 +135,33 @@ class _TreeStorage:
             page.data[:len(raw)] = raw
             page.mark_dirty()
         self.meta = meta
+
+    def stats(self):
+        """D13: resumo exato da árvore aberta; zero I/O/requests, O(altura).
+
+        Contagens vêm de D10/P1. Distribuição dos níveis é própria da carga
+        densa D11/D12; não inferir folhas pela capacidade dos registros.
+        ValueError para resumo incoerente, RuntimeError se fechado/inválido.
+        """
+        self.require_open()
+        m = self.meta
+        m.validate()
+        blocks = self.bp.fm.n_blocks(self.fid)
+        if blocks != 1 + m.n_leaf_pages + m.n_internal_pages + m.n_aux_pages:
+            raise ValueError("contagens BPT1 incompatíveis com blocos ocupados")
+        sizes = [m.n_leaf_pages] if m.n_leaf_pages else []
+        fanout = _InternalPage(bytearray(self.bp.block_size), self.k).max_children
+        while sizes and sizes[-1] > 1:
+            sizes.append((sizes[-1] + fanout - 1) // fanout)
+        if len(sizes) != m.height or sum(sizes[1:]) != m.n_internal_pages:
+            raise ValueError("níveis BPT1 incompatíveis com construção D11/D12")
+        result = dict(blocks=blocks, records=m.n_leaf_entries, levels=m.height,
+                      leaf_blocks=m.n_leaf_pages, overflow_blocks=m.n_aux_pages,
+                      buckets=0, meta_blocks=1, internal_blocks=m.n_internal_pages,
+                      references=m.n_references)
+        result.update((f"level_{i}_blocks", count)
+                      for i, count in enumerate(reversed(sizes), 1))
+        return result
 
     def close(self):
         """Flush/fechamento pelo buffer, sem regravar meta imutável; idempotente."""

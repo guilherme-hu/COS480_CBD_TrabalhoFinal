@@ -161,7 +161,7 @@ def test_unfinished_public_apis_remain_explicit_l05_gaps():
     # asserções de stub dessas operações foram substituídas por provas de execução.
     for cls in (BTreeFile, BTreeIndex):
         obj = object.__new__(cls)
-        for name, args in [('search', (7,)), ('range', (None, None)), ('stats', ())]:
+        for name, args in [('search', (7,)), ('range', (None, None))]:
             with pytest.raises(NotImplementedError, match='L05'):
                 getattr(obj, name)(*args)
     with pytest.raises(NotImplementedError, match='L05'):

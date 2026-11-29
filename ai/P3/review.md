@@ -71,3 +71,8 @@
 - **Achado confirmado antes da correção (médio):** _TreeStorage.open chama close_file ao falhar, embora FileManager.open possa reutilizar fid de árvore ainda aberta. Criar UNIQUE, carregar, tentar open mesmo nome NOT UNIQUE e consultar árvore original produz KeyError de fid fechado. Os dois revisores independentes reproduziram.
 - **Correção planejada:** conferir pelos serviços públicos de P1 se o nome já está aberto e fechar na falha somente um descritor adquirido pela tentativa; validar também is_open ao exigir objeto aberto. Acrescentar regressão que mantém o primeiro objeto vivo.
 - **Regressão de abertura:** teste adicional falhou antes da correção por fid fechado; correção por APIs públicas de P1 preserva descritor pré-existente e valida is_open. Revisor confirmou a correção.67 testes P3, incluindo novo estresse, passaram.
+
+## 28/11/2026 — Revisão de stats D13
+
+- Revisor independente não encontrou defeito funcional; confirmou recorrência, campos públicos e zero I/O. Detectou lacuna de cobertura: secundário com no máximo três chaves não gerava internos, e primária multinível não era reaberta.
+- Cobertura ampliada para multinível/reabertura nos três perfis, com oráculo por ponteiros e slots. Resultado:82 testes P3 passaram. Não se trata de bug de execução reproduzido; registro distingue cobertura de defeito funcional.

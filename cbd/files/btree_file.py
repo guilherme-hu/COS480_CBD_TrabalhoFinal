@@ -1,7 +1,7 @@
-"""B+ primária bulk-only (P3), persistência/carga/scan D-P3-01…12.
+"""B+ primária bulk-only (P3), persistência/carga/scan/stats D-P3-01…13.
 
-Usa P1 e os formatos P2. APIs finais de busca/fetch/stats e rejeição de
-manutenção continuam L05 do P3_PLANO_ATUAL; não é integração completa.
+Usa P1 e os formatos P2. APIs de busca/faixa/fetch continuam L05 do P3_PLANO_ATUAL;
+não é integração completa de consultas. Manutenção individual é recusada.
 """
 from cbd.contracts import DuplicateKey, Org
 from cbd.files.btree_core import _pending, _read_only, _SlottedWriter, _TreeStorage
@@ -110,7 +110,8 @@ class BTreeFile:
         _read_only("reorganize")
 
     def stats(self):
-        _pending("L05", "mapeamento público das estatísticas da B+ primária")
+        """D13: registros/blocos/altura da primária aberta; nenhum I/O."""
+        return self._tree.stats()
 
     def close(self):
         """Flush/fechamento P1, sem pins próprios persistentes; idempotente."""

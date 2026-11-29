@@ -125,3 +125,9 @@
 - **Pedido:** Gabriel aprovou as estatísticas e pediu registro de D13 no repo e nos mapas; perguntou se os complementos alteram dependências de P4/P5 e se convém renomear a branch com PR aberto.
 - **Atuação:** conferir leitores reais das sete chaves existentes e ausência de consumo dos complementos, registrar contrato lógico P3 no cartão/plano e evidências/fontes. Descrever papel de diagnóstico/relatório dos extras, sem afirmar que a bancada já gera gráficos com eles.
 - **Limite:** documentação apenas; stats e integração continuam sem implementação. Não renomear branch, editar contratos/arquitetura compartilhada/código de colegas, publicar comentários/issues, fazer stage/commit/push nesta etapa. Campos adicionais não devem virar bloqueio novo para P4/P5.
+
+## 28/11/2026 — Codex — implementar D13 e continuar leituras
+
+- **Pedido:** Gabriel autorizou commit da documentação D13 separado, implementar stats/testes do catálogo, atualizar PR#113 e continuar interfaces de leitura/testes reais P4/P5. Manter checkboxes/fechamento no GitHub para ele; registrar evidência da branch separada de merge. Após esclarecimento, aprovou convenções de borda das leituras, separadas de stats.
+- **Atuação D13:** commit documental89b778d; _TreeStorage.stats + wrappers; contagem independente por páginas/slots, tipos/perfis, zero I/O/requests, reabertura e catálogo com secundário/NULL. rawcorev3 preservado antes de refinar.
+- **Limite:** buscas/faixas/fetch ainda serão tratados na etapa seguinte; não alterar código de P4/P5 automaticamente para ajustar estimativas.

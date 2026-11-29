@@ -1,7 +1,7 @@
-"""B+ secundária NOT UNIQUE: persistência e carga D-P3-08…12.
+"""B+ secundária NOT UNIQUE: persistência/carga/stats D-P3-08…13.
 
 Uma entrada por chave; grupos em slotted pages auxiliares compartilhadas.
-Consultas públicas/stats/manutenção continuam lacunas L05 explícitas.
+Consultas públicas continuam lacunas L05; manutenção individual é recusada.
 """
 from cbd.contracts import IndexKind, PageType, RecordTooLarge
 from cbd.files.btree_core import _pending, _read_only, _SlottedWriter, _TreeStorage
@@ -122,7 +122,8 @@ class BTreeIndex:
         _read_only("delete no secundário")
 
     def stats(self):
-        _pending("L05", "mapeamento público das estatísticas do secundário")
+        """D13: records=chaves distintas, references=RIDs; nenhum I/O."""
+        return self._tree.stats()
 
     def close(self):
         """Flush/fechamento pelo buffer; idempotente."""
