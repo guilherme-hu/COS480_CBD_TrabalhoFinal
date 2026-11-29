@@ -480,3 +480,20 @@ Registrados antes da correção (AGENTS §8.3).
   tem 20 páginas por causa das páginas de cabeçalho e de espaço livre).
 - Descartado: assert de `block_size` ser metadado — só existe uma pasta `db_4k`, e o
   `EngineCache` abre o engine pelo `exp.block_size`, então um B diferente falharia ao abrir.
+
+## Testes da manutenção (#17) — 29/11 (autorrevisão, primeira execução)
+
+Três falhas na primeira execução de `tests/test_maintenance.py`, todas no teste escrito pelo
+agente e nenhuma em `bench/maintenance.py`:
+- **`search` devolve `(Ptr, registro)`, não o registro (baixo, erro do agente).** O teste fazia
+  `r[dre]` sobre a tupla e comparava um RID com um inteiro. Correção:
+  `[rec[dre] for _, rec in ...]`.
+- **`inscricao__heap_mnt` não tem índice (baixo, erro do agente).** O teste exigia `index:dre`
+  em todo heap de manutenção. Mas `inscricao.dre` é NOT UNIQUE, então o índice seria B+, e as
+  cópias de manutenção não têm B+ (D-P6-12). O teste passou a exigir `{data, index:dre}` só em
+  `aluno__heap_mnt`.
+- **Seeds diferentes deram o mesmo `occupancy.csv` (médio, premissa errada do agente).** Contar
+  blocos e registros não mostra *quais* registros saíram. Em escala 0,002 duas seeds deram as
+  mesmas contagens. O teste agora compara os conjuntos de `dre` removidos e inseridos numa cópia
+  nova da base: a mesma seed dá os mesmos conjuntos, e outra seed remove outros registros.
+
