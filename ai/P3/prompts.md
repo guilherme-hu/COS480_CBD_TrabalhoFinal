@@ -1,5 +1,24 @@
 # Pedidos e uso de IA — P3
 
+## 29/11/2026 — Codex: distinguir exclusão deliberada de pendência no relatório
+
+Gabriel esclareceu que o relatório único do grupo será consolidado depois e
+pediu que os documentos atuais registrem §§3.4.3/7.1 como itens considerados
+na escolha estática, sem apresentá-los como esquecimento ou backlog de P3.
+Reforçada essa classificação em D01/guia/capítulo2. A pasta docs/relatorio já
+contém fontes do relatório coletivo, não um PDF final nem relatório separado P3.
+Mantida a distinção entre justificativa técnica e dispensa expressa no PDF.
+
+## 29/11/2026 — Codex: justificar split/redistribuição/fusão fora da manutenção oferecida
+
+Gabriel pediu identificar a decisão que exclui manutenção e tornar explícita a
+justificativa nos artefatos entregues, após objeção de P6 sobre §§3.4.3/7.1.
+Conferidos PDF e D01/D11/D12; reforçada a distinção entre escolha de construção
+e limitação posterior de leitura. Seção de aplicabilidade criada no relatório,
+com referências no cartão/guia/post-mortem. Não escrever instruções para ignorar
+o enunciado nem afirmar uma dispensa não expressa nele. Sem alteração de código,
+requisitos originais, decisões novas ou aceite atribuído ao professor.
+
 ## 29/11/2026 — Codex: ampliar o post-mortem com o histórico real
 
 Gabriel pediu um documento mais detalhado para a entrega final, usando P1/Vivian

@@ -16,6 +16,14 @@ para leitura depois dela. Isso reduziu os mecanismos a implementar e revisar par
 SELECT/JOIN. A ausência de manutenção dinâmica é uma limitação adicional aprovada:
 bulk loading, por si só, não obriga uma árvore a ser somente leitura.
 
+A escolha está explicitada em D-P3-01; D-P3-11 define os mínimos/ajuste da carga e
+D-P3-12 constrói os níveis. O [capítulo de opções](../../docs/relatorio/02_opcoes_de_projeto.md)
+confronta esse recorte com §§3.4.3 e 7.1: verificamos ocupação, encadeamento e
+multinível, mas não implementamos split/redistribuição/fusão de manutenção.
+Bulk loading e leitura posterior são escolhas distintas. Essa restrição não é
+classificada aqui como bug de uma rotina de inserção nem como dispensa expressa
+de tudo que o enunciado menciona sobre manutenção.
+
 Os formatos e alternativas estão em [D-P3-01 a D-P3-14](../../docs/decisoes/P3.md).
 O [guia atual, §14](../../docs/implementacao/P3_arvore_bplus.md) reúne os critérios
 de validação. O guia antigo foi arquivado porque suas propostas não representavam

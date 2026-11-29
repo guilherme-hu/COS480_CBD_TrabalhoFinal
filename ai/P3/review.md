@@ -1,5 +1,19 @@
 # Revisões — P3
 
+## 29/11/2026 — Aplicabilidade de manutenção no enunciado
+
+- Conferidos diretamente no PDF os §§3/3.4.3–4/6.1.1/7.1: Insert/Delete são
+  recomendados; bulk é escolha de construção; não há dispensa expressa de toda
+  manutenção por escolher bulk. Revisor independente confirmou essa distinção.
+- D01 já continha a restrição de leitura posterior, mas seu status histórico
+  ainda dizia não implementada. Atualizar status e reunir no relatório a
+  justificativa, a cobertura de invariantes e a limitação de mecanismos dinâmicos.
+- Precisão: D11 redistribui o último par durante a construção. Excluir
+  redistribuição por atualizações não significa não haver esse ajuste inicial.
+- Encontrado antes da correção: resumo D11 e tabela do relatório usam “Folga90%”
+  para a alternativa de ocupação90%. Corrigir para ocupação-alvo de90%, conforme
+  o significado já conferido no histórico. Nenhuma mudança de parâmetros/código.
+
 ## 29/11/2026 — Ampliação do post-mortem após revisão de Gabriel
 
 - Revisão da redação ampliada encontrou duas imprecisões antes da correção:

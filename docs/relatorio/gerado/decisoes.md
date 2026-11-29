@@ -35,7 +35,7 @@ Gerado de `docs/decisoes/`: 73 cartões, 0 provisórios. A última coluna diz em
 | D-P2-17 | Hash: overflow, skew e controle do fator de carga | decidida | Estruturas dos arquivos e dos cabeçalhos |
 | D-P2-18 | Índice hash secundário: o que cada entrada guarda e como é feito | decidida | Estruturas dos arquivos e dos cabeçalhos |
 | D-P2-19 | Prefetch: onde o heap e o hash leem blocos antecipadamente | decidida | Configurações da gerência do buffer pool |
-| D-P3-01 | Bulk loading (§3.4.4) e uso somente para leitura | decidida | Ordem das árvores e construção de P3 |
+| D-P3-01 | Bulk loading (§3.4.4) e uso somente para leitura | decidida | Escopo da B+ e aplicabilidade da manutenção; Ordem das árvores e construção de P3 |
 | D-P3-02 | Chave de ordenação por um único campo da tabela | decidida | Campos de ordenação |
 | D-P3-03 | Desempate interno na organização primária NOT UNIQUE | decidida | Campos de ordenação |
 | D-P3-04 | Referência física de registro na primária UNIQUE e NOT UNIQUE | decidida | Ordem das árvores e construção de P3 |
@@ -45,8 +45,8 @@ Gerado de `docs/decisoes/`: 73 cartões, 0 provisórios. A última coluna diz em
 | D-P3-08 | Folhas secundárias e páginas auxiliares de referências | decidida | Ordem das árvores e construção de P3 |
 | D-P3-09 | Quantidade total do grupo secundário: u32 little-endian | decidida | Ordem das árvores e construção de P3 |
 | D-P3-10 | Conteúdo dos metadados da B+ no bloco 1 | decidida | Ordem das árvores e construção de P3 |
-| D-P3-11 | Carga densa e correção apenas do último par de páginas | decidida | Ordem das árvores e construção de P3 |
-| D-P3-12 | Construção por níveis, releitura de mínimos e recursos | decidida | Ordem das árvores e construção de P3 |
+| D-P3-11 | Carga densa e correção apenas do último par de páginas | decidida | Escopo da B+ e aplicabilidade da manutenção; Ordem das árvores e construção de P3 |
+| D-P3-12 | Construção por níveis, releitura de mínimos e recursos | decidida | Escopo da B+ e aplicabilidade da manutenção; Ordem das árvores e construção de P3 |
 | D-P3-13 | Resposta pública de estatísticas estruturais | decidida | Ordem das árvores e construção de P3 |
 | D-P3-14 | Convenções das consultas públicas | decidida | Ordem das árvores e construção de P3 |
 | D-P4-01 | Escolha do externo no nested-loop | decidida | Demais escolhas |

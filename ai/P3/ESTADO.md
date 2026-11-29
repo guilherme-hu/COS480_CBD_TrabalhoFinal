@@ -1,5 +1,23 @@
 # Estado da parte P3 — atualizado em 29/11/2026
 
+## Esclarecimento do escopo estático — estado vigente
+
+- Gabriel pediu reforçar a justificativa de não oferecer manutenção dinâmica,
+  após preocupação de P6 com §§3.4.3/7.1. Não é nova escolha: D-P3-01 já reúne
+  bulk loading e leitura após carga; D11/D12 definem ocupação/construção.
+- PDF atual conferido: §3 recomenda Insert/Delete; §3.4.4 permite método de
+  construção; §§3.4.3/7.1/6.1.1 mantêm menções à manutenção. Não há dispensa
+  expressa de todos esses itens por escolher bulk.
+- Acrescentada seção de aplicabilidade no capítulo2 do relatório, com
+  justificativa, cobertura, limitação e evidências por item. D01, guia e
+  post-mortem remetem a essa explicação. Status histórico de D01 atualizado.
+- Explicitado que D11 pode redistribuir o último par na carga; isso não é
+  redistribuição/fusão por alterações posteriores. Sem alegar ganho de I/O pela
+  ausência de algoritmos que uma árvore equivalente poderia não executar.
+- Corrigida abreviação “Folga90%” para ocupação-alvo de90% em D11/relatório.
+  Índice gerado sincronizado. test_report:16 passaram/1 ignorado. Sem código novo,
+  commit ou push nesta etapa. Não registrar concordância do professor inexistente.
+
 ## Post-mortem ampliado — estado vigente
 
 - Versão curta preservada no commit46ee64d. Gabriel autorizou ampliar o documento
