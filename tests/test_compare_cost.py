@@ -140,3 +140,33 @@ def test_sorted_pointers_explain_only_reading_less_than_the_estimate():
     lines, unexplained = by_id(rows)
     assert 'ponteiros ordenados' in lines['sorted_less']['reason']
     assert set(unexplained) == {'sorted_more', 'unsorted_less'}
+
+
+
+# ---------------------------------------------------------------- regras da rodada final (#21)
+
+def test_index_hits_explain_the_indexed_nested_loop():
+    # INL real da rodada final: 99 987 hits em INDEX e só 1 561 em DATA (abaixo de 10% dos pedidos
+    # de DATA). A regra antiga, só com DATA, deixava a linha sem motivo.
+    line = row('inl', 54451, 151664, algorithm='nl_join', bp__hits=101548, bp__requests=155999,
+               bp__DATA__hits=1561, bp__DATA__misses=54438)
+    lines, unexplained = by_id([line])
+    assert 'reaproveitamento do buffer' in lines['inl']['reason'] and unexplained == []
+
+
+def test_temp_pages_kept_explain_reads_only_up_to_the_writes_saved():
+    rows = [
+        # Hash join real: 1 366 gravações a menos e 1 366 leituras a menos.
+        row('hj', 11584, 12950, writes=5150, est_writes=6516),
+        # Leu 3 000 a menos mas só deixou de gravar 300: o motivo não cobre as leituras.
+        row('demais', 7000, 10000, writes=700, est_writes=1000),
+    ]
+    lines, unexplained = by_id(rows)
+    assert 'não são relidas' in lines['hj']['reason'] and unexplained == ['demais']
+
+
+def test_unique_equality_by_scan_depends_on_the_record_position():
+    rows = [row('eq_scan', 45, 832, kind='select', sel_type='eq_unique', path='SCAN'),
+            row('eq_index', 9, 3, kind='select', sel_type='eq_unique', path='SECONDARY')]
+    lines, unexplained = by_id(rows)
+    assert 'posição do registro' in lines['eq_scan']['reason'] and unexplained == ['eq_index']
