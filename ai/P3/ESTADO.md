@@ -146,3 +146,4 @@
 - Verificações de camadas e git diff --check sem violações nos componentes P3; rawv1 intocado, rawv2 preserva primeira geração antes da correção.
 - Suíte ampla executada durante esta etapa:772 passaram,3 falharam,1 ignorado,57 desmarcados (sem stress). Falhas: integração real B+ agora para em stats L05, e dois testes de relatório já limitados pelo formato histórico dos cartões P3. Rodada completa incluindo estresse foi interrompida sem resultado conclusivo; não declarar suíte verde.
 - Main remoto avançou para d1e450c, com P5; incorporar à branch antes do PR e validar novamente os consumidores. Não considerar raw/listas de testes como prova de que seleção/junção B+ já funcionam.
+- Após integrar main/P5:86 testes P3 + integração P5 passaram (inclui estresses selecionados). Os testes P5 desse conjunto não provam acesso B+ pelo monitor. rawv2 executado isoladamente reproduz fid fechado; versão atual preserva objeto/2 registros/pins0. Evidência em stress.md.
