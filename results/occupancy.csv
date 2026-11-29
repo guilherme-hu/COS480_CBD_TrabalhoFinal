@@ -2,7 +2,7 @@ table,variant,org,structure,phase,blocks,records,overflow_blocks,levels,leaf_blo
 aluno,aluno__heap_mnt,HEAP,data,before,1666,50000,0,1,0,,0,2,0,,,,,,,,
 aluno,aluno__heap_mnt,HEAP,index:dre,before,247,50000,0,1,0,,246,1,,797,0,0,,,,,
 aluno,aluno__heap_mnt,HEAP,data,after,1666,50000,0,1,0,,0,2,207,,,,5000,5000,12569,12569,
-aluno,aluno__heap_mnt,HEAP,index:dre,after,247,50000,0,1,0,,246,1,,797,0,0,5000,5000,12569,12569,
+aluno,aluno__heap_mnt,HEAP,index:dre,after,247,50000,0,1,0,,246,1,,797,0,0,5000,5000,,,
 aluno,aluno__hs_dre_mnt,HASH,data,before,2085,50000,0,1,0,,2084,1,,799,0,0,,,,,
 aluno,aluno__hs_dre_mnt,HASH,data,after,2085,50000,0,1,0,,2084,1,,799,0,0,5000,5000,9403,9403,
 inscricao,inscricao__heap_mnt,HEAP,data,before,3451,500000,0,1,0,,0,2,0,,,,,,,,

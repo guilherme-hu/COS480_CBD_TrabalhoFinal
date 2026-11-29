@@ -98,8 +98,11 @@ def maintain(eng, variant, rng, fraction=FRACTION):
     eng.bp.flush_all()
     io = eng.snapshot()
     rows = [_row(source, variant, org, s, 'before', st) for s, st in before]
+    # O I/O é da carga inteira (arquivo + índices): vai só na linha 'data', para uma soma
+    # da coluna não contar a mesma carga uma vez por estrutura.
+    load_io = {'io.reads': io['io.reads'], 'io.writes': io['io.writes']}
     rows += [_row(source, variant, org, s, 'after', st, inserts=k, deletes=k,
-                  **{'io.reads': io['io.reads'], 'io.writes': io['io.writes']})
+                  **(load_io if s == 'data' else {}))
              for s, st in structure_stats(table)]
     return rows
 

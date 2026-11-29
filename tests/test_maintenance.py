@@ -53,6 +53,8 @@ def test_occupancy_csv_before_and_after_on_every_maintenance_copy(loaded, tmp_pa
         assert int(data_after['inserts']) == int(data_after['deletes']) == k > 0
         assert int(data_after['records']) == n
         assert int(data_after['io.writes']) > 0
+        # O I/O da carga só na linha 'data' (revisão #18): somar a coluna não duplica.
+        assert all(r['io.reads'] == '' for r in mine if r['structure'] != 'data')
     # A base medida pela matriz não muda: a manutenção roda numa cópia.
     assert _digest(loaded / 'db_4k') == base
 
