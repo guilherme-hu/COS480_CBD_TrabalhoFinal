@@ -7,7 +7,11 @@ linhas `ok`/`valid`, só as 2 N/A de faixa em hash; ≥ 3 repetições com conta
 nenhuma "cost_fn alterou contadores"; as 9 variantes de join presentes. Também: reabrir a base
 com MRU sem regenerar (arquivos da base intactos), gerador determinístico (`workload.json`
 idêntico) e `--resume` sem duplicar (CSV completo e CSV cortado no meio de uma linha; validado
-por mutação). ~21 s. Cobre também os critérios 2 e 4 da #36 (fumaça e cost_fn).
+por mutação). ~21 s. Cobre também os critérios 2 e 4 da #36 (fumaça e cost_fn). Revisores
+independentes (qualidade e aderência): 3 achados confirmados por mutação (M e política
+conferidos só no metadado; determinismo só no `workload.json`) e corrigidos: M lido de
+`bp.capacity(WORK)`, política provada por flooding (BNL com DATA = 16: LRU 122 leituras =
+17 + 3·35, MRU 105) e hash de todos os campos num subprocesso com outro `PYTHONHASHSEED`.
 
 **29/11 (branch `p6/114-bplus-bulk-only`, #114):** o que faltava da #114
 depois do #120. `load_physical` recusa, antes de criar qualquer arquivo, um plano com

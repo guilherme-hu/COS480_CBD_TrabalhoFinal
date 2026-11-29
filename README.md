@@ -42,17 +42,17 @@ python3 -m pytest -q
 ```
 
 Para a base final: `python3 -m bench.build --scale 1`.
+Os comandos geram os dados universitários, consultas com respostas
+SQLite e planos de carga heap/B+/hash em `data/prepared/`, além de
+`results/base_stats.csv`. Use `--force` para recriar uma preparação existente.
 
 **Antes de cada PR ao `main`**, rode também a integração ponta a ponta, que monta uma base
-minúscula, carrega pela pilha real e mede a matriz inteira contra o SQLite (~21 s; já faz
-parte de `pytest -q`, mas rode sozinho quando mexer em qualquer camada):
+minúscula, carrega pela pilha real e mede a matriz inteira contra o SQLite (`test_bench_e2e.py`, ~21 s). Já faz parte de
+`pytest -q`, mas rode a pasta sozinha quando mexer em qualquer camada:
 
 ```sh
 python3 -m pytest -q tests/integration
 ```
-Os comandos geram os dados universitários, consultas com respostas
-SQLite e planos de carga heap/B+/hash em `data/prepared/`, além de
-`results/base_stats.csv`. Use `--force` para recriar uma preparação existente.
 
 Instruções, decisões sobre volumes e integração com P1–P3:
 [Base de dados e carga de trabalho](docs/dados_e_carga.md).

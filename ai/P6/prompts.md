@@ -334,3 +334,5 @@ Ferramenta: Claude Code, modelo Claude Opus 5.5.
     todas as variantes; 0,02/M=8: 64 s). Debate e D-P6-14. `tests/integration/test_bench_e2e.py`
     com 5 testes (matriz válida, variantes, outra política, determinismo, --resume), 21 s;
     --resume validado por mutação (ignorar `previous` duplica e o teste falha). README e guia §8.
+    Revisores independentes (qualidade dos testes; aderência): 3 achados confirmados por mutação
+    e corrigidos, 2 descartados com motivo (`ai/P6/review.md`); as 3 mutações agora derrubam os testes.
