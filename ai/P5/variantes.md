@@ -37,8 +37,8 @@ do modelo. Cada registro já ocupa uma página, então não houve
 arredondamento de páginas parciais neste cenário. Em outras distribuições,
 evicções, cache e recursão podem alterar o resultado.
 
-As organizações reais utilizadas foram HEAP e HASH. Os testes B+ usam
-cursores da interface P3 enquanto #49 impede a matriz física completa.
+Até 28/11, as organizações reais utilizadas foram HEAP e HASH, e os testes B+
+usavam cursores da interface P3 (#49 aberta).
 
 Na rodada exploratória da base universitária `scale=0.002`, B=2048 e M=6,
 o ponto de entrada `bench.run.measure` executou 38 combinações P5 que não
@@ -47,3 +47,15 @@ Foram 8 a, 12 b, 12 c e 6 d. Pela variante da bancada: 18 sort-both,
 13 in-memory, 3 GRACE, 3 prepartitioned e 1 bucket-join. As combinações
 que dependem de B+ não foram carregadas. O cenário reduzido valida
 integração e resultado, enquanto a comparação controlada acima valida o I/O.
+
+## Matriz completa com B+ real / 29 de novembro
+
+Com a B+ do P3 no `main`, a base `scale=0.002` foi carregada fisicamente
+(`bench.build --physical`) e a matriz de joins rodou com B=4096 e M=64.
+Foram 80 experimentos da P5 em a–e: 8 a, 24 b, 18 c, 24 d e 6 e. Por
+variante: 41 hash in-memory, 18 sort-both, 15 sort-one e 6 ordered. Todas as
+repetições conferiram com o SQLite e, depois de D-P5-17, os 80 têm estimado
+igual ao medido. Antes, os caminhos por B+ secundária davam 1.008
+estimados contra 15 medidos, porque o heap cabia no buffer. Nessa escala, o
+construtor do hash sempre cabe em M−2; GRACE, prepartitioned e bucket-join
+ficam provados pelos testes de integração e pelo cenário controlado acima.

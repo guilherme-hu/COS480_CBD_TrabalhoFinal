@@ -2,14 +2,17 @@
 
 Usa os cursores de access e external_sort e devolve pares em streaming.
 Decisões D-P5-11/12: ordem B+ quando disponível e orçamento WORK dividido.
+D-P5-13/17: custo por entrada; a leitura completa da B+ custa só as folhas e o
+fetch do secundário tem dois regimes (arquivo cabe na área DATA ou não).
 """
 
 from contextlib import ExitStack, closing
 from dataclasses import dataclass
+from math import ceil
 from typing import Iterator
 
-from cbd.contracts import Cost, JoinSide, NotApplicable, Path, Record
-from cbd.exec.access import can_order, fetch_cost, read_all, read_ordered
+from cbd.contracts import Cost, JoinSide, NotApplicable, Org, PageType, Path, Record
+from cbd.exec.access import can_order, read_all, read_ordered
 from cbd.exec.external_sort import external_sort, external_sort_cost
 
 
@@ -62,8 +65,8 @@ def sort_merge_join(eng, r: JoinSide, s: JoinSide, info=None) -> Iterator[Record
 
     O orçamento, em páginas WORK, é dividido entre as entradas que ordenamos.
     Levanta NotApplicable para tipos distintos, nenhum lado UNIQUE, caminho
-    inválido ou memória insuficiente para os sorts. Um percurso B+ primário
-    custa a descida mais as folhas visitadas. Sort externo também usa temporários.
+    inválido ou memória insuficiente para os sorts. Um percurso B+ completo
+    visita só as folhas (D-P5-17). Sort externo também usa temporários.
     """
     left, right, master_is_r, pages = _plan(eng, r, s)
     sorts = ({}, {})
@@ -99,27 +102,60 @@ def sort_merge_join(eng, r: JoinSide, s: JoinSide, info=None) -> Iterator[Record
                         runs=sum(s.get("runs", 0) for s in sorts))
 
 
+def _fetch_misses(n, pages, frames):
+    """Faltas de n acessos aleatórios a `pages` páginas com `frames` quadros LRU.
+
+    D-P5-17: modelo de referências independentes. As primeiras min(n, pages)
+    leituras são obrigatórias; depois, a chance de acerto é frames/pages. Se o
+    arquivo cabe, cada página é lida uma vez; se é muito maior, ≈ n.
+    """
+    first = min(n, pages)
+    if pages <= frames:
+        return first
+    return first + (n - first) * (1 - frames / pages)
+
+
 def _input_cost(eng, entry, pages):
     side = entry.side
     if not entry.ordered:
         return external_sort_cost(eng, entry.blocks, mem=pages)
+    # D-P5-17: range(None, None) parte do first_leaf do metadado (D-P3-14) e
+    # visita só folhas; não há descida da raiz a cobrar.
     if side.path is Path.PRIMARY:
-        height = side.table.data.height
-        reads = max(0, height - 1) + entry.blocks
-        return Cost(reads, formula=f"primário B+: {height}-1+{entry.blocks}")
+        stats = getattr(side.table.data, "stats", None)
+        leaves = stats()["leaf_blocks"] if stats is not None else entry.blocks
+        return Cost(leaves, formula=f"primário B+: {leaves} folhas")
     stats = side.table.indexes[side.column].stats()
-    height, leaves = stats["levels"], stats["leaf_blocks"]
-    postings = stats["overflow_blocks"]
-    fetch = fetch_cost(side.table)
-    reads = max(0, height - 1) + leaves + postings + entry.records * fetch
-    return Cost(reads, formula=f"secundário B+: {height}-1+{leaves}+{postings}+{entry.records}*{fetch}")
+    leaves, postings = stats["leaf_blocks"], stats["overflow_blocks"]
+    # D-P5-17: o RID é físico em heap, hash e B+ (D-P2-10, D-P3-04): cada
+    # ponteiro custa no máximo uma página. Na B+, o fetch vai direto à folha.
+    refs = stats.get("references", entry.records)
+    data_stats = getattr(side.table.data, "stats", None)
+    if data_stats is None:
+        # Sem tamanho do arquivo, só o pior caso do livro: um acesso por ponteiro.
+        fetches, model = refs, "teto sem reuso"
+    else:
+        data = data_stats()
+        if side.table.data.spec.org is Org.BTREE:
+            data_pages = data["leaf_blocks"]
+        else:
+            data_pages = data["blocks"] - data["meta_blocks"]
+        # D-P5-17: um quadro DATA fica para o cursor do outro lado.
+        # LIMITAÇÃO: as páginas DATA do outro lado (folhas de uma B+ primária,
+        # outro heap) também disputam a área; perto da fronteira o real é maior.
+        frames = eng.bp.capacity(PageType.DATA) - 1
+        fetches = ceil(_fetch_misses(refs, data_pages, frames))
+        model = f"LRU aleatório: {data_pages} páginas, {frames} quadros"
+    reads = leaves + postings + fetches
+    return Cost(reads, formula=f"secundário B+: {leaves}+{postings}+{fetches} fetches ({refs} ponteiros; {model})")
 
 
 def sort_merge_join_cost(eng, r, s) -> Cost:
     """Estima blocos pela leitura dos caminhos e sorts, sem materializar saída.
 
-    Usa o mesmo orçamento do operador. As fórmulas supõem consumo completo
-    e não modelam reuso no buffer. Levanta os mesmos NotApplicable do plano.
+    Usa o mesmo orçamento do operador. As fórmulas supõem consumo completo.
+    Só o fetch do secundário modela reuso no buffer (D-P5-17); o resto não.
+    Levanta os mesmos NotApplicable do plano.
     """
     left, right, _, pages = _plan(eng, r, s)
     a, b = _input_cost(eng, left, pages), _input_cost(eng, right, pages)
