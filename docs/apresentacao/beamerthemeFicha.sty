@@ -49,15 +49,16 @@
 
 \newcommand{\evento}[1]{\def\insertevento{#1}}\evento{}
 \setbeamertemplate{title page}{%
-  \vspace*{0.6cm}
+  \vspace*{0.5cm}
   {\ttfamily\scriptsize\color{acento}\insertevento\par}
-  \vspace{0.35cm}
-  {\fontsize{26}{30}\selectfont\bfseries\color{tinta}\inserttitle\par}
   \vspace{0.3cm}
-  {\large\color{texto}\insertsubtitle\par}
-  \vspace{0.35cm}{\color{tinta}\rule{\linewidth}{0.8pt}}\par\vspace{0.3cm}
-  {\footnotesize\color{texto}\insertauthor\par}
-  \vfill\inserttitlegraphic}
+  {\fontsize{20}{24}\selectfont\bfseries\color{tinta}\inserttitle\par}
+  \vspace{0.2cm}
+  {\normalsize\color{texto}\insertsubtitle\par}
+  \vspace{0.3cm}{\color{tinta}\rule{\linewidth}{0.8pt}}\par\vspace{0.3cm}
+  %% autor como rótulo no mesmo estilo do evento, colado à tabela (titlegraphic)
+  {\ttfamily\scriptsize\color{acento}\insertauthor\par}
+  \vspace{0.12cm}\inserttitlegraphic\par}
 
 \newcommand{\obrigado}{\begin{frame}[plain,c]\centering
   {\fontsize{30}{34}\selectfont\bfseries\color{tinta}Obrigado}\par\vspace{6pt}
