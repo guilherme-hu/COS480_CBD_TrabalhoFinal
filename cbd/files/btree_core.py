@@ -2,22 +2,14 @@
 
 SKS §§14.3.1/14.4.4. Metadados BPT1, carga por níveis e recursos do plano
 atual §4.5–4.7. Somente o buffer acessa bytes de disco; até dois pins próprios
-na construção. Estatísticas D13 e consultas D14 implementadas; expected_height continua L05.
+na construção. Estatísticas D13 e consultas D14 implementadas. A altura real
+vem dos metadados; não há previsão genérica por quantidade de registros (#51).
 """
 from dataclasses import replace
 
 from cbd.contracts import BufferFullError, NotApplicable, PageType, RID, RecordTooLarge
 from cbd.files.btree_node import _InternalPage, _TreeMeta
 from cbd.records.slotted_page import SlottedPage
-
-
-def _pending(gaps, behavior):
-    """Falha explícita de desenvolvimento, não política final de API (L05)."""
-    raise NotImplementedError(
-        f"P3: {behavior}; pendente {gaps}. "
-        "Ver docs/implementacao/P3_arvore_bplus.md §8 e mapa de decisões: "
-        "https://app.notion.com/p/4269ab021b6d81508de1d7317021236f"
-    )
 
 
 def _read_only(operation):
@@ -54,14 +46,6 @@ def _fetch_primary(bp, fid, ptype, ptr, entries):
         if raw is None:
             raise ValueError("RID aponta para slot apagado")
         return entries.decode(raw)
-
-
-def expected_height(n_entries: int, fanout: int, fill: float) -> int:
-    """Esqueleto da assinatura existente; estimativa pública ainda depende de L05.
-
-    Não assumir que n_entries significa folhas nem preencher com altura 0/1.
-    """
-    _pending("L05", "fórmula de altura estimada e significado das entradas")
 
 
 class _TreeStorage:

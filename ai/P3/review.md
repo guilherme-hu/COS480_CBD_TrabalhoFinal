@@ -1,5 +1,26 @@
 # Revisões — P3
 
+## 29/11/2026 — Validação51/56/57
+
+- Sem novo defeito funcional encontrado no produto. Revisores independentes de
+  testes, I/O e contratos conferiram o diff e executaram39,4 e33 testes
+  sobrepostos. Conferiram oráculos estruturais, custos sem metadados na janela,
+  importações isoladas dos snapshots e remoção sem consumidores.
+- A primeira suíte usou Python sem UTF-8 no Windows:8 falhas/930 acertos,
+  relacionadas à leitura de documentação com cp1252. Reexecutar com `-X utf8`
+  antes de atribuir essas falhas ao produto; não modificar testes dos colegas.
+  Repetição UTF-8 incluindo11 casos novos:949 passaram/1 ignorado/63 desmarcados.
+- Teste novo reproduz o defeito rawv2 já registrado: abertura incompatível fecha
+  o fid compartilhado.3000 registros/100 ciclos: bruta completa0, atual100,
+  pins0. Não é defeito novo nem prova de ganho de desempenho.
+- Observação do revisor de contratos: arquitetura geral §6 ainda lista assinatura
+  histórica expected_height. Nenhum consumidor a chama; guia vigente e critérios
+  aprovados51 retiram o stub. Ajuste documental da arquitetura deve ser separado
+  segundo AGENTS; não alterar contratos/arquitetura silenciosamente neste diff.
+- Limites: sem estresse global de outros módulos, crash recovery, concorrência
+  arbitrária ou injeção de falha em cada ponto da construção. Auditoria reutiliza
+  codecs cujos bytes têm testes próprios; não é um parser independente completo.
+
 ## 28/11/2026 — Revisão documental de D-P3-03
 
 - **Achado confirmado antes da correção:** `docs/estudo/P3.md`, pergunta de fixação sobre `seq` na seção de D-P3-02, ainda dizia que o uso do desempate seria decidido. D-P3-03 já aprova seu uso na primária NOT UNIQUE.

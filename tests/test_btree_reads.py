@@ -156,17 +156,21 @@ def test_primary_deep_cold_costs(bp, unique):
     # UNIQUE:3 internos+resposta. NOT UNIQUE/ID0: chega à predecessora
     # do separador (valor,ID), e lê sucessora para detectar fim:3+3=6.
     assert bp.fm.io.reads == (4 if unique else 6)
+    assert bp.fm.io.writes == 0
     cold(bp)
     assert tree.fetch(result[0][0]) == rows[200]
     assert bp.fm.io.reads == 1
+    assert bp.fm.io.writes == 0
     cold(bp)
     assert [r for _, r in tree.range('00200', '00205')] == rows[200:206]
     #3 internos+6 folhas com respostas; NOT UNIQUE visita ainda as duas
     # folhas de fronteira, pois separadores incluem ID e a API busca o campo.
     assert bp.fm.io.reads == (9 if unique else 11)
+    assert bp.fm.io.writes == 0
     cold(bp)
     assert [r for _, r in tree.range(None, None)] == rows
     assert bp.fm.io.reads == 442  # primeira folha conhecida: sem3 internos.
+    assert bp.fm.io.writes == 0
     assert bp.pinned() == 0
 
 
@@ -206,6 +210,7 @@ def test_secondary_multilevel_public_ranges_reopen(bp):
         assert list(tree.search('00200')) == [p for k, p in pairs if k == '00200']
         # Dois internos + folha + uma auxiliar com os dois RIDs do grupo.
         assert bp.fm.io.reads == 4
+        assert bp.fm.io.writes == 0
 
 
 def test_decode_errors_release_primary_and_auxiliary_pins(bp, monkeypatch):
