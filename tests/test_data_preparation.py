@@ -378,3 +378,77 @@ def test_physical_load_refuses_existing_load_and_other_scale(tmp_path, monkeypat
     # Reaproveitar com outra escala seria medir uma base que não é a pedida.
     with pytest.raises(SystemExit):
         _build_main(monkeypatch, '--output', data, '--results', results, '--physical', '--scale', .01)
+
+
+# --- #114: B+ só por carga em massa (D-P3-01, D-P6-12) ------------------------------------
+
+def test_physical_load_with_real_btree_never_inserts_incrementally(tmp_path, monkeypatch):
+    # Carga física real em 4096 B com a B+ da P3: nenhuma inserção ou remoção registro a
+    # registro pode acontecer, nem na Table nem nas estruturas B+. Os espiões levantam erro
+    # se forem chamados, então basta a carga terminar para provar o critério.
+    from bench.build import load_physical_folder
+    from cbd.files.btree_file import BTreeFile
+    from cbd.files.btree_index import BTreeIndex
+    from cbd.files.catalog import Catalog
+    from cbd.files.table import Table
+    calls = []
+
+    def spy(name):
+        def fail(*args, **kwargs):
+            calls.append(name)
+            raise AssertionError(f'{name} chamado na carga física')
+        return fail
+    for cls in (Table, BTreeFile, BTreeIndex):
+        for method in ('insert', 'delete'):
+            monkeypatch.setattr(cls, method, spy(f'{cls.__name__}.{method}'))
+    real_load = Catalog.load_table
+
+    def bulk_only(self, name, recs, bulk=True):
+        assert bulk, f'{name}: load_table com bulk=False'
+        return real_load(self, name, recs, bulk=bulk)
+    monkeypatch.setattr(Catalog, 'load_table', bulk_only)
+
+    data = tmp_path / 'data'
+    prepare(data, Dataset(.002), block_sizes=(4096,))
+    rows = load_physical_folder(data, (4096,), 64)[4096]
+
+    assert calls == []
+    plan = json.loads((data / 'physical_plan_4096.json').read_text())
+    btree_primary = {r['variant'] for r in rows if r['org'] == Org.BTREE.value}
+    # Todas as B+ primárias do plano foram carregadas (6: uma por coluna de acesso).
+    assert btree_primary == {i['name'] for i in plan if i['org']['org'] == Org.BTREE}
+    assert len(btree_primary) == 6 and 'aluno__bt_dre' in btree_primary
+    # A B+ montada em massa tem dados: todo registro da tabela de origem está nela.
+    by_name = {r['variant']: r for r in rows}
+    for name in btree_primary:
+        assert by_name[name]['n'] == by_name[f"{by_name[name]['table']}__heap"]['n'] > 0
+    # Índices B+ secundários também vieram da carga (create_index -> bulk_load).
+    assert any(by_name['aluno__heap']['indexes'].get(col) for col in ('curso', 'cr'))
+
+
+def test_load_physical_refuses_incremental_btree_before_creating_anything(tmp_path):
+    # Um plano antigo (ou editado à mão) com bulk = False numa variante com B+ pararia no meio
+    # da carga com NotApplicable (Table._require_writable). load_physical recusa antes.
+    from cbd.contracts import BufferConfig, StorageConfig
+    from cbd.engine import Engine
+    from bench.matrix import areas_for_block
+    data = tmp_path / 'data'
+    prepare(data, Dataset(.002), block_sizes=(4096,))
+    plan = json.loads((data / 'physical_plan_4096.json').read_text())
+    by_name = {item['name']: item for item in plan}
+    cases = [dict(by_name['aluno__bt_dre'], bulk=False),      # B+ primária
+             dict(by_name['aluno__heap'], bulk=False)]        # heap com índice B+ em curso/cr
+    for bad in cases:
+        with Engine(StorageConfig(str(tmp_path / f"db_{bad['name']}"), 4096),
+                    BufferConfig(areas=areas_for_block(4096))) as eng, \
+                SQLiteReference(data / 'ref.sqlite') as ref:
+            with pytest.raises(ValueError, match='carga em massa'):
+                load_physical(eng, ref, [by_name['curso__heap'], bad])
+            # Recusa antes de criar qualquer variante, inclusive as válidas que vinham antes.
+            assert not list(eng.catalog.tables())
+    # Heap sem índice B+ continua aceitando carga registro a registro (manutenção, #17).
+    with Engine(StorageConfig(str(tmp_path / 'db_mnt'), 4096),
+                BufferConfig(areas=areas_for_block(4096))) as eng, \
+            SQLiteReference(data / 'ref.sqlite') as ref:
+        rows = load_physical(eng, ref, [dict(by_name['inscricao__heap_mnt'], bulk=False)])
+    assert rows[0]['n'] > 0

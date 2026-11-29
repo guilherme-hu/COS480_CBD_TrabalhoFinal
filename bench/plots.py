@@ -10,9 +10,9 @@ os pares); algoritmo -> cor fixa, nunca pela posição. O aqua fica abaixo de 3:
 contraste: a legenda e a tabela de bench.compare_cost são a vista em texto.
 
 Uso: `python -m bench.plots [--summary results/summary.csv] [--output results/figs]`.
-Fatores (#19): uma figura por fator (bloco, toss, prefetch, WORK), com uma série
+Fatores (#19): uma figura por fator (toss, prefetch, WORK), com uma série
 por nível. No prefetch o eixo é `io.seeks`, onde o efeito aparece (P6 §4.4).
-LIMITAÇÃO: as figuras de política (#16) e manutenção/bulk (#17) entram quando esses
+LIMITAÇÃO: as figuras de política (#16) e manutenção heap/hash (#17) entram quando esses
 experimentos tiverem os exp_id definidos.
 """
 import argparse

@@ -313,3 +313,14 @@ Ferramenta: Claude Code, modelo Claude Opus 5.5.
     a D-P6-13 (A: tirar a regra de altura do `compare_cost`). Guia P6, capítulo 2 e teste
     ajustados. Depois, debate da #115 e "segue com a A": fator bloco removido da
     bancada (D-P6-02 revista), `bench.build` sem `--block-sizes`, `base_stats.csv` só com 4096.
+
+12. Pedidos do usuário (29/11): "revisa meus PRs aberto e mergeia caso de", "revisa e merge para
+    o 120" e "pode seguir" (seguir com #115 e #114). Ferramenta: Claude Code (Claude Opus 5.5).
+
+    Resultado: #111 e #112 revisados e mesclados (suíte com os dois sobre o `main`: 1 005
+    passaram, 1 pulado). #120 revisado; conflitos de documentação com #111/#112 resolvidos
+    mantendo os dois lados, suíte 1 008 passaram; mesclado (fecha #14). #115 já estava no PR
+    #122 (sobre o #121): revisados, suíte com os dois sobre o `main` 1 023 passaram; mesclados
+    por outra sessão às 18:10–18:14. #114: guarda contra `bulk = False` em variante com B+, teste
+    da carga física real sem inserção incremental (espiões) e retirada do `fill` .9 das B+ do
+    plano. Suíte sobre o `main` com #123: 1 158 passaram, 1 pulado.
