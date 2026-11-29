@@ -422,17 +422,21 @@ def report_invalid(invalid):
 
 
 def main():
-    from bench.matrix import factor_experiments, join_experiments, select_experiments
+    from bench.matrix import (BASE_BLOCK_SIZE, factor_experiments, join_experiments, policy_experiments,
+                              select_experiments)
     parser = argparse.ArgumentParser(description='Roda a matriz de experimentos e grava o CSV bruto.')
     parser.add_argument('--data', type=FsPath, default=FsPath('data/prepared'),
                         help='Pasta de bench.build (workload.json e db_<B>k/ da carga física)')
-    parser.add_argument('--only', choices=('joins', 'selects', 'factors', 'all'), default='all',
-                        help='factors = experimentos de fator único (P6 §4.4)')
-    parser.add_argument('--output', type=FsPath, default=None, help='CSV de saída (padrão results/raw/<data>_<only>.csv)')
+    parser.add_argument('--only', choices=('joins', 'selects', 'factors', 'policy', 'all'), default='all',
+                        help='factors = experimentos de fator único (P6 §4.4); policy = escolha da '
+                             'política (#16, D-P6-15), fora de "all": roda antes da matriz')
+    parser.add_argument('--output', type=FsPath, default=None,
+                        help='CSV de saída (padrão results/raw/<data>_<only>.csv; policy: results/policy/raw.csv)')
     parser.add_argument('--resume', action='store_true',
                         help='Continua um CSV existente: pula exp_id/rep já gravados (rodada que caiu)')
-    parser.add_argument('--summary', type=FsPath, default=FsPath('results/summary.csv'),
-                        help='Onde gravar as medianas dos CSVs de results/raw/ desta mesma base')
+    parser.add_argument('--summary', type=FsPath, default=None,
+                        help='Onde gravar as medianas dos CSVs da pasta do --output desta mesma base '
+                             '(padrão results/summary.csv; policy: results/policy/summary.csv)')
     args = parser.parse_args()
     workload = json.loads((args.data / 'workload.json').read_text())
     exps = []
@@ -442,7 +446,17 @@ def main():
         exps += select_experiments(workload)
     if args.only in ('factors', 'all'):
         exps += factor_experiments(workload)
-    output = args.output or FsPath('results/raw') / f'{date.today().isoformat()}_{args.only}.csv'
+    if args.only == 'policy':
+        stats = json.loads((args.data / f'physical_stats_{BASE_BLOCK_SIZE}.json').read_text())
+        exps += policy_experiments(workload, {v['variant']: v['b'] for v in stats})
+    # O experimento de política fica numa pasta própria: o summary.csv da matriz lê todos os
+    # CSVs de results/raw/, e as linhas policy.* não são da matriz.
+    if args.only == 'policy':
+        output = args.output or FsPath('results/policy/raw.csv')
+        summary = args.summary or FsPath('results/policy/summary.csv')
+    else:
+        output = args.output or FsPath('results/raw') / f'{date.today().isoformat()}_{args.only}.csv'
+        summary = args.summary or FsPath('results/summary.csv')
     if read_rows(output) and not args.resume:
         parser.error(f'{output} já tem linhas; use --resume para continuar sem duplicar')
     dataset = dataset_id(args.data / 'workload.json')
@@ -453,8 +467,9 @@ def main():
     finally:
         engines.close()
         log.close()
-    n = summarize(sorted(output.parent.glob('*.csv')), args.summary, dataset=dataset)
-    print(f'{len(exps)} experimentos em {output}; {n} linhas em {args.summary}')
+    raws = [p for p in sorted(output.parent.glob('*.csv')) if p.resolve() != summary.resolve()]
+    n = summarize(raws, summary, dataset=dataset)
+    print(f'{len(exps)} experimentos em {output}; {n} linhas em {summary}')
     if report_invalid(invalid):
         raise SystemExit(f'{len(invalid)} linha(s) inválida(s) ou não determinística(s): '
                          'o relatório fica bloqueado')

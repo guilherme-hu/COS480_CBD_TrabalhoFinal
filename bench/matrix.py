@@ -19,6 +19,8 @@ Combinações que o operador recusar (NotApplicable) continuam na lista: o
 orquestrador grava a linha com status N/A e o motivo, nunca a omite.
 """
 from dataclasses import dataclass, field, replace
+import json
+from pathlib import Path as FsPath
 from typing import Any
 
 from bench.workload import JOINS
@@ -60,9 +62,37 @@ JOIN_ALGORITHMS = {
 
 SELECT_OPERATORS = {'select_eq': 'select_eq_cost', 'select_range': 'select_range_cost'}  # P4
 
-# Política por algoritmo. PROVISÓRIO: LRU em tudo até o experimento de escolha da
-# política (#16, P6 §4.4) preencher esta tabela com a de menor I/O por operação.
-POLICY_BY_ALGORITHM = {name: Policy.LRU for name in (*JOIN_ALGORITHMS, *SELECT_OPERATORS)}
+# D-P6-15: política por operação, escolhida pelo experimento de política (#16, P6 §4.4).
+# As chaves separam o que o buffer vê de forma diferente: o nested-loop em blocos (relê o
+# interno inteiro a cada lote) do indexado (buscas pontuais), e a seleção por scan da
+# seleção por índice. A tabela é gerada por `python -m bench.policy` a partir do CSV do
+# experimento e versionada em POLICY_CHOICE; sem o arquivo, tudo LRU.
+POLICY_KEYS = ('nl_join.block', 'nl_join.indexed', 'sort_merge_join', 'hash_join',
+               'select.scan', 'select.index')
+POLICY_CHOICE = FsPath(__file__).with_name('policy_choice.json')
+
+
+def policy_key(algorithm, config, path=''):
+    """Chave de POLICY_KEYS de uma linha da matriz.
+
+    nl_join é em blocos só na config a (heap SCAN dos dois lados): nas configs b–e um dos
+    lados tem busca (PRIMARY ou SECONDARY) e a P4 escolhe o indexado (D-P4-01). Seleção:
+    caminho a = scan; b e c = índice (PRIMARY ou SECONDARY).
+    """
+    if algorithm == 'nl_join':
+        return 'nl_join.block' if config == 'a' else 'nl_join.indexed'
+    if algorithm in SELECT_OPERATORS:
+        return 'select.scan' if path == Path.SCAN.value else 'select.index'
+    return algorithm
+
+
+def load_policy_choice(path=POLICY_CHOICE):
+    """{chave de POLICY_KEYS: Policy}; LRU onde o arquivo não existe ou não tem a chave."""
+    chosen = json.loads(path.read_text())['choice'] if path.exists() else {}
+    return {key: Policy(chosen.get(key, Policy.LRU.value)) for key in POLICY_KEYS}
+
+
+POLICY_BY_OPERATION = load_policy_choice()
 
 
 @dataclass(frozen=True)
@@ -141,7 +171,8 @@ def join_experiments():
                 out.append(Experiment(
                     exp_id=f'join.{combo}.{label}.{alg}', kind='join', op=alg, cost_fn=cost,
                     args=dict(r=rside, s=sside), size_combo=combo, config=config,
-                    algorithm=alg, policy=POLICY_BY_ALGORITHM[alg], query_id=query_id))
+                    algorithm=alg, policy=POLICY_BY_OPERATION[policy_key(alg, config)],
+                    query_id=query_id))
         if combo == 'small_large':
             # Enunciado §5.1.3: qual tabela é interna/externa importa. Forçar os dois
             # lados explicitamente cobre o "oposto ao auto" seja qual for a escolha do auto.
@@ -152,7 +183,7 @@ def join_experiments():
                         exp_id=f'join.{combo}.a.{alg}.{param}_{side}', kind='join', op=alg,
                         cost_fn=JOIN_ALGORITHMS[alg], args={'r': a_r, 's': a_s, param: side},
                         size_combo=combo, config='a', algorithm=alg,
-                        policy=POLICY_BY_ALGORITHM[alg], query_id=query_id))
+                        policy=POLICY_BY_OPERATION[policy_key(alg, 'a')], query_id=query_id))
     return out
 
 
@@ -207,7 +238,8 @@ def select_experiments(workload):
                     cost_fn=SELECT_OPERATORS[operator], args=args, config=config,
                     algorithm=operator, sel_type=q['sel_type'], selectivity=q['selectivity'],
                     path=side.path.value, sort_ptrs=sort_ptrs,
-                    policy=POLICY_BY_ALGORITHM[operator], query_id=q['id']))
+                    policy=POLICY_BY_OPERATION[policy_key(operator, config, side.path.value)],
+                    query_id=q['id']))
     return out
 
 
@@ -257,4 +289,45 @@ def factor_experiments(workload):
         out += [row(joins[f'join.large_large.a.{alg}'], 'work', work,
                     areas=areas_for_block(BASE_BLOCK_SIZE, work=work))
                 for alg in ('sort_merge_join', 'hash_join')]
+    return out
+
+
+# Experimento de escolha da política (#16, P6 §4.4, D-P6-15). Só LRU e MRU: CLOCK e FIFO
+# não foram implementadas (D-P1-08). toss = False em tudo: com toss_immediate a fila FIFO
+# da camada 4 vem antes da política e o MRU empata com o LRU por construção (D-P1-09).
+POLICY_LEVELS = (Policy.LRU, Policy.MRU)
+POLICY_JOIN_CONFIGS = ('a', 'b_s_btree')        # a: BNL; b com o interno em B+: INL (D-P4-01)
+POLICY_SELECT_PATHS = ('a_scan', 'b_btree', 'c_secondary_unsorted', 'c_secondary_sorted')
+FLOOD_MARGIN = 4                                # DATA = b_inner − 4 (P4 §6.2)
+
+
+def policy_experiments(workload, blocks):
+    """22 linhas: cada operação com LRU e com MRU, mais o BNL com flooding.
+
+    - os 3 joins maior ⋈ maior nas configs a e b_s_btree (nl_join vira BNL na a e INL na
+      b): 3 × 2 × 2 = 12;
+    - a faixa de 50% em cr pelo scan, pela B+ primária e pelo secundário (ponteiros na
+      ordem do índice e ordenados por bloco): 4 × 2 = 8;
+    - o BNL da config a com DATA = b_inner − FLOOD_MARGIN, um pouco menor que o interno:
+      é o caso de livro em que o LRU expulsa justamente o bloco que a próxima passada vai
+      pedir (flooding) e o MRU segura quase todo o interno: 2.
+    `blocks` = variante -> n_blocks (physical_stats_<B>.json), para o tamanho do interno.
+    exp_id = `policy.<política>[.flood].<exp_id da matriz>`.
+    """
+    joins = {e.exp_id: e for e in join_experiments()}
+    selects = {e.exp_id: e for e in select_experiments(workload)}
+    base = [joins[f'join.large_large.{config}.{alg}']
+            for config in POLICY_JOIN_CONFIGS for alg in JOIN_ALGORITHMS]
+    base += [selects[f'select.range_cr_0.5.{label}'] for label in POLICY_SELECT_PATHS]
+    bnl = joins['join.large_large.a.nl_join']
+    # D-P4-01: o externo do BNL é o lado com menos blocos; o interno, o outro.
+    inner = max((bnl.args['r'].variant, bnl.args['s'].variant), key=lambda v: blocks[v])
+    flood_areas = {**bnl.areas, PageType.DATA: blocks[inner] - FLOOD_MARGIN}
+    out = []
+    for policy in POLICY_LEVELS:
+        name = policy.value.lower()
+        out += [replace(e, exp_id=f'policy.{name}.{e.exp_id}', policy=policy, toss=False)
+                for e in base]
+        out.append(replace(bnl, exp_id=f'policy.{name}.flood.{bnl.exp_id}', policy=policy,
+                           toss=False, areas=flood_areas))
     return out
