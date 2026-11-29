@@ -7,7 +7,10 @@ lista que já existe em outro lugar é gerado aqui, para nunca ser redigitado:
   capítulo 2 que justifica cada um (enunciado §7.2.2.a, issue #25);
 - base: volumes, tamanho de registro, V(A), blocos e bfr estimados por tamanho
   de bloco e a conferência dos tamanhos dos joins, lidos de `base_stats.csv`;
-- metodologia: composição da matriz contada a partir de `bench.matrix`.
+- metodologia: composição da matriz contada a partir de `bench.matrix`;
+- resultados (#26): tabelas de junções, seleções, fatores, política, ocupação e
+  estimado × medido, lidas de `results/summary.csv`, `results/policy/choice.csv`,
+  `results/occupancy.csv` e de `bench.compare_cost`.
 
 Uso: `python -m bench.report [--stats results/base_stats.csv] [--pdf] [--capa]`.
 Grava `docs/relatorio/gerado/*.md`; com `--pdf`, monta `docs/relatorio/relatorio.pdf`
@@ -33,7 +36,9 @@ DESIGN_CHAPTER = '02_opcoes_de_projeto.md'
 # Ordem dos capítulos; `gerado/` é escrito por este módulo.
 CHAPTERS = ('gerado/capa.md', '01_introducao.md', DESIGN_CHAPTER, 'gerado/decisoes.md', '03_base.md',
             'gerado/base.md', '04_metodologia.md', 'gerado/matriz.md', '05_resultados.md',
-            '06_conclusao.md')
+            'gerado/resultados.md', '06_conclusao.md')
+RESULTS = dict(summary=Path('results/summary.csv'), policy=Path('results/policy/choice.csv'),
+               occupancy=Path('results/occupancy.csv'))
 # Cabeçalho de cartão (AGENTS.md §3.3): "### D-P3-04 — título" e, logo abaixo, "- **Status:** ...".
 _CARD = re.compile(r'^### (D-P\d-\d\d) — (.+)\r?\n(?:\s*\n)*- \*\*Status:\*\* (.+)$', re.M)
 # Qualquer título que pareça um cartão, para nenhum fora do formato sumir em silêncio.
@@ -220,14 +225,267 @@ def decisions_section(folder=DECISIONS_DIR, chapter=REPORT_DIR / DESIGN_CHAPTER)
         _table(['Cartão', 'Decisão', 'Status', 'Item'], rows)]) + '\n'
 
 
-def generate(stats, readme='README.md', out_dir=REPORT_DIR):
+def generate(stats, readme='README.md', out_dir=REPORT_DIR, results=None):
     target = Path(out_dir) / 'gerado'
     target.mkdir(parents=True, exist_ok=True)
     (target / 'capa.md').write_text(cover(readme))
     (target / 'decisoes.md').write_text(decisions_section())
     (target / 'base.md').write_text(base_section(stats))
     (target / 'matriz.md').write_text(matrix_section())
+    (target / 'resultados.md').write_text(results_section(**(results or RESULTS)))
     return target
+
+
+def _rows(path):
+    path = Path(path)
+    if not path.exists():
+        return []
+    with path.open(newline='') as handle:
+        return list(csv.DictReader(handle))
+
+
+def _f(row, col):
+    value = row.get(col, '')
+    return None if value in ('', None) else float(value)
+
+
+def _blocks(row, prefix='io'):
+    reads = _f(row, f'{prefix}.reads')
+    return None if reads is None else reads + (_f(row, f'{prefix}.writes') or 0)
+
+
+def _cell(measured, estimated=None, bold=False):
+    """'medido (est. x)'; em negrito o vencedor."""
+    if measured is None:
+        return '—'
+    text = _int(round(measured))
+    if bold:
+        text = f'**{text}**'
+    return text if estimated is None else f'{text} ({_int(round(estimated))})'
+
+
+def _status(row):
+    if row is None:
+        return 'falta'
+    if row.get('status') != 'ok':
+        return row.get('status') or '—'
+    if str(row.get('valid')).lower() == 'false':
+        return 'INVÁLIDO'
+    return None
+
+
+JOIN_LABELS = {'small_small': 'curso $\\bowtie$ disciplina (menor $\\bowtie$ menor)',
+               'small_large': 'curso $\\bowtie$ aluno (menor $\\bowtie$ maior)',
+               'large_large': 'aluno $\\bowtie$ inscricao (maior $\\bowtie$ maior)'}
+ALG_NAMES = {'nl_join': 'nested-loop', 'sort_merge_join': 'sort-merge', 'hash_join': 'hash join'}
+
+
+def join_tables(rows):
+    """Uma tabela por combinação: configuração × algoritmo, medido (estimado), vencedor em negrito."""
+    by_id = {r['exp_id']: r for r in rows}
+    parts = []
+    winners = []
+    labels = [label for label, *_ in __import__('bench.matrix', fromlist=['join_configs']).join_configs(
+        'x', 'r', 'rc', 's', 'sc')]
+    for combo, title in JOIN_LABELS.items():
+        lines = []
+        for label in labels:
+            cells = {alg: by_id.get(f'join.{combo}.{label}.{alg}') for alg in ALG_NAMES}
+            good = {a: _blocks(r) for a, r in cells.items() if _status(r) is None}
+            low = min(good.values()) if good else None
+            best = [a for a, v in good.items() if v == low]      # empate: todos em negrito
+            out = [f'`{label}`']
+            for alg, r in cells.items():
+                bad = _status(r)
+                if bad:
+                    out.append(bad)
+                else:
+                    variant = f" *{r['variant']}*" if r.get('variant') else ''
+                    out.append(_cell(_blocks(r), _blocks(r, 'est'), alg in best) + variant)
+            lines.append(out)
+            name = ' = '.join(ALG_NAMES[a] for a in best) if best else '—'
+            winners.append((combo, label, name if len(best) < 2 else f'empate: {name}',
+                            _int(round(low)) if best else '—'))
+        parts += [f'\n### {title}\n',
+                  _table(['Config.'] + list(ALG_NAMES.values()), lines)]
+    return '\n'.join(parts), winners
+
+
+def forced_side_table(rows):
+    """Linhas de lado forçado (enunciado §5.1.3) ao lado da escolha automática."""
+    lines = []
+    for alg, param in (('nl_join', 'outer'), ('hash_join', 'build')):
+        auto = next((r for r in rows if r['exp_id'] == f'join.small_large.a.{alg}'), None)
+        for side, row in [('auto', auto)] + [
+                (side, next((r for r in rows if r['exp_id'] == f'join.small_large.a.{alg}.{param}_{side}'), None))
+                for side in ('r', 's')]:
+            if row is None:
+                continue
+            info = json.loads(row.get('info_json') or '{}')
+            chosen = info.get(param, '')
+            lines.append((ALG_NAMES[alg], f'{param} = {side}', chosen or '—', _status(row) or
+                          _cell(_blocks(row), _blocks(row, 'est'))))
+    return _table(['Algoritmo', 'Pedido', 'Lado usado', 'Blocos medidos (estimados)'], lines)
+
+
+def select_tables(rows):
+    eq, rng = {}, {}
+    for r in rows:
+        if not r['exp_id'].startswith('select.'):
+            continue
+        query, path = r['exp_id'].removeprefix('select.').rsplit('.', 1)
+        if r['sel_type'] == 'eq_unique':
+            eq.setdefault(path, []).append(r)
+        else:
+            rng.setdefault(path, {})[query.removeprefix('range_cr_')] = r
+    eq_lines = []
+    for path, group in eq.items():
+        bad = next((_status(r) for r in group if _status(r)), None)
+        if bad:
+            eq_lines.append((f'`{path}`', bad, '', ''))
+            continue
+        mean = lambda col: sum(_f(r, col) or 0 for r in group) / len(group)  # noqa: E731
+        eq_lines.append((f'`{path}`', _dec(mean('io.reads')), _dec(mean('io.seeks')),
+                         _dec(mean('est.reads'))))
+    rng_lines = []
+    sels = sorted({s for v in rng.values() for s in v}, key=float)
+    for path, by_sel in rng.items():
+        line = [f'`{path}`']
+        for sel in sels:
+            r = by_sel.get(sel)
+            bad = _status(r)
+            line.append(bad or f"{_cell(_f(r, 'io.reads'), _f(r, 'est.reads'))}; {_int(int(_f(r, 'io.seeks')))} seeks")
+        rng_lines.append(line)
+    return (_table(['Caminho', 'Leituras (média)', 'Seeks (média)', 'Estimado (média)'], eq_lines,
+                   numeric=(1, 2, 3)),
+            _table(['Caminho'] + [f'{float(s):.0%} das linhas' for s in sels], rng_lines))
+
+
+def factor_tables(rows):
+    out = {}
+    for r in rows:
+        parts = r['exp_id'].split('.', 2)
+        if parts[0] != 'factor':
+            continue
+        name, level = parts[1].rsplit('_', 1)
+        out.setdefault(name, {}).setdefault(parts[2], {})[level] = r
+    tables = {}
+    for name, by_origin in out.items():
+        order = {'off': 0, 'on': 1}                   # toss: o nível-base (off) primeiro
+        levels = sorted({lv for v in by_origin.values() for lv in v},
+                        key=lambda lv: (not lv[0].isdigit(), order.get(lv, 2), lv.zfill(8)))
+        lines = []
+        for origin, by_level in by_origin.items():
+            line = [f'`{origin}`']
+            for lv in levels:
+                r = by_level.get(lv)
+                bad = _status(r)
+                if bad:
+                    line.append(bad)
+                    continue
+                info = json.loads(r.get('info_json') or '{}')
+                extra = [f"{k} = {info[k]}" for k in ('passes', 'partitions', 'depth') if k in info]
+                line.append(f"{_int(int(_f(r, 'io.reads')))} L / {_int(int(_f(r, 'io.writes') or 0))} G / "
+                            f"{_int(int(_f(r, 'io.seeks')))} seeks" + (f" ({', '.join(extra)})" if extra else ''))
+            lines.append(line)
+        tables[name] = _table(['Linha da matriz'] + [f'{name} = {lv}' for lv in levels], lines)
+    return tables
+
+
+def policy_table(rows):
+    lines = [(r['key'], f"`{r['exp_id']}`", r['area_data'], _int(int(r['LRU.reads'])), _int(int(r['MRU.reads'])),
+              _int(int(r['LRU.seeks'])), _int(int(r['MRU.seeks'])), r['chosen'] or '(demonstração)')
+             for r in rows]
+    return _table(['Operação', 'Linha', 'DATA', 'Leituras LRU', 'Leituras MRU', 'Seeks LRU', 'Seeks MRU',
+                   'Escolhida'], lines, numeric=(2, 3, 4, 5, 6))
+
+
+def occupancy_table(rows):
+    lines = []
+    for r in rows:
+        if r['phase'] == 'bulk_only':
+            continue
+        lines.append((f"`{r['variant']}`", r['structure'], r['phase'], _int(int(r['blocks'])),
+                      _int(int(r['records'])), r['overflow_blocks'] or '0', r['deleted'] or '—',
+                      r['avg_chain_x1000'] or '—'))
+    btree = [(f"`{r['variant']}`", r['structure'], _int(int(r['blocks'])), r['levels'], r['leaf_blocks'],
+              r['internal_blocks'] or '—') for r in rows if r['phase'] == 'bulk_only']
+    return (_table(['Cópia', 'Estrutura', 'Fase', 'Blocos', 'Registros', 'Overflow', 'Slots livres',
+                    'Cadeia média ×1000'], lines, numeric=(3, 4, 5, 6, 7)),
+            _table(['Variante', 'Estrutura', 'Blocos', 'Níveis', 'Folhas', 'Internos'], btree,
+                   numeric=(2, 3, 4, 5)))
+
+
+def compare_tables(rows):
+    from bench.compare_cost import compare
+    lines, pending = compare(rows)
+    kinds = Counter((line['kind'], bool(line['within_tolerance']), bool(line['explained'])) for line in lines)
+    summary = []
+    for kind in ('join', 'select'):
+        total = sum(n for (k, _, _), n in kinds.items() if k == kind)
+        if not total:
+            continue
+        inside = sum(n for (k, w, _), n in kinds.items() if k == kind and w)
+        explained = sum(n for (k, w, e), n in kinds.items() if k == kind and not w and e)
+        summary.append((kind, total, inside, explained, total - inside - explained))
+    reasons = Counter(why for line in lines if line['reason'] for why in line['reason'].split('; '))
+    reason_lines = [(why, n) for why, n in reasons.most_common()]
+    pending_lines = [(f"`{p['exp_id']}`", p['variant'] or '—', _int(int(float(p['io.reads']))),
+                      _int(int(float(p['est.reads']))), _dec(p['ratio_reads'] or 0, 2), p['reason'] or 'sem motivo')
+                     for p in pending]
+    return (_table(['Tipo', 'Comparados', 'Dentro da tolerância', 'Fora, com motivo', 'Fora, sem motivo'],
+                   summary, numeric=(1, 2, 3, 4)),
+            _table(['Motivo', 'Linhas'], reason_lines, numeric=(1,)) if reason_lines else '(nenhum)',
+            _table(['Linha', 'Variante', 'Leituras', 'Estimadas', 'Razão', 'Motivo'], pending_lines,
+                   numeric=(2, 3, 4)) if pending_lines else 'Nenhuma: toda diferença fora da tolerância tem motivo.')
+
+
+def results_section(summary, policy, occupancy):
+    """Tabelas do capítulo de resultados. Sem summary.csv, só um aviso (antes da rodada final)."""
+    rows = _rows(summary)
+    if not rows:
+        return '## Tabelas de resultados\n\n(sem `results/summary.csv`: rode a rodada final, #21)\n'
+    datasets = sorted({r['dataset'] for r in rows})
+    joins, winners = join_tables(rows)
+    eq, rng = select_tables(rows)
+    factors = factor_tables(rows)
+    occ, btree = occupancy_table(_rows(occupancy))
+    cmp_summary, cmp_reasons, cmp_pending = compare_tables(rows)
+    parts = ['## Tabelas de resultados\n',
+             f'Gerado de `results/summary.csv` (base `{", ".join(datasets)}`, mediana das repetições), '
+             '`results/policy/choice.csv` e `results/occupancy.csv`. Blocos transferidos = leituras + '
+             'gravações; entre parênteses, o estimado pela função de custo de P4/P5.\n',
+             '### Junções: blocos por configuração e algoritmo\n',
+             'Vencedor de cada configuração em negrito; em itálico, a variante que o algoritmo usou.',
+             joins,
+             '\n### Vencedor por configuração\n',
+             _table(['Combinação', 'Config.', 'Algoritmo vencedor', 'Blocos'],
+                    [(c, f'`{label}`', alg, n) for c, label, alg, n in winners], numeric=(3,)),
+             '\n### Tabela interna e externa (§5.1.3)\n',
+             'curso $\\bowtie$ aluno em heap (config. a), com o lado externo do nested-loop e o construtor '
+             'do hash join escolhidos automaticamente e forçados nos dois sentidos.\n',
+             forced_side_table(rows),
+             '\n### Seleção por igualdade em `aluno.dre` (UNIQUE), média de 20 valores\n', eq,
+             '\n### Seleção por faixa em `aluno.cr` (NOT UNIQUE)\n',
+             'Leituras medidas (estimadas) e seeks.\n', rng]
+    names = {'toss': 'toss-immediate', 'prefetch': 'prefetch (leitura antecipada)', 'work': 'memória WORK'}
+    for name, table in factors.items():
+        parts += [f'\n### Fator: {names.get(name, name)}\n', 'L = leituras, G = gravações.\n', table]
+    policy_rows = _rows(policy)
+    if policy_rows:
+        parts += ['\n### Escolha da política de substituição (D-P6-15)\n',
+                  'Cada operação com LRU e com MRU (toss desligado). A política da matriz é a de menos '
+                  'leituras somadas por operação; empate em leituras decide por seeks e, depois, LRU. '
+                  'A linha `flood` usa DATA logo abaixo do tamanho da relação interna, só para mostrar o '
+                  'caso de livro, e não entra na escolha.\n', policy_table(policy_rows)]
+    if occ:
+        parts += ['\n### Ocupação antes e depois da manutenção +10%/−10% (§6.1.1, D-P6-12)\n', occ,
+                  '\n### Ocupação das B+ depois da carga em massa (só leitura, D-P3-01)\n', btree]
+    parts += ['\n### Estimado × medido\n',
+              'Tolerância: 10% ou 1 bloco, o que for maior (`bench/compare_cost.py`).\n', cmp_summary,
+              '\n**Motivos das diferenças fora da tolerância:**\n', cmp_reasons,
+              '\n**Diferenças não explicadas:**\n', cmp_pending]
+    return '\n'.join(parts) + '\n'
 
 
 def build_pdf(out_dir=REPORT_DIR, output='relatorio.pdf', cover_only=False):
@@ -241,8 +499,9 @@ def build_pdf(out_dir=REPORT_DIR, output='relatorio.pdf', cover_only=False):
         raise RuntimeError('instale pandoc e tectonic (ou xelatex) para gerar o PDF')
     out_dir = Path(out_dir)
     sources = [CHAPTERS[0]] if cover_only else [*CHAPTERS, '--toc']
+    # unicode.tex: ≤, ≥, ≈, ⋈ e → que a fonte padrão não tem (sumiam do PDF em silêncio).
     subprocess.run(['pandoc', *sources, '-o', output, f'--pdf-engine={engine}',
-                    '-V', 'geometry:margin=2.5cm'],
+                    '-V', 'geometry:margin=2.5cm', '--include-in-header=unicode.tex'],
                    cwd=out_dir, check=True)
     return out_dir / output
 

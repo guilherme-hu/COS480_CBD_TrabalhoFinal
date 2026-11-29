@@ -148,3 +148,52 @@ def test_pdf_builds(tmp_path):
     shutil.copytree(REPORT_DIR, tmp_path / 'relatorio', ignore=shutil.ignore_patterns('*.pdf'))
     pdf = build_pdf(tmp_path / 'relatorio')
     assert pdf.read_bytes().startswith(b'%PDF')
+
+
+# ---------------------------------------------------------------- resultados (#26)
+
+def _summary_row(exp_id, reads, est=None, status='ok', valid='True', **extra):
+    kind = 'join' if exp_id.startswith('join.') else 'select'
+    row = {'exp_id': exp_id, 'dataset': 'abc', 'status': status, 'valid': valid, 'kind': kind,
+           'algorithm': exp_id.split('.')[-1] if kind == 'join' else 'select_eq',
+           'io.reads': reads, 'io.writes': 0, 'io.seeks': 1, 'est.reads': est if est is not None else reads,
+           'est.writes': 0, 'variant': 'v', 'info_json': '{}', 'sel_type': '', 'path': ''}
+    row.update(extra)
+    return row
+
+
+def _write(path, rows):
+    with path.open('w', newline='') as handle:
+        writer = csv.DictWriter(handle, fieldnames=sorted({k for r in rows for k in r}))
+        writer.writeheader()
+        writer.writerows(rows)
+    return path
+
+
+def test_results_section_marks_winner_status_and_eq_mean(tmp_path):
+    from bench.report import results_section
+    rows = [_summary_row('join.large_large.a.nl_join', 900),
+            _summary_row('join.large_large.a.sort_merge_join', 300, est=310),
+            _summary_row('join.large_large.a.hash_join', 0, status='N/A', valid=''),
+            _summary_row('select.eq_dre_00.a_scan', 10, sel_type='eq_unique', path='SCAN'),
+            _summary_row('select.eq_dre_01.a_scan', 20, sel_type='eq_unique', path='SCAN')]
+    text = results_section(_write(tmp_path / 's.csv', rows), tmp_path / 'none.csv', tmp_path / 'none.csv')
+    line = next(l for l in text.splitlines() if l.startswith('| `a`') and '**' in l)
+    assert '**300** (310)' in line and '900 (900)' in line and 'N/A' in line   # vencedor sem o N/A
+    assert '| large_large | `a` | sort-merge | 300 |' in text
+    assert '| `a_scan` | 15,0 |' in text                                       # média das 2 igualdades
+    assert 'base `abc`' in text
+
+
+def test_results_section_without_summary_only_warns(tmp_path):
+    from bench.report import results_section
+    assert 'rode a rodada final' in results_section(tmp_path / 'x.csv', tmp_path / 'y', tmp_path / 'z')
+
+
+def test_tied_algorithms_are_all_marked_as_winners(tmp_path):
+    from bench.report import results_section
+    rows = [_summary_row(f'join.small_small.a.{alg}', 23) for alg in ('nl_join', 'sort_merge_join')]
+    rows.append(_summary_row('join.small_small.a.hash_join', 30))
+    text = results_section(_write(tmp_path / 's.csv', rows), tmp_path / 'n', tmp_path / 'n')
+    assert '| small_small | `a` | empate: nested-loop = sort-merge | 23 |' in text
+    assert text.count('**23**') == 2

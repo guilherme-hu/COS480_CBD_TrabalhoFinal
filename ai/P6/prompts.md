@@ -366,3 +366,11 @@ Ferramenta: Claude Code, modelo Claude Opus 5.5.
     experimentos e 891 medições: 235 `ok`/`valid` e 2 N/A (faixa em hash). Repetições: 141 com 3, 48
     com 4 e 1 com 10. O `compare_cost` deixou 31 pendências; três regras novas, conferidas nos
     contadores do buffer, explicam todas (`ai/P6/review.md`).
+
+    Resultado (#26): `bench/report.py` gera `gerado/resultados.md` com as tabelas de junções
+    (vencedor, empates), lado interno/externo, seleções (média das 20 igualdades), fatores,
+    política, ocupação e estimado × medido. Os capítulos 5 (análise de cada figura) e 6
+    (conclusões, recomendações por carga e limitações) foram escritos sem números digitados.
+    O PDF tem 26 páginas e é versionado. Também foram corrigidos um caractere de controle
+    pré-existente no capítulo 2 e os símbolos que sumiam na fonte.
+

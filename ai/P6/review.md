@@ -628,3 +628,39 @@ virarem regra:
 Depois das três regras: 235 comparados, 0 pendências. Os testes antigos de "regra não explica
 demais" continuam passando.
 
+## Montagem do relatório (#26) — 29/11 (autorrevisão)
+
+### Caractere de controle no capítulo 2 quebrava o PDF (médio, pré-existente)
+- **Onde:** `docs/relatorio/02_opcoes_de_projeto.md`, linha da função de hash (PR #41, P2).
+  Um `\bmod` escrito por uma string Python virou o byte 0x08 (backspace) seguido de `mod`.
+- **Como foi achado:** o `tectonic` parou com "Text line contains an invalid character" ao
+  montar o PDF.
+- **Correção:** `\bmod` restaurado. Nenhum outro caractere de controle em `docs/`
+  (procura por `[\x00-\x08\x0b\x0c\x0e-\x1f]`).
+
+### Símbolos sumiam do PDF em silêncio (baixo)
+- **Errado:** ≤, ≥, ≈ e ⋈ não existem na fonte Latin Modern. O LaTeX só avisa e deixa o
+  espaço em branco.
+- **Correção:** `docs/relatorio/unicode.tex` mapeia cada um para o símbolo do LaTeX
+  (`newunicodechar`), incluído pelo `build_pdf`. A montagem termina com 0 avisos de
+  caractere faltando.
+- **Erro do agente no caminho:** a primeira tentativa trocou ≈ por `$\approx$` no texto. Onde
+  vinha colado num número (`$\approx$1 997`), o pandoc não reconhece math e imprimiu o código.
+  Voltou para ≈, que agora é mapeado.
+
+### Gerador de resultados: empates e ordem dos níveis (baixo)
+- **Errado:** em empate, só o primeiro algoritmo saía em negrito e como "vencedor". Em menor ⋈
+  menor isso escolhia o nested-loop por ordem de coluna. O fator toss listava "on" antes de
+  "off".
+- **Correção:** todos os empatados vão em negrito e a tabela de vencedores diz "empate: …"
+  (`test_tied_algorithms_are_all_marked_as_winners`); o nível-base vem primeiro.
+
+### Afirmações do capítulo de resultados conferidas contra as tabelas
+Na primeira redação, três afirmações não batiam com as tabelas:
+- o BNL ficava "uma ordem de grandeza" acima do hash join, mas são ~6×;
+- o bucket-join aparecia como "melhor resultado da combinação", mas o menor é o sort-merge em
+  c B+–B+;
+- o INL "empatava" com o sort-merge em c B+–B+, mas fica a 13 blocos.
+
+As três foram corrigidas antes do PR.
+
