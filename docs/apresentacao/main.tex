@@ -14,7 +14,8 @@
 \usetikzlibrary{arrows.meta, positioning, calc, shapes.geometric, fit}
 
 \newcommand{\fonte}[1]{\par\vspace{1pt}{\tiny\color{cinza}\textbf{Fonte:} #1}\par}
-\newcommand{\cartao}[1]{{\ttfamily\scriptsize\color{cinza}#1}}
+%% \cartao{D-Px-NN}: cartão de decisão do bullet. Fica só no código-fonte, não aparece no slide.
+\newcommand{\cartao}[1]{\unskip}
 \newcommand{\thead}[1]{\textcolor{white}{\textbf{#1}}}
 \newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
 \newcommand{\join}{\ensuremath{\bowtie}}
@@ -636,7 +637,7 @@
   {Explicar os pontos fora da faixa: reuso no buffer, temporários descartados, distribuição não uniforme.}
 
 \resultado{Fator: tamanho do bloco}{2, 4 e 8 KB com a mesma memória em bytes}
-  {fator_block.pdf}{\texttt{results/summary.csv}; áreas ajustadas para manter os bytes (D-P6-02).}
+  {fator_block.pdf}{\texttt{results/summary.csv}; áreas ajustadas para manter os bytes.}% D-P6-02
   {Blocos maiores: menos blocos por arquivo, mas menos páginas em WORK.}
 
 \resultado{Fator: memória de trabalho}{WORK com 16, 64 e 256 páginas}
