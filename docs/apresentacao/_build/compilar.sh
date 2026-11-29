@@ -15,3 +15,5 @@ pdflatex -interaction=nonstopmode main.tex > /dev/null
 grep -E "undefined|Citation" main.log | sort -u || true
 cp main.pdf "$SRC/main.pdf"
 echo "ok: $SRC/main.pdf"
+# PPTX que acompanha o PDF (imagem por slide + notas). Sem python-pptx, só avisa.
+PYTHONUTF8=1 python "$SRC/_build/gerar_pptx.py" || echo "aviso: main.pptx não foi gerado (pip install python-pptx)"

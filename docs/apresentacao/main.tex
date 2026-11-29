@@ -3,6 +3,12 @@
 %% Quem apresenta cada parte fica só nas notas (\note).
 \documentclass[aspectratio=169, 11pt, xcolor=table, t]{beamer}
 \usetheme{Ficha}
+%% _build/gerar_pptx.py compila com \def\COMNOTAS{} para ler as notas do apresentador:
+%% cada página de nota começa com NOTA§ e vem logo depois do slide dela.
+\ifdefined\COMNOTAS
+  \setbeameroption{show notes}
+  \setbeamertemplate{note page}{NOTA§\insertnote}
+\fi
 
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
