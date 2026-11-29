@@ -83,8 +83,9 @@ hash join `a`, 15 403 contra 15 471). Ficou longe, por motivo conhecido:
 
 ## Decisões que mudaríamos hoje
 
-- **D-P6-15:** escolher LRU quando a diferença entre políticas é desprezível (hash join e
-  sort-merge, ≤ 0,3%). Seria mais fácil de defender, sem mudar nenhuma conclusão.
+- **D-P6-15:** o integrante manteve a regra única (menor contagem) por consistência e registrou
+  a divergência do livro no hash join e no sort-merge (MRU por ≤ 0,3%). Hoje, eu deixaria essa
+  observação escrita desde a primeira versão do cartão.
 - **Política e manutenção:** ter figura própria para os dois desde o começo, em vez de só tabela.
 - **Rodada final antes:** rodar em escala 1 assim que a pilha ficou completa. As três regras do
   `compare_cost` e os defeitos do `--resume` só apareceram com a base real.
@@ -102,4 +103,5 @@ hash join `a`, 15 403 contra 15 471). Ficou longe, por motivo conhecido:
 - **Dublês escondem divergência de contrato.** O `sort_ptrs` no `cost_fn` só apareceu com o
   estimador real da P4.
 - **Delegar decisões acelera, mas cria dívida.** As 3 decisões provisórias desta sessão (D-P6-15,
-  16, 17) ainda precisam ser revistas com o integrante.
+  16, 17) foram revistas com o integrante no mesmo dia. Na revisão apareceu um erro do agente: o
+  cartão D-P6-17 dizia "volumes do enunciado", e a proposta não fixa volumes.
