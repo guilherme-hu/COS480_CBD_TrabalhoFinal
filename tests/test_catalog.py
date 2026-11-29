@@ -197,7 +197,7 @@ def test_table_delete_removes_index_entry_before_the_slot(engine):
 def test_table_insert_rolls_back_on_duplicate_key(engine):
     e = engine()
     e.catalog.create_table(S, SPEC)
-    e.catalog.create_index(IndexSpec("t", "cr", IndexKind.HASH, False))     # aceita antes ... (HASH: B+ não aceita insert, #116)
+    e.catalog.create_index(IndexSpec("t", "cr", IndexKind.HASH, False))     # aceita antes ... (HASH: #116)
     e.catalog.create_index(IndexSpec("t", "id", IndexKind.HASH, True))      # ... de este recusar
     t = e.catalog.table("t")
     a, b = rows(2)

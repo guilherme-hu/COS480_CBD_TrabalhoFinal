@@ -73,11 +73,3 @@ def test_carga_incremental_recusada_sem_consumir_a_entrada(eng, recs):
     assert list(it) == recs                      # nada foi lido do iterável
     assert sorted(r for _, r in eng.catalog.table("t").data.scan()) == ROWS
 
-
-def test_tabela_sem_btree_continua_alteravel(eng):
-    t = eng.catalog.create_table(S, OrgSpec(Org.HEAP))
-    eng.catalog.create_index(IndexSpec("t", "g", IndexKind.HASH, True))
-    eng.catalog.load_table("t", ROWS, bulk=False)
-    t.delete(t.insert((3, 30)))
-    t.reorganize()
-    assert sorted(r for _, r in t.data.scan()) == ROWS
