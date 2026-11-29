@@ -159,13 +159,7 @@ def test_linked_nonunique_leaves_keep_duplicate_order_and_physical_rids(bp):
 def test_unfinished_public_apis_remain_explicit_l05_gaps():
     # create/open/bulk_load agora são reais, ver test_btree_build. As antigas
     # asserções de stub dessas operações foram substituídas por provas de execução.
-    for cls in (BTreeFile, BTreeIndex):
-        obj = object.__new__(cls)
-        for name, args in [('search', (7,)), ('range', (None, None))]:
-            with pytest.raises(NotImplementedError, match='L05'):
-                getattr(obj, name)(*args)
-    with pytest.raises(NotImplementedError, match='L05'):
-        BTreeFile.fetch(object.__new__(BTreeFile), RID(2, 0))
+    # APIs de leitura substituídas por testes de comportamento em test_btree_reads.
     with pytest.raises(NotImplementedError, match='L05'):
         expected_height(10, 10, .9)
 

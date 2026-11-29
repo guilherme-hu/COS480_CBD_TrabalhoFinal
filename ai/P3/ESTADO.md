@@ -2,10 +2,13 @@
 
 ## Estado executável atual — prevalece sobre o histórico abaixo
 
-- Commit D12: c2684c4, separado do código. D09–D12 implementadas quanto a formatos/persistência/construção: create/open/bulk/close primário e secundário, scan primário, leitura privada de grupos; quatro níveis, caudas e falhas com P1 real. API pública ainda parcial; não anunciar integração pronta.
-- Sem insert/delete/reorganize dinâmicos. Recusa direta NotApplicable antes de I/O; Table/P2 não alterado, conforme prioridade de Gabriel. Semântica de stats fechada por D13, código ainda pendente; search/range/fetch públicos e expected_height continuam L05.
-- Próximo bloqueio concreto: Catalog.load_table conclui a construção e falha no analyze→stats. Depois faltam os acessos de P4/P5. D12 fecha construção/memória, não essas APIs.
-- Testes atuais e PR/issues: ver fechamento desta etapa no fim. Logs antigos abaixo são históricos e não significam que create/open ainda estejam ausentes.
+- D01–D14 aprovadas. Construção/persistência dos três perfis, stats, scan, search/range/fetch públicos implementados na branch. D13 documental89b778d e implementaçãoed24a8d já enviados; D14/leituras nesta entrega. Sem merge no main.
+- Catálogo cria/carrega/analyze/cria índice/fecha/reabre; consultas reais P4/P5 passam contra SQLite, incluindo B+ primária e secundária. expected_height continua lacuna explícita; Table/P2 não foi alterada.
+- Sem manutenção dinâmica. Recusas diretas P3 já funcionam; itens14/21/22 do mapa ainda precisam conferência/alinhamento público, principalmente recusa ANTES de Table alterar heap com secundário B+.
+- P6: issues#114 (bulk-only) e#115 (4096 B), abertas por autorização de Gabriel e atribuídas a bepo7. Não fechar issues antigas automaticamente.
+- Verificação ampla desta etapa:919 passaram,2 falharam,1 ignorado,59 desmarcados (sem estresse global). As falhas são do relatório: incorporar D01–D14 ao capítulo2 e atualizar índice gerado. Código P6/relatório não alterado; não declarar suíte global verde.
+- Estimadores a alinhar: fetch físico custa1 folha; percurso completo usa first_leaf. Teste SMJ mediu60 leituras contra62 estimadas por P5; diferença explícita, sem alterar seu código.
+- Histórico abaixo preserva estados anteriores; as pendências antigas de create/open/stats/leituras não descrevem mais o código atual.
 
 ## Pronto
 
@@ -43,11 +46,11 @@
 | Enunciado § | Onde está | Teste/prova |
 | :--- | :--- | :--- |
 | §3.4.4 e justificativa §7.2.2.a | D01/D12 e build_parents/bulk_load | test_btree_build: carga primária/secundária, níveis, reabertura e recursos |
-| §3.4.1 | `docs/decisoes/P3.md`, D-P3-02 | Codec usa um campo; não há árvore pública funcional |
+| §3.4.1 | `docs/decisoes/P3.md`, D-P3-02 | test_btree_reads e test_p3_monitor: árvores funcionais com um campo |
 | §3 / parte de §3.4.2: duplicatas da primária | D-P3-03/05/07 e `btree_node.py` | `test_btree_node.py` prova prefixo e comparação; `test_btree_partial.py` preserva duplicatas em folhas de teste |
-| Parte de §3.4.2: internos/fan-out | D-P3-06 e `_InternalPage` | Bytes literais k4/8/12, nós cheios e roteamento; construção permanece pendente |
+| Parte de §3.4.2: internos/fan-out | D-P3-06 e `_InternalPage` | test_btree_node/build/reads: bytes, fan-out, construção multinível e roteamento real |
 | Referências físicas e parte dos acessos §5 | D-P3-04, `_fetch_primary`, `_descend` | Fetch frio = 1 folha; altura3 = 2 internos + 1 folha nos testes isolados |
-| §3.4.3 e representação §4.2 | D08–D12 e builders | test_btree_build: mínimos/caudas/grupos reais; acessos públicos §5 continuam pendentes |
+| §3.4.3 e representação §4.2 | D08–D12 e builders | test_btree_build: mínimos/caudas/grupos reais; test_btree_reads/test_p3_monitor provam acessos públicos e integrações |
 | §6.1.1 manutenção | Limitação do recorte registrada em D-P3-01 | Sem alegação de manutenção dinâmica implementada |
 
 ## Desvios ou dúvidas sobre o contrato
@@ -175,3 +178,10 @@
 
 -82 testes P3 passaram em3,64s. Multinível antes/depois de reabrir nos três perfis; secundário com450 chaves/900 RIDs/24 folhas/3 auxiliares. Revisão independente sem defeito funcional, lacuna de cobertura resolvida.
 - Consultas públicas ainda pendentes nesta etapa; não anunciar integração de seleção/junção concluída.
+
+## Entrega de leituras D14 — 28/11/2026
+
+- search/range/fetch públicos implementados e testados, inclusive10000 registros/100 chaves, codecs com acentos, limites, tipos/NaN, RIDs inválidos, cursores interrompidos, erros e reabertura. P3 usa P1/P2 reais; test_p3_monitor integra seleções e os três joins contra SQLite.
+- Revisores independentes de corretude e I/O/recursos sem defeito funcional confirmado; lacuna de cobertura secundária multinível resolvida. Versões brutas corev4/filev3/indexv3 preservadas sem edição.
+- Verificação final:922 passaram,2 falharam,1 ignorado,59 desmarcados em143,82s sem estresse global; estresse próprio P3 passou separadamente. Não foram executados matriz experimental final, estresse global completo ou merge.
+- Issues#114/#115 criadas por pedido expresso de Gabriel e atribuídas a P6; reportam bulk-only e4096 B. Não foram editadas/fechadas issues antigas. #49/#53 e outras só podem fechar após adequar critérios dinâmicos; #51 ainda depende expected_height e#63 de fechamento/post-mortem/relatório.

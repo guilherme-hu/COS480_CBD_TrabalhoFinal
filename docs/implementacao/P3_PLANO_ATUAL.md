@@ -1,6 +1,6 @@
 # P3 — Especificação atual para implementação incremental
 
-Atualizada em 28/11/2026. Destinatário: agente que implementará P3 com Gabriel. **Especificação e estado parcial, baseados nas escolhas aprovadas D-P3-01 a D-P3-13. Construção persistente implementada; consultas públicas/estatísticas e integração ainda incompletas.** Substitui o roteiro anterior deste arquivo. O guia histórico `P3_arvore_bplus.md` não é fonte técnica atual.
+Atualizada em 28/11/2026. Destinatário: agente que implementará P3 com Gabriel. **Especificação baseada em D-P3-01 a D-P3-14. Construção persistente, estatísticas e leituras públicas implementadas/testadas na branch. Integração real P4/P5 testada; merge, estimadores, bancada e relatório ainda pendentes.** Substitui o roteiro anterior deste arquivo. O guia histórico `P3_arvore_bplus.md` não é fonte técnica atual.
 
 ## 1. Como usar esta especificação
 
@@ -222,7 +222,7 @@ A organização dos helpers privados não é outra API pública. Não criar um m
 
 ## 7. Estatísticas públicas — D-P3-13 implementada e testada na branch
 
-Retornar um novo `dict[str, int]` a partir da meta D10 já carregada e de `fm.n_blocks(fid)`, sem pin, leitura/gravação, incremento de requests ou chamada a Catalog.analyze. Exigir arquivo aberto/válido e carga finalizada. Não expor contagens de tentativa parcial como resumo pronto; usar as verificações locais de coerência com D10/D12. Código público de stats implementado; testes conferem zero I/O, contagem independente e catálogo. Integração de consultas ainda pendente.
+Retornar um novo `dict[str, int]` a partir da meta D10 já carregada e de `fm.n_blocks(fid)`, sem pin, leitura/gravação, incremento de requests ou chamada a Catalog.analyze. Exigir arquivo aberto/válido e carga finalizada. Não expor contagens de tentativa parcial como resumo pronto; usar as verificações locais de coerência com D10/D12. Código público de stats implementado; testes conferem zero I/O, contagem independente e catálogo. Consultas D14 também implementadas; ver §11 e testes reais.
 
 | Chave | Origem / semântica |
 | :--- | :--- |
@@ -243,7 +243,7 @@ As sete chaves mínimas já são consumidas conforme a arquitetura §6.3. intern
 
 Catalog.analyze continua calculando n, tamanho médio, bfr e valores distintos pelos registros; para B+ primária seus blocos de dados são leaf_blocks. Não incluir internos/meta no bfr nem refazer a análise na função stats. I/O por operação continua exclusivamente com P1. references pode diferir do total da tabela por exclusão de NULL do secundário.
 
-Testes a implementar: vazio/raiz-folha/multinível nos três perfis, contagens por ponteiros/slots independentes da recorrência, coerência de todos os totais, três chaves/100 RIDs e NULL excluído, reabertura, nenhum pin retido. Snapshot antes/depois de stats deve ter zero I/O/requests mesmo com buffer limpo. O percurso de auditoria fica nos testes de corretude P3, fora das medições P6. Provar Catalog.load_table→analyze e reabertura; isso não implementa search/range/fetch públicos.
+Testes implementados em test_btree_stats.py: vazio/raiz-folha/multinível nos três perfis, contagens por ponteiros/slots independentes da recorrência, coerência de todos os totais, três chaves/100 RIDs e NULL excluído, reabertura, nenhum pin retido. Snapshot antes/depois de stats deve ter zero I/O/requests mesmo com buffer limpo. O percurso de auditoria fica nos testes de corretude P3, fora das medições P6. Provar Catalog.load_table→analyze e reabertura; isso não implementa search/range/fetch públicos.
 
 ## 8. Lacunas controladas — estado de fechamento das decisões
 
@@ -253,7 +253,7 @@ Testes a implementar: vazio/raiz-folha/multinível nos três perfis, contagens p
 | L02 — Bloco1 e abertura — FECHADA como decisão | D-P3-10: BPT1,32/40 B, códigos privados, vazio sem folha e validação básica; §4.5 | Implementar e testar create/open/bytes; não alegar garantia de carga/publicação ou stats finais (L04/L05) |
 | L03 — Preenchimento/ocupação — FECHADA como decisão | D11/§4.6: encaixe denso e correção só do último par; mínimos exatos fixos e conservador por esquema nas primárias; raiz e auxiliares com regras próprias | Implementar/testar regra aprovada; construção/recursos aprovados em D12, API final L05 pendente |
 | L04 — Construção e memória — FECHADA como decisão | D12/§4.7: reler mínimos, percorrer níveis finais, estado local, áreas e dois pins próprios; limpeza de tentativa vazia | Implementar/testar a estratégia; não confundir com ordenação externa de ponta a ponta ou publicação transacional; L05 ainda aberta |
-| L05 — Comportamento compartilhado — PARCIAL | Estatísticas fechadas por D13; recusa direta já implementada. Ainda faltam escolhas finais de referências/limites/NULL e alinhamento de consumidores; implementação de stats e acessos pendente | Implementar D13 sem esperar novas decisões independentes; não remover contratos ou esconder falhas com respostas vazias |
+| L05 — Comportamento compartilhado — PARCIAL | Stats D13 e leituras D14 implementadas. Pendem expected_height e alinhamento de consumidores/recusa antecipada na Table; itens14/21/22 do mapa serão conferidos separadamente | Não remover contratos, inventar expected_height nem alterar Table/P2 sem alinhamento; manter recusas explícitas |
 
 O estado de L02 pertence ao item do grupo 4 no Notion, não impede aprovar o formato dos nós/folhas. Com L01 fechada, o formato dos internos e das três folhas está decidido; metadados, preenchimento e construção continuam itens separados. Implementação e decisão têm estados separados. A lista é um checklist de dependências, não compromisso de cinco novas discussões extensas: podemos fechar convenções relacionadas juntas.
 
@@ -266,14 +266,14 @@ O estado de L02 pertence ao item do grupo 4 no Notion, não impede aprovar o for
 | `btree_node.py` | Internos D06, entradas primárias D07, `_SecondaryEntries` D09 e `_TreeMeta` D10; códigos/offsets e limites | API pública final de referências/limites não pertence a estes codecs |
 | `btree_core.py::_TreeStorage` | Criar/abrir/fechar, validar contexto/meta/contagens locais; preservar descritor já aberto em tentativa rejeitada; limpeza D12 | Sem transação contra crash ou coordenação de múltiplos índices |
 | `_SlottedWriter` e `build_parents` | Fluxo local, correção final D11 e releitura por níveis D12; mínimos via child0; conferência de níveis internos contíguos; áreas e pins | Não existe inserção incremental nem split/delete dinâmicos |
-| `BTreeFile` | create/open/bulk_load/scan/height/close; geração de IDs, UNIQUE recusa duplicatas; entrada fora de ordem recusada; recarga não apaga árvore pronta | search/range/fetch públicos continuam L05; stats implementado D13 |
-| `BTreeIndex` | create/open/bulk_load/close; grupos por chave, auxiliares compartilhadas/encadeadas; leitor privado de grupo com parada exata | search/range públicos continuam L05; stats implementado D13 |
+| `BTreeFile` | create/open/bulk_load/scan/height/close; geração de IDs, UNIQUE recusa duplicatas; entrada fora de ordem recusada; recarga não apaga árvore pronta | search/range/fetch e stats implementados D13/D14; estimativa/alinhamento seguem pendentes |
+| `BTreeIndex` | create/open/bulk_load/close; grupos por chave, auxiliares compartilhadas/encadeadas; leitor privado de grupo com parada exata | search/range e stats implementados D13/D14; integração da bancada ainda pendente |
 | Manutenção direta P3 | insert/delete/reorganize da primária e insert/delete do secundário recusam com NotApplicable antes de I/O (D01, confirmação de Gabriel nesta etapa) | Não alterar Table/P2 nesta entrega nem criar interface geral de capacidades; não há garantia de recusa antecipada na tabela composta |
 | `expected_height` | Assinatura preservada com lacuna explícita | Definir semântica da estimativa para folhas variáveis e consumidores; ainda L05 |
 
 **Evidência:** `tests/test_btree_node.py`, `test_btree_partial.py`, `test_btree_build.py`: formatos literais, P1/P2 reais, scans/reabertura, árvore de quatro níveis com cauda interna corrigida, folhas primárias variáveis, IDs/RIDs, grupo iniciado no meio e atravessando auxiliares, contagens/ordem, pico de dois pins, limpeza/retry e objeto invalidado se limpeza falhar, manutenção recusada sem I/O. Estresse próprio usa seed120926, doze cargas variáveis e secundário em vários níveis com blocos pequenos. Blocos pequenos são casos de teste, não fatores da bancada oficial4096 B.
 
-**Integração ainda bloqueada de forma explícita:** Catalog.load_table/analyze e reabertura agora passam nos testes de D13; os acessos públicos de consulta ainda são L05. `tests/test_access.py::test_access_with_real_btree` continua falhando; antes parava em create. Não enfraquecer esse teste nem chamar a árvore de pronta para P4/P5/P6. Próxima entrega de maior efeito é finalizar stats + busca/fetch/faixas, consumindo estes mesmos componentes. Não implementar outro builder.
+**Integração comprovada nesta branch:** catálogo/analyze/reabertura e test_access real passaram. tests/integration/test_p3_monitor.py exercita seleções P4 e joins P4/P5 com três perfis B+, resultados contra SQLite, abandono/erro de cursores e SMJ com M3. Custo SMJ de dois percursos completos medido60, estimador atual62; alinhar P5. Não confundir estes testes com execução da matriz completa de P6. Issues#114/#115 cobrem bulk-only e4096 B; relatório ainda falha em dois testes por decisões P3 ausentes/índice antigo.
 
 **Registro bruto:** `ai/P3/raw/*_v1.py` permanece intacto. Os quatro `*_v2.py` preservam a primeira geração desta etapa, anterior à correção de abertura compartilhada; são evidência, não módulos importados pelo produto. Testes de stubs de create/open/bulk foram substituídos por testes de comportamento real; stubs ainda existentes permanecem testados como lacunas.
 
@@ -283,8 +283,8 @@ O estado de L02 pertence ao item do grupo 4 no Notion, não impede aprovar o for
 | :--- | :--- | :--- |
 | Formatos e construção persistente | Implementada nos limites acima | Testes de construção/reabertura, recursos e falhas; revisão independente |
 | Estatísticas públicas | Implementada/testada na branch | tests/test_btree_stats.py: resumo sem I/O, contagem independente e ciclo completo pelo catálogo |
-| Acessos públicos | L05, próximo bloqueio de P4/P5 | Scan já existe; ligar igualdade/faixas/fetch aos helpers; validar limites, referências e fechamento antecipado; custos frios |
-| Integração P2/P4/P5/P6 | Não pronta | Carga via catálogo, seleção e joins reais com resultados/custos; retirar variante incremental P6 e alinhar estimador de fetch físico |
+| Acessos públicos | Implementados/testados D14 na branch | test_btree_reads: igualdade/faixas/fetch, limites, referências, reabertura, cursores e custos frios |
+| Integração P2/P4/P5/P6 | Catálogo/monitor testados; bancada pendente | test_p3_monitor e catálogo reais passaram; alinhar estimadores, issues#114/#115 e relatório antes da matriz oficial |
 
 ### Verificação por comportamento
 
@@ -298,6 +298,20 @@ O estado de L02 pertence ao item do grupo 4 no Notion, não impede aprovar o for
 
 ## 10. Fontes e acompanhamento
 
-Os cartões D-P3-01…13 contêm as justificativas: enunciado vigente, SKS §§13.2.2,14.3.1,14.3.5,14.4.1,14.4.4 e E&N §§17.1.3,17.3.2,17.6.1–2, mais decisões/código de P1/P2. Arquitetura/contratos existentes definem consumidores; divergências estão explicitadas acima, não resolvidas por copiar o guia antigo.
+Os cartões D-P3-01…14 contêm as justificativas: enunciado vigente, SKS §§13.2.2,14.3.1,14.3.5,14.4.1,14.4.4 e E&N §§17.1.3,17.3.2,17.6.1–2, mais decisões/código de P1/P2. Arquitetura/contratos existentes definem consumidores; divergências estão explicitadas acima, não resolvidas por copiar o guia antigo.
 
 [Mapa de decisões no Notion](https://app.notion.com/p/4269ab021b6d81508de1d7317021236f): mesmos 23 itens/cinco grupos, com estado da decisão separado da implementação. A entrega parcial acima não aprova as lacunas; o estado executável deste documento é mais específico que o estado amplo de decisão no mapa.
+
+## 11. Consultas públicas — D-P3-14
+
+Implementados search/range/fetch nos contratos existentes, com convenções do cartão D14. selected_entries recebe limites codificados apenas do campo; acrescenta sentinela de ID só na descida NOT UNIQUE, compara campo nas folhas e devolve cópia de entrada/RID. Não materializar respostas nem grupos completos. Sem lo, usar first_leaf; faixa inválida/vazio não pede página. Secundário decodifica valor e percorre exatamente count referências desde start, fechando explicitamente cursor auxiliar e cursor folha em finally. fetch primário valida intervalo das folhas contíguas e slot; não descender pela raiz. Não aceitar meta/interno como RID de registro. Erros de codec propagam antes de qualquer leitura.
+
+Provas: igualdade/faixas dos três perfis; extremos/NULL/tipos/NaN; duplicatas10000/100; VARCHAR acentuado; fetch e reabertura; zero pins após abandono/erro; custos frios; P4 seleções e P5 joins reais. expected_height e recusa antecipada na Table continuam lacunas próprias, sem impedir estas consultas.
+
+
+## 12. Próximos passos após esta entrega
+
+1. Conferir item14 (entrada/chave incompatível) contra tratamentos/testes já existentes; não inventar política nova sem debate.
+2. Fechar itens21/22 em conjunto: recusa de manutenção/recarga e prevenção de alteração parcial em Table. P3 já recusa diretamente; alinhar com P2 antes de modificar seu código.
+3. Revisar/mesclar PR113 e conferir critérios atualizados das issues P3; alinhar expected_height e estimadores de leitura com P4/P5.
+4. Acompanhar P6 nas issues#114 (bulk-only) e#115 (4096 B), depois executar a bancada oficial e atualizar relatório. Issues antigas de manutenção precisam adequação explícita, não fechamento como recurso implementado.

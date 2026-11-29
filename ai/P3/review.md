@@ -76,3 +76,20 @@
 
 - Revisor independente não encontrou defeito funcional; confirmou recorrência, campos públicos e zero I/O. Detectou lacuna de cobertura: secundário com no máximo três chaves não gerava internos, e primária multinível não era reaberta.
 - Cobertura ampliada para multinível/reabertura nos três perfis, com oráculo por ponteiros e slots. Resultado:82 testes P3 passaram. Não se trata de bug de execução reproduzido; registro distingue cobertura de defeito funcional.
+
+## 28/11/2026 — Teste de custo D14: fronteiras do grupo primário
+
+- Antes da correção do teste: igualdade NOT UNIQUE com uma entrada por folha esperava5 leituras e mediu6, embora resultado correto. Com ID0, se o separador é (valor,IDpositivo), a descida chega à folha predecessora para não perder duplicatas anteriores. Após o grupo lê também a próxima folha para detectar fim. São3 internos+predecessora+resposta+sucessora=6. Não é leitura fora do buffer ou perda de registro.
+- Ajustar o cálculo explícito do teste e documentar a fronteira inicial. Não remover asserção de I/O nem alterar o algoritmo aprovado para ocultar o custo.
+
+## 28/11/2026 — Revisão independente D14
+
+- Corretude:23 testes e experimento independente com secundário de3 níveis/1500 chaves/3000 RIDs passaram. Sem bug funcional confirmado. Revisor apontou cobertura permanente insuficiente do secundário multinível; adicionar teste antes/depois da reabertura e medição4 leituras (2 internos+folha+auxiliar).
+- Documentação de cabeçalhos com L05 antigo foi sincronizada nesta etapa; formato dos cartões P3 foi normalizado ao parser compartilhado (nível3 e status imediato), sem alterar escolhas. Testes do relatório agora identificam pendência real: capítulo2 ainda não justifica D01–D14 e índice gerado está antigo. Código P6/relatório não será reescrito silenciosamente.
+
+## Fechamento das leituras D14 — 28/11/2026
+
+- Dois revisores independentes sem defeito funcional confirmado. Conferiram descida, limites/duplicatas, RID físico, uso exclusivo do buffer, memória local e fechamento dos cursores. Experimentos com decode inválido e falta de frames não vazaram pins; regressão permanente de decode adicionada.
+- Teste secundário multinível permanente acrescentado e aprovado antes/depois de reabrir. Custos frios4 blocos; primária UNIQUE altura4 custa4, fetch1, faixa limitada9, faixa completa442. NOT UNIQUE inclui folhas de fronteira e isso está explicado nos testes.
+- Revisão dos testes de integração: resultados são comparados ao SQLite. SMJ real ordenado informa sorted_r=False/sorted_s=False; caso de duas árvores30 folhas mede60 leituras e0 gravações, estimador antigo prevê62. Não confundir assert reads>0 dos demais cenários com prova de custo exato.
+- Rodada final sem estresse global:922 passaram,2 falharam,1 ignorado,59 desmarcados em143,82s. Falhas restritas a tests/test_report.py (capítulo2 sem cartões P3 e índice gerado desatualizado). Estresse próprio P3 passou separadamente (1 teste,24 desmarcados). Camadas/diff sem violações em P3.

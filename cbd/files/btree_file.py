@@ -1,12 +1,13 @@
-"""B+ primária bulk-only (P3), persistência/carga/scan/stats D-P3-01…13.
+"""B+ primária bulk-only (P3), persistência/carga/scan/stats D-P3-01…14.
 
-Usa P1 e os formatos P2. APIs de busca/faixa/fetch continuam L05 do P3_PLANO_ATUAL;
-não é integração completa de consultas. Manutenção individual é recusada.
+Usa P1 e os formatos P2. Consultas públicas seguem D14 e os contratos existentes.
+Manutenção individual é recusada; estimativa de altura continua pendente.
 """
 from cbd.contracts import DuplicateKey, Org
-from cbd.files.btree_core import _pending, _read_only, _SlottedWriter, _TreeStorage
+from cbd.files.btree_core import _read_only, _SlottedWriter, _TreeStorage
 from cbd.files.btree_node import _decode_rid, _encode_rid, _PrimaryEntries, _TreeMeta
 from cbd.records.slotted_page import SlottedPage
+from cbd.records.codec import encode_key
 
 
 class BTreeFile:
@@ -85,14 +86,48 @@ class BTreeFile:
             source.close()
 
     def search(self, key):
-        """L05: validação/limites de consultas públicas ainda não aprovados."""
-        _pending("L05", "busca pública por igualdade")
+        """D14: igualdade → (RID,registro); NULL vazio; fechar ao abandonar."""
+        self._tree.require_open()
+        if key is not None:
+            yield from self.range(key, key)
 
     def range(self, lo, hi, lo_inc=True, hi_inc=True):
-        _pending("L05", "busca pública por faixa")
+        """D14: faixa ordenada; None sem limite, invertida vazia.
+
+        Tipo inválido/NaN: ValueError do codec P2. Custo frio: h−1 internos
+        se lo existe, mais folhas visitadas; sem lo visita só folhas.
+        """
+        self._tree.require_open()
+        field = self._entries.field
+        low = None if lo is None else encode_key(field, lo)
+        high = None if hi is None else encode_key(field, hi)
+        source = self._tree.selected_entries(low, high, lo_inc, hi_inc)
+        try:
+            for ptr, raw in source:
+                yield ptr, self._entries.decode(raw)
+        finally:
+            source.close()
 
     def fetch(self, ptr):
-        _pending("L05", "API pública de referências e fetch")
+        """D04/D14: RID → registro em uma folha; RID inexistente gera KeyError.
+
+        As folhas primárias são o intervalo contíguo finalizado em D12.
+        Recusa meta/internos antes de pedir uma página a P1.
+        """
+        t = self._tree
+        t.require_open()
+        try:
+            block, slot = ptr
+        except (TypeError, ValueError):
+            raise KeyError(ptr) from None
+        if (type(block) is not int or type(slot) is not int or slot < 0 or
+                not t.meta.first_leaf <= block < t.meta.first_leaf + t.meta.n_leaf_pages):
+            raise KeyError(ptr)
+        with t.bp.page(t.fid, block, t.leaf_type) as page:
+            sp = SlottedPage(page.data)
+            if slot >= sp.n_slots() or (raw := sp.get(slot)) is None:
+                raise KeyError(ptr)
+            return self._entries.decode(raw)
 
     def encode_ptr(self, ptr):
         return _encode_rid(ptr)

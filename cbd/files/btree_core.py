@@ -2,7 +2,7 @@
 
 SKS §§14.3.1/14.4.4. Metadados BPT1, carga por níveis e recursos do plano
 atual §4.5–4.7. Somente o buffer acessa bytes de disco; até dois pins próprios
-na construção. Estatísticas públicas D13 implementadas; consultas ainda dependem de L05.
+na construção. Estatísticas D13 e consultas D14 implementadas; expected_height continua L05.
 """
 from dataclasses import replace
 
@@ -293,6 +293,47 @@ class _TreeStorage:
                 sp = SlottedPage(page.data)
                 for slot in range(sp.n_slots()):
                     yield RID(block, slot), bytes(sp.get(slot))
+                block = sp.next
+
+    def selected_entries(self, lo, hi, lo_inc=True, hi_inc=True):
+        """D14: limites já codificados do campo, sem o desempate interno.
+
+        Um pin de folha por cursor; cópia de uma entrada por yield. Sem limite
+        inferior começa na primeira folha, evitando internos desnecessários.
+        """
+        self.require_open()
+        if not self.meta.root or (lo is not None and hi is not None and
+                (lo > hi or (lo == hi and not (lo_inc and hi_inc)))):
+            return
+        block = self.meta.first_leaf
+        if lo is not None:
+            target = lo
+            if self.context.profile == 2:
+                # IDs persistidos começam em1. Sentinelas só na consulta;
+                # filtro pelo campo ainda exclui todo o grupo no limite aberto.
+                target += (0 if lo_inc else 0xFFFFFFFF).to_bytes(4, 'big')
+            block = _descend(self.bp, self.fid, PageType.INDEX,
+                             self.meta.root, self.meta.height, target, self.k)
+        while block:
+            with self.bp.page(self.fid, block, self.leaf_type) as page:
+                sp = SlottedPage(page.data)
+                left, right = 0, sp.n_slots()
+                if lo is not None:
+                    while left < right:
+                        mid = (left + right) // 2
+                        key = self.entries.order_key(sp.get(mid))[:self.meta.key_size]
+                        if key < lo or (key == lo and not lo_inc):
+                            left = mid + 1
+                        else:
+                            right = mid
+                for slot in range(left, sp.n_slots()):
+                    raw = bytes(sp.get(slot))
+                    key = self.entries.order_key(raw)[:self.meta.key_size]
+                    if hi is not None and (key > hi or (key == hi and not hi_inc)):
+                        return
+                    yield RID(block, slot), raw
+                    if hi is not None and key == hi and self.context.profile != 2:
+                        return  # apenas uma entrada deste campo nestes perfis.
                 block = sp.next
 
 

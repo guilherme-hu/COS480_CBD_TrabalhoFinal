@@ -1,12 +1,12 @@
-"""B+ secundária NOT UNIQUE: persistência/carga/stats D-P3-08…13.
+"""B+ secundária NOT UNIQUE: persistência/carga/stats D-P3-08…14.
 
 Uma entrada por chave; grupos em slotted pages auxiliares compartilhadas.
-Consultas públicas continuam lacunas L05; manutenção individual é recusada.
+Consultas públicas D14 percorrem folhas/grupos; manutenção individual é recusada.
 """
 from cbd.contracts import IndexKind, PageType, RecordTooLarge
-from cbd.files.btree_core import _pending, _read_only, _SlottedWriter, _TreeStorage
+from cbd.files.btree_core import _read_only, _SlottedWriter, _TreeStorage
 from cbd.files.btree_node import _SecondaryEntries, _TreeMeta
-from cbd.records.codec import encode_key
+from cbd.records.codec import decode_key, encode_key
 from cbd.records.slotted_page import SlottedPage
 
 
@@ -110,10 +110,40 @@ class BTreeIndex:
                 block, slot = sp.next, 0
 
     def search(self, key):
-        _pending("L05", "busca pública do grupo secundário")
+        """D14: igualdade → Ptrs do grupo; NULL vazio; fechar ao abandonar."""
+        self._tree.require_open()
+        if key is None:
+            return
+        source = self.range(key, key)
+        try:
+            for _, ptr in source:
+                yield ptr
+        finally:
+            source.close()
 
     def range(self, lo, hi, lo_inc=True, hi_inc=True):
-        _pending("L05", "faixa pública do secundário")
+        """D14: (valor,Ptr) ordenados; None sem limite, invertida vazia.
+
+        Custo: internos de descida quando há lo, folhas e auxiliares visitadas.
+        Até dois pins próprios por cursor: folha e auxiliar; fecha ambos.
+        """
+        self._tree.require_open()
+        field = self._entries.field
+        low = None if lo is None else encode_key(field, lo)
+        high = None if hi is None else encode_key(field, hi)
+        source = self._tree.selected_entries(low, high, lo_inc, hi_inc)
+        try:
+            for _, raw in source:
+                key, count, start = self._entries.decode(raw)
+                value = decode_key(field, key)
+                refs = self._read_group(count, start)
+                try:
+                    for ptr in refs:
+                        yield value, ptr
+                finally:
+                    refs.close()
+        finally:
+            source.close()
 
     def insert(self, key, ptr):
         _read_only("insert no secundário")

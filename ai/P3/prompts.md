@@ -131,3 +131,11 @@
 - **Pedido:** Gabriel autorizou commit da documentação D13 separado, implementar stats/testes do catálogo, atualizar PR#113 e continuar interfaces de leitura/testes reais P4/P5. Manter checkboxes/fechamento no GitHub para ele; registrar evidência da branch separada de merge. Após esclarecimento, aprovou convenções de borda das leituras, separadas de stats.
 - **Atuação D13:** commit documental89b778d; _TreeStorage.stats + wrappers; contagem independente por páginas/slots, tipos/perfis, zero I/O/requests, reabertura e catálogo com secundário/NULL. rawcorev3 preservado antes de refinar.
 - **Limite:** buscas/faixas/fetch ainda serão tratados na etapa seguinte; não alterar código de P4/P5 automaticamente para ajustar estimativas.
+
+## 28/11/2026 — Continuação: leituras públicas
+
+Gabriel autorizou retomar após limite de uso. Completar stats/revisão/PR113 e depois interfaces de leitura reais com P4/P5. Convenções de NULL/limites/erros explicadas e aprovadas separadamente de stats; registradas como D14. Não alterar issues/comentar em nome do integrante.
+
+## 28/11/2026 — Entrega/PR e alinhamento P6
+
+Gabriel pediu concluir documentação, commit, Notion e PR113, conferir critérios de fechamento após merge e criar duas issues P6 (bulk-only e4096 B, referenciando P1). Issues#114/#115 foram criadas/atribuídas; nenhuma issue antiga foi encerrada. Organização privada do Notion não gera entrada própria nos logs; este registro cobre a entrega técnica e mudanças públicas solicitadas.
