@@ -252,3 +252,15 @@ def test_factor_rows_are_the_queries_of_the_guide(workload):
     assert rows['toss'] == scans | {('join', 'large_large', 'a', 'nl_join', '')}
     assert rows['prefetch'] == scans | {('join', 'large_large', 'b_s_btree', 'nl_join', '')}
     assert rows['work'] == {('join', 'large_large', 'a', a, '') for a in ('sort_merge_join', 'hash_join')}
+
+
+def test_every_plan_variant_is_used(plan_by_name, workload):
+    # D-P6-11 conferia esta direção só por inspeção: toda variante carregada tem de ser lida por
+    # alguma linha da matriz, menos as cópias de manutenção da #17 (D-P6-12), que ela não usa.
+    from bench.build import MAINTENANCE_VARIANTS
+    from bench.matrix import factor_experiments, select_experiments
+    exps = join_experiments() + select_experiments(workload) + factor_experiments(workload)
+    used = {side.variant for e in exps for side in (e.args.get('r'), e.args.get('s'), e.args.get('table'))
+            if side is not None}
+    assert used <= set(plan_by_name)
+    assert set(plan_by_name) - used == set(MAINTENANCE_VARIANTS)

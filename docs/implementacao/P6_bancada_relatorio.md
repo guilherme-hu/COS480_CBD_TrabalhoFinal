@@ -105,7 +105,7 @@ As colunas por tabela vêm dos joins e das seleções:
 
 Variantes HASH: passe `OrgSpec.params["expected_records"] = n` (ou `buckets` explícito) para o P2 dimensionar N. Para o *bucket-join* do P5, crie um par de variantes com `buckets` e `seed` **iguais** (ex.: `curso__hs_codigo_eq` e `aluno__hs_curso_eq`). Em NOT UNIQUE, passe também `params["distinct"] = V(A)` (P2 §6.1).
 
-Carga: `Catalog.load_table(..., bulk=True)` para a base de medição. Para o experimento de carga (§4.4), crie também `aluno__bt_dre_inc` com `bulk=False`.
+Carga: `Catalog.load_table(..., bulk=True)` em todas as variantes. A B+ só é montada em massa e não aceita alteração depois (D-P3-01); uma tabela com índice B+ também não (#116). Para a manutenção (§6.1.1, #17) há 4 cópias sem B+: `aluno__heap_mnt`, `aluno__hs_dre_mnt`, `inscricao__heap_mnt` e `inscricao__hs_dre_mnt` (D-P6-12).
 
 ---
 
@@ -164,7 +164,7 @@ O relatório tem de justificar **todas** as escolhas comparando com as preterida
 | toss-immediate | off/on | os scans e o BNL |
 | prefetch | 0, 8 | os scans de faixa como controle (um arquivo só: o prefetch não muda `io.reads` nem `io.seeks`) e o INL maior ⋈ maior com o externo em heap, em que o scan do externo se intercala com as buscas no índice e o efeito aparece em `io.seeks` (D-P6-10) |
 | memória (`WORK`) | 16, 64, 256 | sort-merge e hash join grandes (passadas, recursão) |
-| bulk × incremental | `bulk=True/False` | ocupação e altura da B+ e tempo de carga (indicador §6.1.1) |
+| manutenção +10%/−10% | cópias `*_mnt` (D-P6-12) | ocupação do heap e do hash antes e depois (indicador §6.1.1); B+ só com o "antes" (D-P3-01) |
 | carga de manutenção (obrigatório, indicador §6.1.1) | +10% inserts, −10% deletes aleatórios via `Table` | `stats()` de dados e índices antes e depois (indicador §6.1.1) |
 
 ---
@@ -252,7 +252,7 @@ Para cada `exp_id`: `ratio = medido / estimado` (leituras e gravações separada
 | `ratio < 0.9` e `bp.DATA.hits` alto | reaproveitamento do buffer (ex.: interno do BNL cabe em `DATA`) |
 | `writes` medido < estimado com temporários | páginas temporárias descartadas sem ir ao disco (P2 §5.4) |
 | seleção por faixa com `ratio` longe de 1 | distribuição não uniforme (estimativa por min/max) |
-| B+ com altura medida ≠ `expected_height` | ocupação real ≠ fill (bulk × incremental) |
+| B+ com altura medida ≠ `expected_height` | ocupação real ≠ fill da carga em massa |
 | `variant` = `skew_fallback` ou recursão inesperada | skew de chaves |
 
 Linhas que nenhuma regra explique vão para a seção do relatório "diferenças não explicadas" e geram uma conversa com o dono do operador. Pode ser bug.
@@ -285,7 +285,7 @@ Estrutura:
    - seleções: caminho × seletividade;
    - memória (`WORK`) × passadas/recursão;
    - tamanho de bloco;
-   - ocupação antes e depois da manutenção, bulk × incremental.
+   - ocupação antes e depois da manutenção (heap e hash; B+ só leitura, D-P3-01).
 5. **Conclusão (item c):** comparação geral e **tabela de recomendações**: "para tal carga, use tal organização primária + tais índices + tal configuração de buffer". Exemplos de linha: seleção pontual frequente por chave; faixas largas em NOT UNIQUE; join PK-FK grande; tabela pequena × grande; memória escassa.
 
 Os gráficos saem de `bench/plots.py` lendo `results/summary.csv`. Nenhum número é digitado à mão.
