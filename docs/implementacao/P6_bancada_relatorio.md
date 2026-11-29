@@ -64,7 +64,7 @@ Calibre com `B = 4096` e `M = 64`. A tabela **pequena** cabe em `M − 2 = 62` b
 | inscricao | 500 000 | `dre` uniforme em alunos (≈ 10/aluno); `turma` uniforme |
 | detalhes | 50 000 | `cpf` = cpf dos alunos (embaralhado); LIST com 0–8 itens |
 
-Para cada tabela, **imprima e grave** `n`, `b` (blocos), `bfr` e `V(A)` das colunas usadas (`results/base_stats.csv`) e confira os tamanhos: pequena ≤ 62 blocos, grande ≥ 1 280. Ajuste os volumes se o `bfr` real fugir muito do esperado. `turma` e `detalhes` não entram nos experimentos (geral §0). O `--rows turma=100000` da versão anterior existia para o join tipo 3 e foi retirado (#6). Nos outros tamanhos de bloco o critério usa as áreas daquele bloco, com a mesma memória em bytes (D-P6-02): com `scale = 1`, `aluno` em B = 8192 tem ~968 blocos para um limite de 10 × 64 = 640.
+Para cada tabela, **imprima e grave** `n`, `b` (blocos), `bfr` e `V(A)` das colunas usadas (`results/base_stats.csv`) e confira os tamanhos: pequena ≤ 62 blocos, grande ≥ 1 280. Ajuste os volumes se o `bfr` real fugir muito do esperado. `turma` e `detalhes` não entram nos experimentos (geral §0). O `--rows turma=100000` da versão anterior existia para o join tipo 3 e foi retirado (#6).
 
 Comece com `--scale 0.1` para desenvolver. Meça o tempo de 1 join grande e escolha a escala final para que a matriz inteira rode em **≤ 4 h** (§6.4).
 
@@ -76,7 +76,7 @@ Só o NATURAL JOIN mestre-detalhe está no escopo (geral §0), e as tabelas reai
 | :--- | :--- | :--- |
 | curso ⋈ disciplina (`codigo` = `curso`) | curso ⋈ aluno (`codigo` = `curso`) | aluno ⋈ inscricao (`dre`) |
 
-Não há subconjuntos. Confirme por `stats()` que cada "menor" tem `b ≤ M − 2` **em todos os tamanhos de bloco medidos** (com B = 2048, `disciplina` fica perto do limite: ~55 blocos estimados) e registre isso na tabela do relatório.
+Não há subconjuntos. Confirme por `stats()` que cada "menor" tem `b ≤ M − 2` em B = 4096 (o único tamanho da bancada, D-P1-01 e D-P6-02 revista) e registre isso na tabela do relatório.
 
 **Pendência resolvida (08/11, issues #4 e #5):** a carga de trabalho só tem os 3 NATURAL JOINs, as igualdades em `dre` e as faixas em `cr` a 1% e 50%; os subconjuntos e as variantes fora do escopo foram removidos. N comum dos pares bucket-join: D-P6-01 (`docs/decisoes/P6.md`).
 
@@ -84,7 +84,7 @@ Não há subconjuntos. Confirme por `stats()` que cada "menor" tem `b ≤ M − 
 
 ## 3. Bases físicas (`build.py`)
 
-Uma pasta por tamanho de bloco: `data/db_2k`, `data/db_4k`, `data/db_8k`. O tamanho de bloco é a única coisa que exige gerar de novo. Em cada uma, crie as **variantes** de cada tabela:
+Uma pasta só, `data/db_4k` (B = 4096; o fator bloco saiu em 29/11, D-P6-02 revista). Nela, crie as **variantes** de cada tabela:
 
 | Nome da variante | `OrgSpec` | Índices secundários (`IndexSpec`) |
 | :--- | :--- | :--- |
@@ -160,7 +160,6 @@ O relatório tem de justificar **todas** as escolhas comparando com as preterida
 | Fator | Níveis | Experimentos |
 | :--- | :--- | :--- |
 | **política de substituição** (obrigatório) | as implementadas pelo P1 (LRU e MRU; Clock e FIFO ficaram de fora pela D-P1-08, PR #2) | cada algoritmo (BNL, INL, SMJ, HJ, seleção por scan e por índice) em maior ⋈ maior (ou seleção a 50%), config a e b, mais o BNL com `b_inner` um pouco maior que `capacity(DATA)` (ex.: `DATA = b_inner − 4`, P4 §6.2). A política com menos I/O vira a da matriz para aquele algoritmo; a tabela vai para o relatório como justificativa |
-| tamanho de bloco | 2048, 4096, 8192, com as áreas escaladas para a **mesma memória em bytes** (`areas_for_block`, D-P6-02) | joins (os 3 tamanhos) × 3 algoritmos, config a e c(BTREE) |
 | toss-immediate | off/on | os scans e o BNL |
 | prefetch | 0, 8 | os scans de faixa como controle (um arquivo só: o prefetch não muda `io.reads` nem `io.seeks`) e o INL maior ⋈ maior com o externo em heap, em que o scan do externo se intercala com as buscas no índice e o efeito aparece em `io.seeks` (D-P6-10) |
 | memória (`WORK`) | 16, 64, 256 | sort-merge e hash join grandes (passadas, recursão) |
@@ -262,7 +261,7 @@ Linhas que nenhuma regra explique vão para a seção do relatório "diferenças
 
 ## 8. Testes de integração (`tests/integration/`)
 
-- `scale = 0.002`, `B = 2048`, `M = 8`: a matriz completa (todas as linhas) roda, **todas** as `valid` saem `True` e `pinned() == 0`.
+- `scale = 0.002`, `B = 4096`, `M = 8`: a matriz completa (todas as linhas) roda, **todas** as `valid` saem `True` e `pinned() == 0`.
 - Reabrir a base com outra política funciona sem gerar de novo.
 - O gerador é determinístico (hash do conteúdo).
 - `run.py --resume` não duplica linhas.

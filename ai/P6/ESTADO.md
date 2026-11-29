@@ -44,9 +44,9 @@ ser apagados.
 - Plano físico com as 23 variantes do escopo (#5): `test_plan_and_catalog_adapter`.
 - Engine documentado e testado com dublês (#7): `tests/test_engine.py`.
 - Matriz: 117 joins + 4 de lado forçado (#9) e 98 seleções (#10: 80 igualdades + 18 faixas, com o B+ secundário clustering sobre B+ e hash): `tests/test_matrix.py`.
-- Experimentos de fator único (#19): `factor_experiments` (bloco, toss, prefetch, WORK; 72 linhas, D-P6-10), `--only factors`: `test_factor_matrix_counts`, `test_each_factor_row_changes_only_its_factor`.
+- Experimentos de fator único (#19): `factor_experiments` (toss, prefetch, WORK; 18 linhas desde 29/11, sem o fator bloco pela D-P6-02 revista/#115; D-P6-10), `--only factors`: `test_factor_matrix_counts`, `test_each_factor_row_changes_only_its_factor`.
 - Cartões retroativos do gerador e da referência (#3): D-P6-03 a D-P6-08, `test_heap_order_is_not_key_order`, `test_signature_detects_swapped_duplicate_with_same_count`.
-- Volumes (#6): D-P6-02, `test_size_checks_use_areas_of_each_block_size`.
+- Volumes (#6): só B = 4096 desde 29/11 (D-P6-02 revista, #115): `test_official_battery_uses_only_4096`; `areas_for_block` fica para testes de corretude com outro B.
 - Protocolo de medição, CSV §6.3, validação SQLite, repetições, `--resume`,
   `summary.csv` (#11, #12, #13): `tests/test_run.py`.
 

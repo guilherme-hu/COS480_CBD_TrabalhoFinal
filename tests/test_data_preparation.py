@@ -279,7 +279,8 @@ def test_row_override():
 
 
 def test_size_checks_use_areas_of_each_block_size():
-    # D-P6-02: o critério acompanha as áreas do bloco (memória constante em bytes).
+    # O critério acompanha as áreas do bloco (memória constante em bytes). Só a função:
+    # a bancada oficial usa B = 4096 (D-P6-02 revista, #115).
     from bench.build import size_checks_for_block
     stats = {'curso': dict(estimated_blocks=1), 'disciplina': dict(estimated_blocks=14),
              'aluno': dict(estimated_blocks=968), 'inscricao': dict(estimated_blocks=2273)}
@@ -343,7 +344,7 @@ def test_physical_load_reuses_reference_and_writes_measured_stats(tmp_path, monk
     stale.append(dict(stale[0], name='aluno__bt_dre_inc', bulk=False))
     (data / 'physical_plan_4096.json').write_text(json.dumps(stale))
 
-    _build_main(monkeypatch, '--output', data, '--results', results, '--physical', '--block-sizes', 4096)
+    _build_main(monkeypatch, '--output', data, '--results', results, '--physical')
 
     # Critério 1: a referência não foi gerada de novo (mesmo arquivo, mesmos bytes).
     assert (ref.stat().st_mtime_ns, hashlib.sha256(ref.read_bytes()).hexdigest()) == before
@@ -368,13 +369,12 @@ def test_physical_load_reuses_reference_and_writes_measured_stats(tmp_path, monk
 def test_physical_load_refuses_existing_load_and_other_scale(tmp_path, monkeypatch):
     data, results = tmp_path / 'data', tmp_path / 'results'
     prepare(data, Dataset(.002), block_sizes=(4096,))
-    _build_main(monkeypatch, '--output', data, '--results', results, '--physical', '--block-sizes', 4096)
+    _build_main(monkeypatch, '--output', data, '--results', results, '--physical')
     stamp = (data / 'db_4k').stat().st_mtime_ns
     # Uma segunda carga sem --force para antes de tocar na carga existente.
     with pytest.raises(SystemExit):
-        _build_main(monkeypatch, '--output', data, '--results', results, '--physical', '--block-sizes', 4096)
+        _build_main(monkeypatch, '--output', data, '--results', results, '--physical')
     assert (data / 'db_4k').stat().st_mtime_ns == stamp
     # Reaproveitar com outra escala seria medir uma base que não é a pedida.
     with pytest.raises(SystemExit):
-        _build_main(monkeypatch, '--output', data, '--results', results, '--physical', '--scale', .01,
-                    '--block-sizes', 4096)
+        _build_main(monkeypatch, '--output', data, '--results', results, '--physical', '--scale', .01)

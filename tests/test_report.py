@@ -31,18 +31,17 @@ def test_base_tables_come_from_base_stats(tmp_path):
     aluno = next(r for r in rows if r['table'] == 'aluno' and r['block_size'] == '4096')
     text = base_section(stats)
     assert f"| aluno | {int(aluno['n']):,} |".replace(',', '.') in text
-    # Com as áreas proporcionais ao bloco (D-P6-02), a base atual é adequada nos 3 B.
-    assert 'esperado' not in text
+    # Em B = 4096 com as áreas padrão a base atual é adequada; só há esse B (#115).
+    assert 'esperado' not in text and '8192' not in text and '2048' not in text
     # Muda um número no CSV: a tabela gerada acompanha (nada digitado à mão).
-    aluno_8k = next(r for r in rows if r['table'] == 'aluno' and r['block_size'] == '8192')
-    aluno_8k['estimated_blocks'] = '600'
+    aluno['estimated_blocks'] = '1000'
     with stats.open('w', newline='') as handle:
         writer = csv.DictWriter(handle, fieldnames=rows[0].keys())
         writer.writeheader()
         writer.writerows(rows)
     changed = base_section(stats)
-    # B = 8192: DATA = 64 páginas, então "grande" exige 640 blocos.
-    assert '| aluno | 50.000 |' in changed and 'aluno: 600 blocos, esperado >= 640' in changed
+    # B = 4096: DATA = 128 páginas, então "grande" exige 1 280 blocos.
+    assert '| aluno | 50.000 |' in changed and 'aluno: 1000 blocos, esperado >= 1280' in changed
 
 
 def test_matrix_counts_match_matrix_module():

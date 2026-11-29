@@ -199,8 +199,7 @@ def plot_selections(rows, output):
     return path
 
 
-FACTOR_TITLE = {'block': ('tamanho de bloco (memória constante em bytes, D-P6-02)', 'B = {} B'),
-                'toss': ('toss-immediate', 'toss {}'),
+FACTOR_TITLE = {'toss': ('toss-immediate', 'toss {}'),
                 'prefetch': ('prefetch (leitura antecipada)', 'prefetch = {}'),
                 'work': ('memória WORK (páginas de 4 KiB)', 'WORK = {}')}
 

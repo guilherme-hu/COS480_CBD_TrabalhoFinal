@@ -38,7 +38,7 @@ python3 -m pytest -q
 sempre acompanha `aluno`, preservando a correspondência por CPF. Para escalas
 minúsculas, `inscricao` é limitada ao número de pares distintos aluno/turma.
 `--work-pages` (M em B = 4096, mínimo 3) define o limite usado para conferir se a
-tabela menor cabe em M − 2 páginas; nos outros blocos ele escala (D-P6-02).
+tabela menor cabe em M − 2 páginas. A bancada só usa B = 4096 (D-P1-01, D-P6-02).
 
 ## Arquivos produzidos
 
@@ -47,13 +47,13 @@ tabela menor cabe em M − 2 páginas; nos outros blocos ele escala (D-P6-02).
 | `ref.sqlite` | Seis tabelas completas, PKs, UNIQUEs, FKs e índices auxiliares da referência |
 | `manifest.json` | Versão, escala, volumes, seeds, esquemas e adequação estimada dos tamanhos |
 | `workload.json` | Três joins, até vinte igualdades UNIQUE, duas faixas em CR e respectivos `(count, checksum)` esperados |
-| `physical_plan_2048.json` / `4096` / `8192` | Variantes heap/B+/hash, índices secundários e parâmetros de carga |
-| `base_stats.csv` | Volumes, tamanho médio previsto do registro, cardinalidades, SHA-256 e blocagem estimada por tamanho de bloco |
+| `physical_plan_4096.json` | Variantes heap/B+/hash, índices secundários e parâmetros de carga |
+| `base_stats.csv` | Volumes, tamanho médio previsto do registro, cardinalidades, SHA-256 e blocagem estimada em B = 4096 |
 
 A CLI copia `base_stats.csv` para `results/base_stats.csv` (ou `--results`).
 Os bancos gerados estão ignorados pelo Git; os scripts e as estatísticas
 permitem reproduzi-los. Não é necessário gerar de novo ao trocar a política
-de buffer. Os dados lógicos são os mesmos nos três tamanhos de bloco.
+de buffer.
 
 `b` e `bfr` ficam vazios enquanto não há medição física. `estimated_blocks` e
 `estimated_bfr` simulam empacotamento heap com o codec real do P2
@@ -93,11 +93,8 @@ referencial e para a referência SQLite; não ganham variantes físicas.
 
 A base final usa os volumes padrão (`--scale 1`, 10 mil turmas). O override
 `--rows turma=100000` da versão anterior existia para um join com `turma` que
-saiu do escopo. O manifesto confere, para cada tamanho de bloco, pequena ≤ M − 2
-e grande ≥ 10 × DATA com as áreas daquele bloco: a memória do buffer é a mesma
-em bytes nos três tamanhos (D-P6-02), então M e DATA em páginas escalam com B
-(WORK = 128/64/32 e DATA = 256/128/64 páginas em 2/4/8 KiB). Com isso a escala 1
-é adequada nos três tamanhos. Escalas menores servem para desenvolvimento e podem
+saiu do escopo. O manifesto confere pequena ≤ M − 2 e grande ≥ 10 × DATA com as
+áreas padrão em B = 4096 (WORK = 64, DATA = 128). A escala 1 é adequada. Escalas menores servem para desenvolvimento e podem
 não ter tabelas grandes; a CLI avisa cada combinação inadequada.
 
 ## Consultas de referência
@@ -159,7 +156,7 @@ python3 -m bench.build --scale 1 --force --physical
 ```
 
 `cbd/engine.py` já liga as interfaces acordadas e oferece `cold`, `snapshot`,
-`M` e fechamento. O comando acima gera `db_2k`, `db_4k`, `db_8k` e estatísticas
+`M` e fechamento. O comando acima gera `db_4k` e estatísticas
 físicas JSON por variante, incluindo dados e índices, além de uma conferência
 de tamanhos pelos heaps. O carregador recusa variantes já existentes; use
 um diretório novo para reconstruir bases físicas.
