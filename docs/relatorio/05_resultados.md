@@ -114,7 +114,7 @@ sensível. Com M grande, o sort-merge cai para uma fusão e o hash join fica per
 A tabela "Escolha da política de substituição" (D-P6-15) mostra que, com a área DATA da
 configuração-base, a política quase não muda os joins por ordenação e por hash: as páginas são
 lidas uma vez e as temporárias ficam em WORK. Ela conta no nested-loop. Em blocos, o MRU poupa
-parte das releituras do interno. No indexado, o LRU guarda os níveis de cima da árvore. No caso
+parte das releituras do interno. No indexado, o LRU ganha nos blocos de dados do interno, não no índice (ver abaixo). No caso
 de *flooding* (DATA logo abaixo do tamanho do interno), o MRU lê uma fração pequena do que o LRU
 lê, que é o exemplo clássico do SKS §13.5.1.
 
@@ -133,8 +133,8 @@ digitada.
 
 A teoria (SKS §13.5.1) diz duas coisas: o MRU é melhor quando uma relação é relida em
 sequência (o nested-loop), e o LRU é a política geral, melhor para buscas por índice porque
-mantém a raiz e os níveis de cima da árvore. Os dados confirmam o nested-loop e a busca do
-nested-loop indexado, mas a seleção por índice, o sort-merge e o hash join ficaram com MRU. A
+mantém a raiz e os níveis de cima da árvore. Os dados confirmam as duas escolhas no nested-loop (MRU em blocos, LRU no indexado), mas o
+LRU do indexado não ganha pelo motivo do livro, e a seleção por índice, o sort-merge e o hash join ficaram com MRU. A
 explicação está nas colunas de hits por área da tabela da política. No nosso buffer **cada área
 (DATA, INDEX, WORK) tem a própria política**, e a política só decide dentro da área.
 
@@ -156,6 +156,11 @@ explicação está nas colunas de hits por área da tabela da política. No noss
   muito menor que a relação interna, só uma pequena parte do interno sobrevive de uma passada para
   a outra. Quando DATA fica logo abaixo do tamanho do interno (linha `flood`), o MRU lê uma
   fração pequena do que o LRU lê, que é o exemplo clássico do livro.
+- **Nested-loop indexado.** A política do livro (LRU) ganhou, mas não pelo motivo do livro. Os
+  hits em INDEX são **iguais** nas duas políticas (99 987): o índice cabe na área INDEX, e a
+  raiz fica lá com qualquer uma. A diferença está em DATA (1 561 hits com LRU, 172 com MRU):
+  buscas seguidas voltam a pedir blocos de dados do interno lidos há pouco, e o MRU expulsa
+  justamente o bloco mais recente. É localidade temporal nos dados, não a raiz da árvore.
 
 > **Observação.** No hash join e no sort-merge a regra deu MRU por uma diferença desprezível, e os
 > livros tratam o LRU como padrão. O grupo manteve a regra única (menor contagem) em vez de abrir

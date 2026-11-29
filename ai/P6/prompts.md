@@ -399,3 +399,7 @@ Ferramenta: Claude Code, modelo Claude Opus 5.5.
     de hits por área entraram em `choice.csv` e na tabela gerada. Capítulo 5 com duas subseções
     (a regra; a diferença da teoria), cartão D-P6-15 e estudo.
 
+
+17. Pedido do usuário (29/11): "revisa o PR aberto e merge"; depois da revisão, "pode remover
+    duplicada e corrigir". Correção do nested-loop indexado (`review.md`) e remoção das cópias
+    " 2" da P4.

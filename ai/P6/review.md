@@ -677,3 +677,17 @@ As três foram corrigidas antes do PR.
   registrada no próprio cartão. Capítulo 2, `ESTADO.md` e estudo também foram corrigidos, e
   nenhum número mudou.
 
+
+## Revisão do PR #133 (política × teoria) — 29/11
+
+### Nested-loop indexado explicado pela raiz da árvore (médio, erro do agente)
+- **Errado:** o capítulo 5 e o estudo diziam que, no nested-loop indexado, o LRU ganha porque
+  "guarda os níveis de cima da árvore", e a seção nova dizia que os dados confirmam isso. A
+  coluna de hits por área, adicionada no mesmo PR, mostra hits em INDEX iguais nas duas
+  políticas (99 987). A diferença está em DATA (LRU 1 561, MRU 172).
+- **Como foi achado:** revisão do PR antes do merge, cruzando o texto com `results/policy/choice.csv`.
+  É o mesmo argumento que o texto usa para a seleção por índice, só que aplicado ao contrário.
+- **Correção:** capítulo 5, estudo e cartão D-P6-15 passam a atribuir o ganho do LRU à
+  localidade temporal nos blocos de dados do interno. Nenhum número mudou.
+- **Também no PR:** duas cópias duplicadas (`docs/decisoes/P4 2.md`, `docs/estudo/P4 2.md`)
+  tinham entrado no commit e foram removidas.
