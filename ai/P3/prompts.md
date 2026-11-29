@@ -1,5 +1,17 @@
 # Pedidos e uso de IA — P3
 
+## 29/11/2026 — Codex: ampliar o post-mortem com o histórico real
+
+Gabriel pediu um documento mais detalhado para a entrega final, usando P1/Vivian
+como referência, mantendo clareza e sem criar falhas para igualar uma contagem.
+A versão curta está preservada em46ee64d. Conferidos review/stress/prompts,
+testes e trechos históricos do relatório; ampliada a tabela com categorias
+explícitas para código, planejamento, testes, documentação e execução.
+Decisões legítimas e limites de escopo não foram classificados como bugs.
+Revisor independente somente leitura conferiu a seleção de episódios e foi
+chamado a revisar a redação ampliada. Sem nova suíte, alteração de código ou raw,
+commit, push ou publicação de PR.
+
 ## 29/11/2026 — Codex: post-mortem conciso de P3
 
 Gabriel autorizou escrever um post-mortem curto, compreensível e explicado na

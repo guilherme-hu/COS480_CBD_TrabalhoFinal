@@ -1,5 +1,27 @@
 # Revisões — P3
 
+## 29/11/2026 — Ampliação do post-mortem após revisão de Gabriel
+
+- Revisão da redação ampliada encontrou duas imprecisões antes da correção:
+  PM09 dizia “folga de90%”, mas a fonte descreve90% de ocupação (aproximadamente
+  10% de folga). PM08 indicava teste sintético do parser como se, sozinho,
+  comprovasse inclusão dos cartões reais de P3. Corrigir a expressão e distinguir
+  teste das regras do parser da conferência efetiva dos cartões no índice.
+  Para aderência literal ao relatório antigo, citar fórmula com parcela de8 B,
+  em vez de atribuir somente àquele trecho a identificação exata desse campo.
+
+- A versão curta selecionava apenas dois exemplos e não apresentava o histórico
+  completo das falhas documentadas. Gabriel pediu ampliar no padrão de P1.
+- Auditoria independente do histórico confirmou episódios adicionais em testes,
+  expectativas e documentação. Mantido um bug funcional reproduzido de abertura;
+  não declarar todas as linhas como defeitos de execução nem inflar descobertas.
+- Agrupados bytes/nó cheio e cobertura multinível para evitar duplicar episódios;
+  resumos documentais desatualizados aparecem como uma ocorrência recorrente.
+- Referências conferidas nos testes existentes e no relatório histórico eaa2411.
+  Snapshot bruto preservado; custos e testes são evidências anteriores, não nova
+  execução. Alinhamentos de consumidores/documentos compartilhados identificados
+  separadamente das falhas do código P3.
+
 ## 29/11/2026 — Revisão do post-mortem
 
 Revisor independente somente leitura conferiu o rascunho contra prompts/review/

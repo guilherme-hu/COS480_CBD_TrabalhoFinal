@@ -1,5 +1,19 @@
 # Estado da parte P3 — atualizado em 29/11/2026
 
+## Post-mortem ampliado — estado vigente
+
+- Versão curta preservada no commit46ee64d. Gabriel autorizou ampliar o documento
+  no padrão P1, registrando mais falhas verificáveis sem inventar bugs.
+- Post-mortem atual contém12 episódios categorizados: bug funcional de abertura,
+  planejamento, expectativas/cobertura de testes, documentação e incidente de
+  execução UTF-8. Não são12 bugs funcionais nem achados novos no código.
+- Conferidas fontes em review/stress/prompts, testes e relatório no commit
+  eaa2411. Exemplos de mudanças de decisão não são contados como erros de código.
+- Ampliação também detalha os cenários de estresse, custos físicos, intervenções
+  de Gabriel e pendências de integração. Resultados finais de P6 não incluídos.
+- Apenas documentação alterada; sem commit/push nesta etapa. Revisão de Gabriel
+  e conferência final no main permanecem pendentes.
+
 ## Fechamento63 — estado vigente
 
 - Branch `p3/63-fechamento`, baseada em9d0223b (PR119 aberto), separada da branch
