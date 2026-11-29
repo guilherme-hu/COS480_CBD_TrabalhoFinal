@@ -93,3 +93,9 @@
 - Teste secundário multinível permanente acrescentado e aprovado antes/depois de reabrir. Custos frios4 blocos; primária UNIQUE altura4 custa4, fetch1, faixa limitada9, faixa completa442. NOT UNIQUE inclui folhas de fronteira e isso está explicado nos testes.
 - Revisão dos testes de integração: resultados são comparados ao SQLite. SMJ real ordenado informa sorted_r=False/sorted_s=False; caso de duas árvores30 folhas mede60 leituras e0 gravações, estimador antigo prevê62. Não confundir assert reads>0 dos demais cenários com prova de custo exato.
 - Rodada final sem estresse global:922 passaram,2 falharam,1 ignorado,59 desmarcados em143,82s. Falhas restritas a tests/test_report.py (capítulo2 sem cartões P3 e índice gerado desatualizado). Estresse próprio P3 passou separadamente (1 teste,24 desmarcados). Camadas/diff sem violações em P3.
+
+## 29/11/2026 — Revisão do relatório e item14
+
+- Revisão independente sem defeito material de formatos/fan-out/cartões. Duas imprecisões documentais confirmadas antes da correção: abandono pressupõe fechamento explícito do cursor; nos testes novos, seleções usam referência Python e joins usam SQLite. Ajustar o texto do relatório, sem alterar as provas nem alegar oráculo diferente.
+- Revisão de testes de item14:4 casos passaram, sem bug funcional confirmado. Lacuna de cobertura: faltam fronteiras exatas/+1 de chave secundária e separador nos dois perfis. Acrescentar esses casos; não enfraquecer os casos de excesso maior já existentes.
+- Resultado da revisão final: sete testes de limites passaram; fronteiras/+1 e preservação dos dados fonte conferidos pelo revisor. Ajustes documentais aplicados. test_report teve16 acertos/1 ignorado; rodada ampla sem stress teve928 acertos/1 ignorado/59 desmarcados. Os três casos finais de fronteira foram adicionados depois da coleta ampla e passaram na rodada direcionada. Sem testes enfraquecidos nem mudança de produção.

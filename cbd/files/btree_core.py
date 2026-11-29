@@ -15,7 +15,7 @@ def _pending(gaps, behavior):
     """Falha explícita de desenvolvimento, não política final de API (L05)."""
     raise NotImplementedError(
         f"P3: {behavior}; pendente {gaps}. "
-        "Ver docs/implementacao/P3_PLANO_ATUAL.md §8 e mapa de decisões: "
+        "Ver docs/implementacao/P3_arvore_bplus.md §8 e mapa de decisões: "
         "https://app.notion.com/p/4269ab021b6d81508de1d7317021236f"
     )
 

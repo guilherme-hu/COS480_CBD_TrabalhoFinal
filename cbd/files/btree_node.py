@@ -1,7 +1,7 @@
 """Formatos locais da B+ (P3), sem acesso a disco.
 
 D-P3-04/05/06/07: RID físico, desempate u32, internos compactos e folhas P2.
-SKS §§14.3.1/14.3.5/14.4.1; docs/decisoes/P3.md e P3_PLANO_ATUAL.md §4.
+SKS §§14.3.1/14.3.5/14.4.1; docs/decisoes/P3.md e P3_arvore_bplus.md §4.
 Helpers privados: operam numa página já fixada; o chamador faz dirty/unpin.
 Inclui metadados D10 e entrada secundária D09. A construção reside no core;
 API pública de consultas/referências D14 e estatísticas D13 reside nos wrappers/core.

@@ -139,3 +139,11 @@ Gabriel autorizou retomar após limite de uso. Completar stats/revisão/PR113 e 
 ## 28/11/2026 — Entrega/PR e alinhamento P6
 
 Gabriel pediu concluir documentação, commit, Notion e PR113, conferir critérios de fechamento após merge e criar duas issues P6 (bulk-only e4096 B, referenciando P1). Issues#114/#115 foram criadas/atribuídas; nenhuma issue antiga foi encerrada. Organização privada do Notion não gera entrada própria nos logs; este registro cobre a entrega técnica e mudanças públicas solicitadas.
+
+## 29/11/2026 — Pedido de correção do relatório e item14
+
+Gabriel autorizou corrigir a integração documental de P3 com o relatório, conferir/fechar o item14 por implementação/testes existentes e deixar alterações sem commit para revisão dele. Não alterar Table/catálogo de P2; política operacional será implementada na issue#116 após integração de P3. Nenhum cartão D15 ou recurso dinâmico inventado nesta entrega.
+
+## 29/11/2026 — Guia ativo e histórico
+
+Gabriel pediu separar o guia antigo desatualizado e padronizar o nome do guia vigente com os módulos P1/P2. Guia antigo movido sem alterar conteúdo para docs/historico/P3_arvore_bplus.md; plano vigente assume docs/implementacao/P3_arvore_bplus.md. Ajustados título, navegação e referências ativas; logs históricos/raw preservados.29 testes direcionados passaram,1 ignorado; links locais conferidos. Sem commit.

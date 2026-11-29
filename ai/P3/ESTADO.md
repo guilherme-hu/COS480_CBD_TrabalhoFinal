@@ -1,12 +1,12 @@
-# Estado da parte P3 — atualizado em 28/11/2026
+# Estado da parte P3 — atualizado em 29/11/2026
 
 ## Estado executável atual — prevalece sobre o histórico abaixo
 
 - D01–D14 aprovadas. Construção/persistência dos três perfis, stats, scan, search/range/fetch públicos implementados na branch. D13 documental89b778d e implementaçãoed24a8d já enviados; D14/leituras nesta entrega. Sem merge no main.
 - Catálogo cria/carrega/analyze/cria índice/fecha/reabre; consultas reais P4/P5 passam contra SQLite, incluindo B+ primária e secundária. expected_height continua lacuna explícita; Table/P2 não foi alterada.
-- Sem manutenção dinâmica. Recusas diretas P3 já funcionam; itens14/21/22 do mapa ainda precisam conferência/alinhamento público, principalmente recusa ANTES de Table alterar heap com secundário B+.
+- Sem manutenção dinâmica. Item14 conferido e fechado pelas decisões existentes;7 testes públicos de limites aprovados sem alterar produção. Política21/22 acordada; P2 implementará recusa antecipada na Table/catálogo pela issue#116 após merge de P3.
 - P6: issues#114 (bulk-only) e#115 (4096 B), abertas por autorização de Gabriel e atribuídas a bepo7. Não fechar issues antigas automaticamente.
-- Verificação ampla desta etapa:919 passaram,2 falharam,1 ignorado,59 desmarcados (sem estresse global). As falhas são do relatório: incorporar D01–D14 ao capítulo2 e atualizar índice gerado. Código P6/relatório não alterado; não declarar suíte global verde.
+- Relatório P3 e índice gerado corrigidos localmente; cartões D01–D14 justificados. Rodada ampla sem stress:928 passaram,1 ignorado,59 desmarcados em178,15s; três casos de fronteira adicionados após a coleta também passaram no conjunto direcionado final de7 limites. Sem nova execução do estresse global ou matriz experimental.
 - Estimadores a alinhar: fetch físico custa1 folha; percurso completo usa first_leaf. Teste SMJ mediu60 leituras contra62 estimadas por P5; diferença explícita, sem alterar seu código.
 - Histórico abaixo preserva estados anteriores; as pendências antigas de create/open/stats/leituras não descrevem mais o código atual.
 
@@ -16,7 +16,7 @@
 - `docs/decisoes/P3.md`: D-P3-01 (§3.4.4: bulk loading; somente leitura após construção como limitação adicional), resumo, premissas de P1/P2, referências e pendências. É documentação, não prova de implementação.
 - D-P3-02 registrada: §3.4.1, um campo da tabela por B+ primária UNIQUE/NOT UNIQUE.
 - D-P3-03 registrada: primária NOT UNIQUE com desempate interno. Tamanho/geração/codificação do identificador definidos depois em D-P3-05; referência pública escolhida depois em D-P3-04. Primária UNIQUE e agrupamento do secundário não recebem essa obrigação.
-- `docs/implementacao/P3_PLANO_ATUAL.md`: especificação operacional parcial para implementação incremental, com formatos aprovados, comportamentos, invariantes, entregas e lacunas L01–L05. Separada do guia histórico desatualizado; não é código pronto.
+- `docs/implementacao/P3_arvore_bplus.md` (antes `P3_PLANO_ATUAL.md`): especificação operacional parcial para implementação incremental, com formatos aprovados, comportamentos, invariantes, entregas e lacunas L01–L05. Separada do guia histórico desatualizado; não é código pronto.
 - Guia P3 com aviso do escopo revisto e resumo atualizado; `docs/estudo/P3.md` com explicação e perguntas de fixação.
 
 - D-P3-04 registrada: referência física bloco + slot, 6 B no formato de P2, para primária UNIQUE e NOT UNIQUE; codificação e fetch isolados implementados, integração pública pendente.
@@ -185,3 +185,20 @@
 - Revisores independentes de corretude e I/O/recursos sem defeito funcional confirmado; lacuna de cobertura secundária multinível resolvida. Versões brutas corev4/filev3/indexv3 preservadas sem edição.
 - Verificação final:922 passaram,2 falharam,1 ignorado,59 desmarcados em143,82s sem estresse global; estresse próprio P3 passou separadamente. Não foram executados matriz experimental final, estresse global completo ou merge.
 - Issues#114/#115 criadas por pedido expresso de Gabriel e atribuídas a P6; reportam bulk-only e4096 B. Não foram editadas/fechadas issues antigas. #49/#53 e outras só podem fechar após adequar critérios dinâmicos; #51 ainda depende expected_height e#63 de fechamento/post-mortem/relatório.
+
+
+## Correção documental e conferência do item14 — 29/11/2026
+
+- Relatório capítulo2 substitui hipóteses históricas de ID8/fill90%/split-fusão por D01–D14; índice gerado agora lista73 cartões.16 testes do relatório passaram e1 foi ignorado (PDF opcional). Texto distingue seleção contra referência Python de joins contra SQLite e exige fechamento explícito dos cursores.
+- test_btree_input_limits.py:7 casos passaram, incluindo limites exatos/+1 de registro/separador/entrada secundária, recusa sem arquivo/I/O e preservação dos dados fonte. Sem alteração no código de produção. Item14 não precisa nova decisão; fontes D06/D07/D09/D10/D14 e P2 já definem as políticas.
+- Dois revisores independentes conferiram relatório e novos testes. Ajustadas duas precisões documentais e ampliadas fronteiras, sem defeito funcional encontrado. Segunda revisão confirmou7 testes de limites.
+- Rodada ampla coletada com os4 primeiros casos de limites:928 passaram,1 ignorado,59 desmarcados. Após ampliar para7 casos, o conjunto limites+relatório teve23 acertos/1 ignorado. Não somar as rodadas, pois há sobreposição. Sem rodada experimental final ou estresse global completo nesta etapa.
+- Alterações desta etapa NÃO commitadas, conforme pedido de Gabriel; PR113 remoto ainda corresponde a eaa2411. Depois do commit/push, atualizar descrição do PR com eliminação das duas falhas de relatório. Nenhuma mudança em contratos/Table/catálogo/bench/report.py ou estimadores dos colegas.
+- D15 não criada como cartão novo nesta etapa: a política de proteção foi acordada e encaminhada a P2 em#116, preservando a separação entre decisão no mapa e implementação pendente. Rever registro técnico quando a integração real de P2 estiver disponível, sem alegar correção já feita.
+
+
+## Organização dos guias — 29/11/2026
+
+- Guia ativo padronizado em docs/implementacao/P3_arvore_bplus.md, anteriormente P3_PLANO_ATUAL.md. Conteúdo vigente preservado, com título/navegação ajustados.
+- Guia antigo movido integralmente para docs/historico/P3_arvore_bplus.md; conteúdo byte a byte preservado na movimentação, inclusive aviso de superação. Links relativos para decisões continuam válidos pela mesma profundidade.
+- Referências ativas em decisões/código atualizadas. Menções históricas nos prompts e snapshots raw permanecem com os nomes originais. Não modificar raw para acompanhar renomeações.
