@@ -43,6 +43,11 @@ OPERATORS = {
 }
 
 
+# Argumentos que vão ao operador mas não à função de custo (arquitetura §7:
+# select_eq/select_range têm sort_ptrs, select_eq_cost/select_range_cost não).
+OPERATOR_ONLY_ARGS = frozenset({'sort_ptrs'})
+
+
 # Enunciado §6 / P6 §6.2: no mínimo 3 repetições, até a variação do TEMPO ficar < 5%,
 # no máximo 10. Os contadores de blocos têm de ser idênticos entre repetições.
 MIN_REPS, MAX_REPS, MAX_SPREAD = 3, 10, .05
@@ -129,7 +134,9 @@ def measure(eng, exp, rep=1, functions=None, expected=None):
     args = resolve(exp, eng)
     try:
         before = eng.snapshot()
-        est = cost_fn(eng, **args)          # ANTES da janela medida (P6 §6.1)
+        # sort_ptrs é só do operador: as assinaturas *_cost da arquitetura §7 não o recebem
+        # (o estimador da P4 assume fetch convencional; ver compare_cost).
+        est = cost_fn(eng, **{k: v for k, v in args.items() if k not in OPERATOR_ONLY_ARGS})
         if eng.snapshot() != before:
             row['note'] = 'cost_fn alterou contadores (avisar o dono); medição isolada por cold()'
     except NotApplicable as error:

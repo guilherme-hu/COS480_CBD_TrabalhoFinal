@@ -182,6 +182,30 @@ def test_operator_bug_is_recorded_not_fatal_unless_pins_leak():
         measure(eng, select_exp(), functions={'select_range': buggy_leak, 'select_range_cost': ok_cost})
 
 
+def test_sort_ptrs_goes_to_the_operator_but_not_to_the_cost_function():
+    # Achado da P4 (PR #108, PENDENCIAS_EXTERNAS): measure passava sort_ptrs também ao
+    # cost_fn, e select_range_cost (arquitetura §7) não tem esse parâmetro: todas as
+    # linhas _sorted/_unsorted saíam status=error com TypeError. O dublê de custo tem a
+    # assinatura exata da arquitetura, sem **kwargs, para o TypeError aparecer.
+    eng = FakeEngine()
+    side = Side('aluno', 'aluno__heap', 'cr', Path.SECONDARY, 'HEAP')
+    exp = select_exp(args=dict(table=side, column='cr', lo=None, hi=5.0, path=Path.SECONDARY,
+                               sort_ptrs=True), path='SECONDARY', sort_ptrs=True)
+    seen = {}
+
+    def cost(eng_, table, column, lo, hi, lo_inc=True, hi_inc=True, path=Path.SCAN):
+        return Cost(reads=3, formula='A6')
+
+    def op(eng_, table, column, lo, hi, lo_inc=True, hi_inc=True, path=Path.SCAN,
+           sort_ptrs=False, info=None):
+        seen['sort_ptrs'] = sort_ptrs
+        yield from ()
+
+    row = measure(eng, exp, functions={'select_range': op, 'select_range_cost': cost})
+    assert row['status'] == 'ok', row['note']
+    assert seen == {'sort_ptrs': True} and row['est.reads'] == 3
+
+
 def test_cost_fn_bug_is_recorded_like_operator_bug():
     # Revisão do PR #33: KeyError no cost_fn derrubava a rodada inteira, enquanto o
     # mesmo erro no operador virava status=error. As duas falhas são do dono do
@@ -442,3 +466,43 @@ def test_resume_drops_truncated_last_line_and_checks_header(tmp_path):
     bad.write_text('exp_id,rep\ne1,1\n')
     with pytest.raises(ValueError, match='cabeçalho'):
         load_previous(bad)
+
+
+# --- Issue #36, critério 1: a matriz bate com os operadores reais de P4/P5 ---------------
+# Os testes acima usam dublês. Estes importam de verdade cada operador e função de custo
+# que a matriz referencia e conferem, com inspect.signature().bind, que eles aceitam os
+# argumentos que measure() vai passar. Um parâmetro renomeado em cbd/exec (ex.: `build`
+# virar `build_side`) só apareceria como status=error no meio da rodada; aqui falha antes.
+# Pula sozinho enquanto o módulo de cbd/exec não existir (pytest.importorskip).
+
+@pytest.fixture(scope='module')
+def all_experiments(tmp_path_factory):
+    import json
+    from bench.build import prepare
+    from bench.matrix import factor_experiments, select_experiments
+    folder = tmp_path_factory.mktemp('wl36')
+    prepare(folder, Dataset(.002))
+    workload = json.loads((folder / 'workload.json').read_text())
+    return join_experiments() + select_experiments(workload) + factor_experiments(workload)
+
+
+def test_every_matrix_operator_is_mapped(all_experiments):
+    names = {e.op for e in all_experiments} | {e.cost_fn for e in all_experiments}
+    assert {n.removesuffix('_cost') for n in names} <= set(runmod.OPERATORS)
+    # cada operador tem a função de custo de mesmo nome (arquitetura §7)
+    assert all(e.cost_fn == f'{e.op}_cost' for e in all_experiments)
+
+
+@pytest.mark.parametrize('op', sorted(runmod.OPERATORS))
+def test_real_operator_accepts_matrix_args(op, all_experiments):
+    import inspect
+    pytest.importorskip(runmod.OPERATORS[op])
+    exps = [e for e in all_experiments if e.op == op]
+    assert exps, f'{op} está em OPERATORS mas a matriz não o usa'
+    operator, cost_fn = runmod.load_function(op), runmod.load_function(f'{op}_cost')
+    for exp in exps:
+        args = dict(exp.args)
+        # mesmo filtro de measure(): sort_ptrs vai ao operador, não à função de custo
+        cost_args = {k: v for k, v in args.items() if k not in runmod.OPERATOR_ONLY_ARGS}
+        inspect.signature(operator).bind('eng', **args, info={})
+        inspect.signature(cost_fn).bind('eng', **cost_args)

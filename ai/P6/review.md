@@ -389,3 +389,19 @@ Não verificável: as citações de livros (`refs/` não está no repositório).
   cursor") como se o cursor substituísse a declaração, sem abrir o código.
 - **Correção:** os três textos corrigidos e um comentário de correção na #83. O capítulo 2
   também passou a descrever a D-P1-12 revista (cursor dono), em vez de `pin(seq=True)`.
+
+## Achado da P4 no PR #108 — 27/11
+
+### `measure` passava `sort_ptrs` ao `cost_fn` (alto)
+- Onde: `bench/run.py`, `measure`: `cost_fn(eng, **args)` usava o mesmo dicionário do operador.
+- Errado: a arquitetura §7 dá `sort_ptrs` a `select_eq`/`select_range`, mas não a
+  `select_eq_cost`/`select_range_cost`. Com os estimadores reais da P4, toda linha
+  `select.*_sorted`/`_unsorted` sairia `status=error` (`TypeError`) e não teria medição.
+- **Como foi achado:** pela P4 (`ai/P4/PENDENCIAS_EXTERNAS.md`, PR #108), rodando o estimador
+  real. Os testes da bancada usavam dublês `cost(eng_, **kwargs)`, que aceitam qualquer
+  argumento e por isso escondiam o defeito.
+- **Correção:** `OPERATOR_ONLY_ARGS = {'sort_ptrs'}` é filtrado antes do `cost_fn`; teste com dublê
+  de assinatura exata (`test_sort_ptrs_goes_to_the_operator_but_not_to_the_cost_function`,
+  falha antes da correção). `compare_cost` ganhou o motivo "ponteiros ordenados por bloco" só
+  para medido < estimado com `sort_ptrs=True`, porque o estimador assume fetch convencional
+  (`test_sorted_pointers_explain_only_reading_less_than_the_estimate`).

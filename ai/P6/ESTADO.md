@@ -1,4 +1,13 @@
-# Estado da parte P6 — atualizado em 26/11
+# Estado da parte P6 — atualizado em 28/11
+
+**28/11:** P5 (hash join GRACE/bucket-join/prepartitioned e sort-merge) entrou no `main`
+em `d1e450c`, direto, sem PR. Na branch `p6/36-sort-ptrs-custo` (#36, parcial): `sort_ptrs`
+não vai mais à função de custo (`ef35608`) e o critério 1 tem teste
+(`test_every_matrix_operator_is_mapped`, `test_real_operator_accepts_matrix_args`): os 5
+operadores da matriz e suas `*_cost` importam e aceitam os argumentos passados por
+`measure()`. Os três joins preenchem `info['variant']` (critério 3). O teste de fumaça
+(critério 2) continua bloqueado: `bench.build --physical` para em `cbd.files.btree_file`
+(B+ da P3, #49/#51/#53). Suíte: 882 passaram e 2 pulados.
 
 **26/11:** P1 (#96–#98) e P2 até o hash primário (#99–#102) mesclados no `main`. Na branch
 `p6/90-estimador-codec` (#90, #94), o estimador do `base_stats.csv` usa o codec e a slotted
@@ -32,6 +41,9 @@ ser apagados.
   `summary.csv` (#11, #12, #13): `tests/test_run.py`.
 
 ## Em andamento
+- #36: critérios 1 e 3 prontos na branch `p6/36-sort-ptrs-custo`; faltam o teste de fumaça
+  com a pilha real (2), a checagem de "cost_fn alterou contadores" (4) e as divergências (5),
+  todos dependentes da carga física (B+ da P3).
 - #27 (fechamento): resumo das decisões (AGENTS §9.1) gravado no topo de
   `docs/decisoes/P6.md` em 20/11. Faltam o post-mortem e o ESTADO final, depois da rodada.
 - Nada pela metade.

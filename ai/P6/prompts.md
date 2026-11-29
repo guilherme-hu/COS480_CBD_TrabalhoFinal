@@ -281,3 +281,15 @@ Ferramenta: Claude Code, modelo Claude Opus 5.5.
    caiu de 1 962 para 1 664 blocos em 4 KB, e `inscricao` de 4 588 para 3 449. A queda vem
    também do INT de 4 B (D-P2-05 revista), não só dos 2 B por campo variável que a #90
    previa. Size checks seguem `ok` nos 3 blocos.
+
+9. Pedidos do usuário (27–28/11): "como estamos de PRs", "tem algo que eu possa fazer",
+   "da uma olhada se tem algo pra fazer agora" e "pode seguir". Ferramenta: Claude Code
+   (Claude Opus 5.5).
+
+   Resultado: nenhum PR aberto; a P5 subiu os joins direto no `main` (`d1e450c`, sem PR).
+   Com o `main` na branch da #36, conferido que os 5 operadores da matriz e as funções de
+   custo importam e aceitam os argumentos de `measure()`, e que os três joins preenchem
+   `variant`. Teste novo em `tests/test_run.py` para o critério 1 da #36, validado por
+   mutação (renomear `build` em `hash_join` faz o teste falhar). Carga física em escala
+   minúscula tentada: para em `cbd.files.btree_file` (P3), então o teste de fumaça segue
+   bloqueado.

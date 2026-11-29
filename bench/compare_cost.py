@@ -77,6 +77,11 @@ def reasons(row):
         out['writes'].append('páginas temporárias descartadas sem ir ao disco')
     # A estimativa por min/max só entra no custo de quem usa índice ou organização;
     # o SCAN lê b_r blocos qualquer que seja a distribuição.
+    # O estimador da P4 assume fetch convencional (1 bloco por ponteiro); com os ponteiros
+    # ordenados por bloco, registros do mesmo bloco saem de 1 leitura só (P4, sort_ptrs).
+    if (str(row.get('sort_ptrs', '')).lower() == 'true' and est_reads
+            and reads < est_reads and not close(reads, est_reads)):
+        out['reads'].append('ponteiros ordenados por bloco (estimativa assume fetch convencional)')
     if row.get('sel_type') == 'range_nonunique' and row.get('path') not in ('SCAN', '', None):
         out['reads'].append('distribuição não uniforme (estimativa por min/max)')
     # LIMITAÇÃO: nenhum contrato de P4/P5 define `height`/`expected_height` em `info`
