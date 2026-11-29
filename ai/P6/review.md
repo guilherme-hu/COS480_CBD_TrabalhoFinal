@@ -426,3 +426,15 @@ Não verificável: as citações de livros (`refs/` não está no repositório).
   (`test_load_physical_refuses_incremental_btree_before_creating_anything`) falhou com
   `NotApplicable: aluno__bt_dre: tabela com B+ é só leitura depois da carga`.
 - **Correção:** o plano inteiro é conferido antes de criar qualquer arquivo; `ValueError`.
+
+## Contagem da suíte inflada no PR #124 — 29/11 (autorrevisão)
+
+### Número de testes relatado com arquivos não versionados (baixo)
+- Onde: descrição do PR #124 e `ESTADO.md`/`prompts.md` da #114: "1 158 passaram".
+- Errado: a suíte rodou no diretório local, que tem 6 cópias não versionadas de testes da P4
+  (`tests/test_access 2.py` etc., duplicatas do Finder). O pytest coletou essas cópias. Na
+  árvore versionada são 1 036.
+- **Como foi achado:** a mesma suíte numa worktree limpa (#15) deu 1 041 com 5 testes novos;
+  `git status --untracked-files=all` mostrou as cópias.
+- **Correção:** números corrigidos nos registros; a partir daqui a suíte roda numa worktree
+  limpa. A descrição do PR #124 precisa da correção (escrita no GitHub, com o ok do integrante).

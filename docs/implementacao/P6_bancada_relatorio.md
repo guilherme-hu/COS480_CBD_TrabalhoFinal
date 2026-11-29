@@ -261,7 +261,7 @@ Linhas que nenhuma regra explique vão para a seção do relatório "diferenças
 
 ## 8. Testes de integração (`tests/integration/`)
 
-- `scale = 0.002`, `B = 4096`, `M = 8`: a matriz completa (todas as linhas) roda, **todas** as `valid` saem `True` e `pinned() == 0`.
+- `scale = 0.01`, `B = 4096`, `M = 8` (D-P6-14; em 0,002 o hash join nunca particiona): a matriz completa (todas as linhas) roda, **todas** as `valid` saem `True` (ou N/A justificado) e `pinned() == 0`. Arquivo: `tests/integration/test_bench_e2e.py`, ~21 s.
 - Reabrir a base com outra política funciona sem gerar de novo.
 - O gerador é determinístico (hash do conteúdo).
 - `run.py --resume` não duplica linhas.
