@@ -110,5 +110,9 @@ def lookup(side: JoinSide, value) -> Iterator[Record] | None:
 
 
 def fetch_cost(table: TableLike) -> float:
-    """Estima as leituras em blocos de um fetch sem reuso no buffer (§5.4)."""
-    return table.data.height if table.data.spec.org is Org.BTREE else 1
+    """Estima as leituras em blocos de um fetch sem reuso no buffer (§5.4).
+
+    D-P4-04: o ponteiro é um RID físico (bloco, slot) em heap, hash e B+
+    (D-P2-10, D-P3-04). O fetch da B+ vai direto à folha, sem descida.
+    """
+    return 1

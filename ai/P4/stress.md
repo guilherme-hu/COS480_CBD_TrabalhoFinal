@@ -37,6 +37,25 @@ Em uma execução diagnóstica a frio, os tempos dos três BNLs foram 0,032 s,
 1,376 s e 1,408 s na ordem da tabela. As contagens são o indicador primário.
 Para os casos ainda bloqueados, veja [pendências externas](PENDENCIAS_EXTERNAS.md).
 
+## B+ real e matriz completa, 29/11/2026
+
+Seleções a frio com a B+ do P3 (3.000 alunos, B=2048, área DATA de 128):
+
+| Caso | Antes | Depois | Medido |
+| :--- | ---: | ---: | ---: |
+| `dre` igualdade, B+ primária | 2 | 2 | 2 |
+| `dre` igualdade, B+ secundária | 3 | 4 | 4 |
+| `cr` faixa 50%, heap + B+ secundária | 1.509,5 | 869,5 | 844 (262 com `sort_ptrs`) |
+| `cr` faixa 50%, B+ em `dre` + B+ secundária | 3.009,5 | 869,5 | 833 (antes 833 com `sort_ptrs`; agora 261) |
+
+Matriz `bench.run --only all --default-policy` na base `scale=0.002` com
+carga física: 149 experimentos da P4 (seleções e nested-loop em a–e), 800
+execuções válidas contra o SQLite. Antes de D-P4-08, 16 INL ficavam fora de
+±15% (por exemplo 2.007 estimados contra 12 medidos); depois, nenhum, e nenhum
+INL lê mais que o estimado. Contraexemplos do revisor para o teto do INL
+(B+ NOT UNIQUE e hash de buckets desiguais, DATA de 3 a 128) estão em
+`test_inl_cost_is_an_upper_bound`.
+
 ## Registro histórico de 18/11/2026
 
 As dimensões, assinaturas e observações desta seção são da versão anterior

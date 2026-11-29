@@ -151,3 +151,16 @@ O registro de pendências foi conferido nas issues do grupo e ganhou um
 roteiro de aceite. O documento de decisões passou a ligar os cartões e as
 convenções de seleção aos testes que sustentam cada escolha. A publicação
 foi solicitada para a branch `p4/67-fechamento`.
+
+## 29/11/2026 — Pendências da P4 com a B+ real, Claude Code (Claude Opus 5.5)
+
+Sessão conduzida por Enzo (P5), a pedido de Raphael (P4).
+
+> Faça a parte pendente do p4, ele me disse para fazê-la, e escreva as decisões no md dele, não no meu.
+
+- Estado no início: dependências externas todas fechadas (#49, #53, #66, #36, #16, #14), mas `PENDENCIAS_EXTERNAS.md` e `ESTADO.md` parados em 26/11.
+- Branch `p4/59-btree-pendencias` a partir de `origin/main` 6830d68.
+- Seleções medidas a frio com a B+ real (3.000 alunos, B=2048): achados registrados em `review.md` antes das correções.
+- Decisões tomadas por delegação, a confirmar com Raphael: D-P4-04 (fetch de um bloco), D-P4-05 (página auxiliar na igualdade secundária), D-P4-06 (`sort_ptrs` sobre B+), D-P4-07 (modelo LRU no fetch secundário) e D-P4-08 (modelo LRU entre as buscas do INL).
+- Matriz completa da bancada na base pequena com carga física e `--default-policy`: resultados conferidos com o SQLite.
+- D-P4-08 mudou duas vezes na sessão: o modelo LRU por conjunto quebrava o teto exigido pelo teste do P2; a versão com teto por área passou, e o revisor de I/O mostrou que o custo médio de busca NOT UNIQUE (que já existia) também furava o teto. Dois revisores independentes (corretude e I/O; testes) rodaram; achados em `review.md`, todas as mutações não equivalentes que eles listaram passaram a ser detectadas.

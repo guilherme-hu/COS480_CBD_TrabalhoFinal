@@ -1,6 +1,18 @@
-# Estado da parte P4 — atualizado em 26/11/2026
+# Estado da parte P4 — atualizado em 29/11/2026
 
 ## Pronto (com teste que prova)
+
+- **29/11, branch `p4/59-btree-pendencias` sobre `origin/main` 6830d68.**
+  Pendências fechadas por Enzo (P5) a pedido de Raphael, com Claude Code.
+  B+ real do P3 integrada às seleções e ao INL. Decisões D-P4-04 a D-P4-08,
+  tomadas por delegação e a confirmar com Raphael. Suíte completa: **1.097
+  passaram, 2 ignorados**. Matriz completa na base pequena com carga física:
+  149 experimentos da P4, 831 execuções válidas contra o SQLite, nested-loop
+  em a–e, nenhum INL acima do estimado e nenhum experimento fora de ±15%.
+- #54. `test_access_with_real_btree` passa com a B+ do P3.
+- #59. `test_p4_real_btree_selections_cost_and_sort_ptrs`: igualdade em `dre`
+  pela B+ primária 2 = 2 e pela secundária 4 = 4; faixa de 50% em `cr` dentro
+  de ±10% sobre heap e sobre B+; `sort_ptrs` sobre B+ reduz de 833 para 261.
 
 - `p4/67-fechamento` incorpora `origin/main` `3d0eb70`. P1 e os arquivos
   heap, temporários, catálogo e hash de P2 já estão disponíveis. O único
@@ -41,31 +53,28 @@
 
 ## Falta
 
-- P3. Rodar os casos com B+ primária e secundária, incluindo a orientação
-  restante da configuração d e a configuração e das junções.
-- P5. Rodar o sort-merge usando os fluxos da P4.
-- P6. Alinhar `sort_ptrs` nos estimadores, executar a cobertura BNL na
-  matriz a–e e rodar a bateria física nas combinações reais de tamanho.
-- Grupo. Aceite da #67 na `main` e consolidação do post-mortem (#72).
-  Donos, issues e verificações estão em [Pendências externas](PENDENCIAS_EXTERNAS.md).
+- Raphael confirmar (ou rever) D-P4-04 a D-P4-08 e aceitar o PR desta branch.
+- Rodada física em escala completa, que é da P6 (#20).
+- O post-mortem do grupo (#72) incorpora o da P4.
+  Ver [Pendências externas](PENDENCIAS_EXTERNAS.md).
 
 ## Requisitos do enunciado cobertos
 
 | Enunciado § | Onde está | Teste que prova |
 | :--- | :--- | :--- |
-| §5.1 Leitura das entradas e buscas diretas | `cbd/exec/access.py` | `test_access_paths` e `test_access_with_real_heap_and_hash`. B+ físico aguarda P3. |
+| §5.1 Leitura das entradas e buscas diretas | `cbd/exec/access.py` | `test_access_paths`, `test_access_with_real_heap_and_hash` e `test_access_with_real_btree`. |
 | §5.1 Nested-loop em blocos e indexado | `cbd/exec/nested_loop.py` | `test_bnl_exact_cost`, `test_bnl_flooding`, `test_inl_real_index_counts_and_agrees_with_block` e `test_p4_nested_loop_through_the_bench_with_available_storage`. |
 | §5.1 Orientação e consultas mestre-detalhe | `cbd/exec/nested_loop.py`, `bench/workload.py`, `bench/matrix.py` | `test_outer_choice_and_cost_use_the_same_plan` prova a escolha, e a integração com a bancada cobre as três consultas lógicas e orientações forçadas. A base pequena serve para integração, e a campanha de tamanhos físicos aguarda P6. |
-| §5.1 Ordenação externa para sort-merge | `cbd/exec/external_sort.py` | `test_external_sort_with_real_storage` mede I/O e `test_external_sort_interleaves_two_real_work_streams` prova que dois fluxos cabem na área WORK real. Consumidor P5 pendente. |
-| §5.2 Igualdade em `dre` e faixa em `cr`, caminhos a–c | `cbd/exec/selection.py` e `bench/matrix.py` | `test_p4_heap_and_primary_hash_selections_through_the_bench`, `test_p4_secondary_hash_selection_against_sqlite` e a matriz unitária. Faixas B+ e argumentos da bancada pendentes. |
+| §5.1 Ordenação externa para sort-merge | `cbd/exec/external_sort.py` | `test_external_sort_with_real_storage` mede I/O e `test_external_sort_interleaves_two_real_work_streams` prova que dois fluxos cabem na área WORK real. Consumido pelo sort-merge da P5 (#66). |
+| §5.2 Igualdade em `dre` e faixa em `cr`, caminhos a–c | `cbd/exec/selection.py` e `bench/matrix.py` | `test_p4_heap_and_primary_hash_selections_through_the_bench`, `test_p4_secondary_hash_selection_against_sqlite`, `test_p4_real_btree_selections_cost_and_sort_ptrs` (B+ real, 1% e 50%) e a matriz completa da bancada. |
 | §5 Comparação com referência | `bench/sqlite_ref.py`, `bench/run.py` e testes P4 de integração e estresse | `test_p4_bnl_stress_physical` compara as tuplas inteiras e a assinatura, e `test_p4_sort_stress_physical` compara a ordenação. A bancada valida contagem e assinatura de chaves. |
 | §7.2.3 Bruto, revisão e estresse | `ai/P4/raw/`, `ai/P4/stress.md` e `ai/P4/post_mortem.md` | `test_p4_historical_bnl_extra_pass` comprova uma varredura a menos. `test_p4_bnl_stress_physical` mede os três BNLs e `test_p4_sort_stress_physical` mede o sort. |
 
 ## Desvios ou dúvidas sobre o contrato
 
-- `bench.run.measure` passa `sort_ptrs` aos estimadores nas linhas
-  secundárias, mas o contrato reserva o parâmetro aos operadores. A
-  igualdade secundária real reproduz `TypeError` pela bancada. Tratar em #36.
+- Resolvido pela P6 na #36: a bancada não passa mais `sort_ptrs` aos
+  estimadores. As linhas com `sort_ptrs=True` mostram o estimado do caminho
+  sem ordenação.
 - A interpretação de índice secundário clustering ficou registrada em
   D-P6-09. Os testes físicos da interpretação ainda exigem a B+ secundária.
 
@@ -82,3 +91,9 @@
 
 Nenhuma adotada na integração. Permanecem as escolhas registradas em
 [Decisões da P4](../../docs/decisoes/P4.md).
+
+D-P4-04 a D-P4-08 (29/11) foram tomadas por delegação, sem debate com
+Raphael. Estão marcadas como decididas porque as contagens as sustentam, mas
+ele deve revê-las antes da apresentação, em especial D-P4-08 (teto por área
+do buffer no INL), que mudou de versão depois que a suíte mostrou o teste do
+P2 falhando com a primeira.

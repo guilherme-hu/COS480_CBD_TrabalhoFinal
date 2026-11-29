@@ -9,7 +9,7 @@ from datetime import date
 from itertools import islice
 from math import ceil
 
-from cbd.contracts import BufferFullError, Cost, IndexKind, JoinSide, NotApplicable, Org, Path
+from cbd.contracts import BufferFullError, Cost, IndexKind, JoinSide, NotApplicable, Org, PageType, Path
 from cbd.exec.access import can_lookup, fetch_cost, lookup, read_all
 
 
@@ -82,7 +82,9 @@ def _primary_range(side, lo, hi, lo_inc, hi_inc):
 
 
 def _can_sort_ptrs(side, requested):
-    return requested and side.path is Path.SECONDARY and side.table.data.spec.org is not Org.BTREE
+    # D-P4-06: a B+ do P3 também devolve RID físico (D-P3-04), então ordenar
+    # os ponteiros por (bloco, slot) agrupa os acessos à mesma folha.
+    return requested and side.path is Path.SECONDARY
 
 
 def _fetch(eng, data, pointers, sort_ptrs):
@@ -161,6 +163,75 @@ def _bucket(stats):
     return 1 + stats["overflow_blocks"] / max(1, stats["buckets"])
 
 
+def _lru_misses(n, pages, frames):
+    """Faltas de n acessos aleatórios a `pages` páginas com `frames` quadros LRU.
+
+    D-P4-07: modelo de referências independentes (o mesmo da D-P5-17). As
+    primeiras min(n, pages) leituras são obrigatórias; depois, a chance de
+    acerto é frames/pages. Se cabe, cada página é lida uma vez; se é muito
+    maior que o buffer, quase todo acesso vira leitura.
+    """
+    if n <= 0 or pages <= 0:
+        return 0
+    first = min(n, pages)
+    if pages <= frames:
+        return first
+    return first + (n - first) * (1 - frames / pages)
+
+
+def _data_pages(table):
+    """Páginas do arquivo de dados que um fetch por RID pode ler."""
+    data = table.data.stats()
+    if table.data.spec.org is Org.BTREE:
+        return data["leaf_blocks"]        # internos ficam na área INDEX
+    return data["blocks"] - data["meta_blocks"]
+
+
+def _fetch_reads(eng, table, accesses):
+    """Leituras de `accesses` fetches aleatórios no arquivo de dados.
+
+    D-P4-07: sem `eng`, o pior caso do livro (um bloco por ponteiro). Com
+    `eng`, o modelo LRU de `_lru_misses` sobre as páginas de dados e os
+    quadros da área DATA.
+    """
+    reads = accesses * fetch_cost(table)
+    bp = getattr(eng, "bp", None)
+    if bp is None or getattr(table.data, "stats", None) is None:
+        return reads, "sem reuso"
+    pages, frames = _data_pages(table), bp.capacity(PageType.DATA)
+    return _lru_misses(reads, pages, frames), f"LRU: {pages} páginas, {frames} quadros"
+
+
+def _eq_parts(table, column, path):
+    """Teto de acessos por busca de igualdade, por conjunto de páginas.
+
+    D-P4-08: devolve [(acessos por busca, páginas do conjunto, área)] para o
+    INL. São tetos, não médias: na B+ NOT UNIQUE, a busca pode ler uma folha a
+    mais quando o grupo cruza folhas e para confirmar o fim do grupo; no hash,
+    vale a cadeia mais longa. Só estatísticas, nenhum I/O.
+    """
+    stats = table.stats()
+    unique = table.schema.get(column).unique
+    distinct = max(1, stats.distinct.get(column, 0))
+    matches = min(1, stats.n_records) if unique else stats.n_records / distinct
+    data = table.data.stats()
+    if path is Path.PRIMARY:
+        if table.data.spec.org is Org.HASH:
+            longest = 1 + data.get("max_chain", data["overflow_blocks"])
+            return [(longest, data["blocks"] - data["meta_blocks"], PageType.DATA)]
+        leaves = 1 if unique else _result_leaves(matches, stats.bfr) + 1
+        upper = max(0, _depth(data) - 1)
+        return [(upper, data.get("internal_blocks", upper), PageType.INDEX),
+                (leaves, data["leaf_blocks"], PageType.DATA)]
+    index = table.indexes[column].stats()
+    if table.indexes[column].spec.kind is IndexKind.HASH:
+        index_reads = 1 + index.get("max_chain", index["overflow_blocks"])
+    else:
+        index_reads = select_eq_cost(None, table, column, object(), path).reads - matches * fetch_cost(table)
+    return [(index_reads, index["blocks"] - index["meta_blocks"], PageType.INDEX),
+            (matches * fetch_cost(table), _data_pages(table), PageType.DATA)]
+
+
 def _result_leaves(matches, bfr):
     return max(1, ceil(matches / bfr)) if bfr > 0 else 1
 
@@ -189,7 +260,10 @@ def _range_share(stats, column, lo, hi, lo_inc, hi_inc):
 
 
 def select_eq_cost(eng, table, column, value, path):
-    """Estima leituras em blocos para igualdade sem reuso entre buscas."""
+    """Estima leituras em blocos para igualdade sem reuso entre buscas.
+
+    No secundário, os fetches seguem D-P4-07 (reuso no buffer quando há `eng`).
+    """
     _, variant = _access(table, column, path)
     if value is None:
         return Cost(0, seeks=0, formula="Igualdade com NULL não lê blocos")
@@ -221,10 +295,13 @@ def select_eq_cost(eng, table, column, value, path):
     if variant == "secondary-hash":
         index_reads = _bucket(index_stats)
     else:
-        index_reads = _depth(index_stats) + index_stats["overflow_blocks"] / distinct
-    fetch = fetch_cost(table)
-    reads = index_reads + matches * fetch
-    return Cost(reads, seeks=reads, formula=f"A4: índice {index_reads:g} + {matches:g} × fetch {fetch:g}")
+        # D-P4-05: os RIDs de cada chave ficam em páginas auxiliares (D-P3-08);
+        # uma busca com resultado lê ao menos uma delas.
+        aux = index_stats["overflow_blocks"]
+        index_reads = _depth(index_stats) + (max(1, ceil(aux / distinct)) if aux else 0)
+    fetches, model = _fetch_reads(eng, table, matches)
+    reads = index_reads + fetches
+    return Cost(reads, seeks=reads, formula=f"A4: índice {index_reads:g} + {fetches:g} fetches ({matches:g} ponteiros; {model})")
 
 
 def select_range_cost(eng, table, column, lo, hi, lo_inc=True, hi_inc=True, path=Path.SCAN):
@@ -247,7 +324,7 @@ def select_range_cost(eng, table, column, lo, hi, lo_inc=True, hi_inc=True, path
     depth = _depth(index_stats)
     leaves = max(1, ceil(index_stats["leaf_blocks"] * share))
     postings = index_stats["overflow_blocks"] * share
-    fetch = fetch_cost(table)
-    return Cost(depth - 1 + leaves + postings + matches * fetch, seeks=depth + postings + matches * fetch,
+    fetches, model = _fetch_reads(eng, table, matches)
+    return Cost(depth - 1 + leaves + postings + fetches, seeks=depth + postings + fetches,
                 formula=f"A6: {depth} - 1 + {leaves} folhas + {postings:g} blocos de ponteiros"
-                        f" + {matches:g} × fetch {fetch:g}")
+                        f" + {fetches:g} fetches ({matches:g} ponteiros; {model})")

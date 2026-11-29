@@ -32,6 +32,11 @@ de nested-loop também foi executado no estresse e permanece preservado.
 | Estimativa hash contava mais páginas que o máximo da cadeia. | Modelo de custo | Um bucket e dois overflows produziram estimativa de cinco leituras. | Limitar a estimativa a `1 + overflow_blocks`. | `test_hash_eq_cost_respects_the_largest_possible_chain` |
 | BNL arredondava duas vezes e a estimativa ignorava o teto em registros. | I/O e memória | 501 registros em 62 páginas abriam lote extra. Outro teste exigia quatro passadas em vez de três previstas. | Calcular o teto em inteiros e incluir o limite em registros no custo. | `test_p4_historical_bnl_extra_pass`, `test_block_cost_accounts_for_rounded_record_limit` |
 | Sort falhava na validação e deixava cursor já aberto. | Liberação de recursos | Testes consumiram uma linha, então passaram chave ou orçamento inválidos. | Validar dentro do contexto de fechamento do cursor. | `test_external_sort_validation_closes_started_input` |
+| Fetch em B+ cobrado pela altura; o RID do P3 é físico (29/11). | Modelo de custo | Revisão da P5 e medição com a B+ real: 833 leituras para 1.500 ponteiros | D-P4-04: um bloco por fetch | `test_fetch_cost_uses_storage_layout` |
+| Igualdade pela B+ secundária sem a página auxiliar de RIDs (29/11). | Modelo de custo | Medição com a B+ real: 3 estimados, 4 medidos | D-P4-05 | `test_eq_parts_secondary_btree_aux_pages_and_areas` e o teste físico |
+| `sort_ptrs` desligado sobre B+ por supor ponteiro lógico (29/11). | Contrato entre camadas | Medição: 833 com e sem ordenação | D-P4-06 | `test_btree_rids_are_sorted_like_heap` |
+| INL e fetch secundário sem reuso no buffer; primeira correção quebrava o teto (29/11). | Modelo de custo | Matriz da bancada (2.007 × 12) e teste do P2 (50 × 46,9) | D-P4-07 e D-P4-08, teto por área | `test_inl_cost_is_an_upper_bound` e testes unitários de `_inl_inner_reads` |
+| Custo médio usado como teto no INL com interno NOT UNIQUE (29/11, já existia). | Modelo de custo | Revisor independente: 410 × 461 (B+) e 2.602 × 2.854 (hash) | Folha a mais e cadeia máxima no teto | `test_inl_cost_is_an_upper_bound` |
 
 Mais detalhes, incluindo lacunas encontradas por mutação, em [review.md](review.md).
 
@@ -71,13 +76,16 @@ e as contagens completas estão em [stress.md](stress.md).
 | BNL com 501 registros em 62 páginas | 63 leituras | Histórico fez duas passadas e revisado uma. Contando blocos sem reuso, a execução histórica corresponderia a 64 leituras. | Caso de regressão lógica |
 | Sort de 150 blocos, `M = 3` | 1.050 leituras e 900 gravações | 75 runs, seis fusões e 600 registros ordenados como no SQLite. | 1.050 leituras e 900 gravações |
 | BNL em cinco frames DATA | 21 leituras sem reuso | As políticas usam a mesma orientação e as mesmas tuplas. | LRU 21, MRU 17 |
-| INL com hash secundário | Cinco leituras sem reuso | A segunda busca repete a mesma chave. | Três leituras, pois índice e heap ainda estão no buffer |
+| INL com hash secundário | Cinco leituras sem reuso; três com D-P4-08 | A segunda busca repete a mesma chave. | Três leituras, pois índice e heap ainda estão no buffer |
+| Igualdade em `dre`, B+ primária e secundária (29/11) | 2 e 4 | 3.000 alunos, B=2048 | 2 e 4 |
+| Faixa de 50% em `cr` pela B+ secundária (29/11) | 869,5 (modelo LRU) | heap e B+ como arquivo de dados | 844 e 833; com `sort_ptrs`, 262 e 261 |
+| Matriz completa, base pequena com B+ real (29/11) | 149 experimentos | 800 execuções válidas contra o SQLite | nenhum fora de ±15%; nenhum INL acima do estimado |
 
 O número de passadas é observável sem disco real. Uma diferença física
 também pode vir do buffer, como reuso de páginas ou temporários descartados
 antes da gravação, ou da ocupação dos blocos após ordenar registros variáveis.
-Os casos B+ e a rodada completa do grupo permanecem em
-[pendências externas](PENDENCIAS_EXTERNAS.md).
+Os casos B+ foram medidos em 29/11; a rodada completa em escala é da P6.
+Ver [pendências externas](PENDENCIAS_EXTERNAS.md).
 
 ## Decisões que mudaríamos hoje
 
@@ -88,7 +96,11 @@ Os casos B+ e a rodada completa do grupo permanecem em
   permitem conferir o desvio na bancada.
 - Antes de variar `sort_ptrs` na matriz, exercitaríamos os argumentos
   reais da bancada com o estimador para detectar a diferença de contrato.
-  O alinhamento segue com P6 na #36.
+  O alinhamento foi feito pela P6 na #36.
+- Mediríamos cedo o reuso do buffer no INL: a fórmula do livro, `b + n·c`,
+  chegou a 2.007 estimados contra 12 medidos com a B+ real. E trataríamos o
+  custo de uma busca NOT UNIQUE como média ou teto de forma explícita, porque
+  misturar os dois quebrou a promessa de teto do INL.
 
 ## Lições sobre usar IA nesta parte
 
