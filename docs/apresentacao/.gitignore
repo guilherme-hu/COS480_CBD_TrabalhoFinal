@@ -1,7 +1,7 @@
-docs/apresentacao/versoes/
-docs/apresentacao/**/*.aux
-docs/apresentacao/**/*.log
-docs/apresentacao/**/*.nav
-docs/apresentacao/**/*.out
-docs/apresentacao/**/*.snm
-docs/apresentacao/**/*.toc
+versoes/
+*.aux
+*.log
+*.nav
+*.out
+*.snm
+*.toc
