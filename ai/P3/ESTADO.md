@@ -1,5 +1,12 @@
 # Estado da parte P3 — atualizado em 28/11/2026
 
+## Estado executável atual — prevalece sobre o histórico abaixo
+
+- Commit D12: c2684c4, separado do código. D09–D12 implementadas quanto a formatos/persistência/construção: create/open/bulk/close primário e secundário, scan primário, leitura privada de grupos; quatro níveis, caudas e falhas com P1 real. API pública ainda parcial; não anunciar integração pronta.
+- Sem insert/delete/reorganize dinâmicos. Recusa direta NotApplicable antes de I/O; Table/P2 não alterado, conforme prioridade de Gabriel. Stats/search/range/fetch públicos e expected_height ainda L05.
+- Próximo bloqueio concreto: Catalog.load_table conclui a construção e falha no analyze→stats. Depois faltam os acessos de P4/P5. D12 fecha construção/memória, não essas APIs.
+- Testes atuais e PR/issues: ver fechamento desta etapa no fim. Logs antigos abaixo são históricos e não significam que create/open ainda estejam ausentes.
+
 ## Pronto
 
 - Branch local `p3/44-btree-bulk-loading` criada sobre `baae948`; comparação pelo conector GitHub confirmou que esse commit coincidia com `main` no início da sessão.
@@ -35,12 +42,12 @@
 
 | Enunciado § | Onde está | Teste/prova |
 | :--- | :--- | :--- |
-| §3.4.4 e justificativa §7.2.2.a | `docs/decisoes/P3.md`, D-P3-01 | Escolha documentada; bulk loading ainda não implementado |
+| §3.4.4 e justificativa §7.2.2.a | D01/D12 e build_parents/bulk_load | test_btree_build: carga primária/secundária, níveis, reabertura e recursos |
 | §3.4.1 | `docs/decisoes/P3.md`, D-P3-02 | Codec usa um campo; não há árvore pública funcional |
 | §3 / parte de §3.4.2: duplicatas da primária | D-P3-03/05/07 e `btree_node.py` | `test_btree_node.py` prova prefixo e comparação; `test_btree_partial.py` preserva duplicatas em folhas de teste |
 | Parte de §3.4.2: internos/fan-out | D-P3-06 e `_InternalPage` | Bytes literais k4/8/12, nós cheios e roteamento; construção permanece pendente |
 | Referências físicas e parte dos acessos §5 | D-P3-04, `_fetch_primary`, `_descend` | Fetch frio = 1 folha; altura3 = 2 internos + 1 folha nos testes isolados |
-| §3.4.3, §4.2 e acessos públicos §5 | Pendentes | Sem alegação de construção, secundário ou integração completos |
+| §3.4.3 e representação §4.2 | D08–D12 e builders | test_btree_build: mínimos/caudas/grupos reais; acessos públicos §5 continuam pendentes |
 | §6.1.1 manutenção | Limitação do recorte registrada em D-P3-01 | Sem alegação de manutenção dinâmica implementada |
 
 ## Desvios ou dúvidas sobre o contrato
@@ -131,3 +138,11 @@
 - Falha ordinária em carga iniciada vazia: liberar e recriar apenas arquivo próprio vazio; se limpeza falhar, invalidar objeto/informar falhas. Sem atomicidade de catálogo/múltiplos índices/crash. L05 permanece aberta.
 - Código continua parcial: nenhum builder/create/open público novo, contrato/teste/raw alterado; sem stage/commit. A ordenação upstream de P2 continua materializando entrada em RAM.
 - Verificação documental: revisão independente de recursos sem achados materiais; revisão de fontes detectou meta primária DATA divergindo da arquitetura. Corrigida para INDEX, preservando contrato comum; fontes bottom-up e escolhas locais conferidas. Links locais e diff verificados; sem novos testes de execução porque esta entrega altera só documentação.
+
+## Segunda implementação parcial D09–D12 — 28/11/2026
+
+- Formatos/ciclo de vida/bulk/scan e grupos implementados conforme plano §9. Consulta pública/stats/altura estimada ainda L05; PR deve permanecer rascunho.
+- Testes P3:67 passaram, incluindo estresse seed120926; revisão independente por dois revisores. Defeito de abertura compartilhada reproduzido com teste que falhava e corrigido; agora tentativa incompatível preserva objeto original.
+- Verificações de camadas e git diff --check sem violações nos componentes P3; rawv1 intocado, rawv2 preserva primeira geração antes da correção.
+- Suíte ampla executada durante esta etapa:772 passaram,3 falharam,1 ignorado,57 desmarcados (sem stress). Falhas: integração real B+ agora para em stats L05, e dois testes de relatório já limitados pelo formato histórico dos cartões P3. Rodada completa incluindo estresse foi interrompida sem resultado conclusivo; não declarar suíte verde.
+- Main remoto avançou para d1e450c, com P5; incorporar à branch antes do PR e validar novamente os consumidores. Não considerar raw/listas de testes como prova de que seleção/junção B+ já funcionam.

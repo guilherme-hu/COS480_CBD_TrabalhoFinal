@@ -1,13 +1,15 @@
-"""Formatos locais da B+ (P3), sem acesso a disco ou escolha de preenchimento.
+"""Formatos locais da B+ (P3), sem acesso a disco.
 
 D-P3-04/05/06/07: RID físico, desempate u32, internos compactos e folhas P2.
 SKS §§14.3.1/14.3.5/14.4.1; docs/decisoes/P3.md e P3_PLANO_ATUAL.md §4.
 Helpers privados: operam numa página já fixada; o chamador faz dirty/unpin.
-Não são uma árvore persistente: metadados, carga e validação pública estão abertos.
+Inclui metadados D10 e entrada secundária D09. A construção reside no core;
+API pública final de consultas/referências e estatísticas continua L05.
 """
 import struct
+from dataclasses import dataclass
 
-from cbd.contracts import RID, RecordTooLarge
+from cbd.contracts import FType, RID, RecordTooLarge
 from cbd.records.codec import RecordCodec, encode_key, key_size
 from cbd.records.slotted_page import SlottedPage
 
@@ -15,6 +17,119 @@ _COUNT = struct.Struct("<H")
 _BLOCK = struct.Struct("<I")
 _RID = struct.Struct("<IH")
 _ID = struct.Struct(">I")
+
+# D-P3-10: códigos privados, independentes da ordem/valor textual do Enum P2.
+_KEY_TYPES = {FType.INT: 1, FType.FLOAT: 2, FType.DATE: 3,
+              FType.CHAR: 4, FType.VARCHAR: 5}
+_META_PRIMARY = struct.Struct("<4sBHBHIHIIII")
+_META_SECONDARY = struct.Struct("<4sBHBHIHIIIIII")
+
+
+@dataclass
+class _TreeMeta:
+    """Bloco1 BPT1, D-P3-10; somente bytes e coerência local, sem I/O."""
+
+    profile: int
+    key_idx: int
+    key_type: int
+    key_size: int
+    root: int = 0
+    height: int = 0
+    first_leaf: int = 0
+    n_leaf_pages: int = 0
+    n_internal_pages: int = 0
+    n_leaf_entries: int = 0
+    n_aux_pages: int = 0
+    n_references: int = 0
+
+    @classmethod
+    def context(cls, profile, schema, field):
+        """Traduz Field/esquema de P2, sem novos códigos no catálogo."""
+        width = key_size(field)
+        return cls(profile, schema.idx(field.name), _KEY_TYPES[field.ftype], width)
+
+    def validate(self):
+        """ValueError para domínio/coerência incompatíveis, sem truncar inteiros."""
+        if self.profile not in (1, 2, 3) or self.key_type not in _KEY_TYPES.values():
+            raise ValueError("perfil/tipo BPT1 inválido")
+        for name in ("key_idx", "key_size", "height"):
+            value = getattr(self, name)
+            if not isinstance(value, int) or not 0 <= value <= 0xFFFF:
+                raise ValueError(f"{name} fora de u16")
+        for name in ("root", "first_leaf", "n_leaf_pages", "n_internal_pages",
+                     "n_leaf_entries", "n_aux_pages", "n_references"):
+            value = getattr(self, name)
+            if not isinstance(value, int) or not 0 <= value <= 0xFFFFFFFF:
+                raise ValueError(f"{name} fora de u32")
+        if self.key_size == 0:
+            raise ValueError("chave BPT1 vazia")
+        if self.profile != 3 and (self.n_aux_pages or self.n_references):
+            raise ValueError("primária sem auxiliares/referências")
+        if self.n_leaf_entries == 0:
+            if any((self.root, self.height, self.first_leaf, self.n_leaf_pages,
+                    self.n_internal_pages, self.n_aux_pages, self.n_references)):
+                raise ValueError("árvore vazia BPT1 incoerente")
+            return
+        if self.root < 2 or self.first_leaf < 2 or not self.height or not self.n_leaf_pages:
+            raise ValueError("árvore não vazia BPT1 incoerente")
+        if self.height == 1:
+            if self.root != self.first_leaf or self.n_leaf_pages != 1 or self.n_internal_pages:
+                raise ValueError("raiz folha BPT1 incoerente")
+        elif not self.n_internal_pages or self.root == self.first_leaf:
+            raise ValueError("raiz interna BPT1 incoerente")
+        if self.profile == 3 and (not self.n_aux_pages or self.n_references < self.n_leaf_entries):
+            raise ValueError("grupos secundários BPT1 incoerentes")
+
+    def encode(self):
+        self.validate()
+        values = (b"BPT1", self.profile, self.key_idx, self.key_type, self.key_size,
+                  self.root, self.height, self.first_leaf, self.n_leaf_pages,
+                  self.n_internal_pages, self.n_leaf_entries)
+        if self.profile == 3:
+            return _META_SECONDARY.pack(*values, self.n_aux_pages, self.n_references)
+        return _META_PRIMARY.pack(*values)
+
+    @classmethod
+    def decode(cls, raw, expected):
+        """Conferir prefixo/contexto antes de interpretar o perfil do arquivo."""
+        fmt = _META_SECONDARY if expected.profile == 3 else _META_PRIMARY
+        if len(raw) < fmt.size:
+            raise ValueError("cabeçalho BPT1 truncado")
+        values = fmt.unpack_from(raw)
+        if values[:5] != (b"BPT1", expected.profile, expected.key_idx,
+                          expected.key_type, expected.key_size):
+            raise ValueError("cabeçalho BPT1 incompatível com perfil/chave do catálogo")
+        result = cls(*values[1:])
+        result.validate()
+        return result
+
+
+class _SecondaryEntries:
+    """D-P3-08/09: chave K + quantidade u32 LE + início (bloco,slot)."""
+
+    def __init__(self, field):
+        self.field, self.k = field, key_size(field)
+        self.size = self.k + 10
+
+    def encode(self, key, count, start):
+        if len(key) != self.k or not 1 <= count <= 0xFFFFFFFF:
+            raise ValueError("chave/quantidade secundária inválida")
+        if start.block < 2:
+            raise ValueError("início auxiliar inválido")
+        return key + _BLOCK.pack(count) + _encode_rid(start)
+
+    def decode(self, raw):
+        if len(raw) != self.size:
+            raise ValueError("entrada secundária com tamanho inválido")
+        key = bytes(raw[:self.k])
+        count = _BLOCK.unpack_from(raw, self.k)[0]
+        start = _decode_rid(raw[self.k + 4:])
+        if not count or start.block < 2:
+            raise ValueError("grupo secundário inválido")
+        return key, count, start
+
+    def order_key(self, raw):
+        return self.decode(raw)[0]
 
 
 def _encode_rid(ptr):
@@ -112,7 +227,7 @@ class _PrimaryEntries:
     """Codec das entradas primárias UNIQUE/NOT UNIQUE, sem novo formato P2.
 
     Não atribui IDs nem ordena/corta páginas. A carga futura fornece o contador
-    global desde 1 (D-P3-05); preenchimento/últimos grupos permanecem L03.
+    global desde 1 (D-P3-05); preenchimento/últimos grupos são D11 no core.
     """
 
     def __init__(self, schema, field_name, unique, block_size):

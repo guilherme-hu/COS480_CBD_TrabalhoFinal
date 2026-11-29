@@ -60,3 +60,14 @@
 - **Achado confirmado antes da correção (médio):** rascunho D12/plano §4.7 atribuía meta da B+ primária à DATA por analogia com heap/hash P2. Arquitetura §3.3 já atribui meta/internos B+ à INDEX. Requisitar bloco residente com outra área causa ValueError em P1. Revisão independente de fontes encontrou a divergência; conferida na tabela real.
 - **Correção planejada:** manter convenção compartilhada INDEX para meta B+ primária, DATA apenas folhas; ajustar cartão/plano e registro correspondente. Sem alterar arquitetura/P1 ou inventar outro contrato.
 - **Resultado:** cartão/plano alinhados com arquitetura: meta/internos primários INDEX, folhas DATA. Sem alteração de contrato ou código; comparação documental resolve o achado. Revisão de recursos não identificou defeito material no algoritmo proposto.
+
+## 28/11/2026 — Implementação D09–D12: teste de pico de pins
+
+- **Achado antes da correção:** teste novo exigia pico exatamente2 com350 folhas e F11. As caudas9 e10 já satisfazem mínimo6; o caso usa legitimamente um pin. O teste falhou (1 falha/17 acertos), sem evidenciar violação do limite de dois pins.
+- **Correção planejada:** usar342 folhas, cauda1, que exige reparar o par interno11/1 em6/6. Manter asserts de pico<=2 em todas as chamadas e pico==2 para provar execução da correção.
+
+## 28/11/2026 — Implementação D09–D12: abertura rejeitada fecha objeto válido
+
+- **Achado confirmado antes da correção (médio):** _TreeStorage.open chama close_file ao falhar, embora FileManager.open possa reutilizar fid de árvore ainda aberta. Criar UNIQUE, carregar, tentar open mesmo nome NOT UNIQUE e consultar árvore original produz KeyError de fid fechado. Os dois revisores independentes reproduziram.
+- **Correção planejada:** conferir pelos serviços públicos de P1 se o nome já está aberto e fechar na falha somente um descritor adquirido pela tentativa; validar também is_open ao exigir objeto aberto. Acrescentar regressão que mantém o primeiro objeto vivo.
+- **Regressão de abertura:** teste adicional falhou antes da correção por fid fechado; correção por APIs públicas de P1 preserva descritor pré-existente e valida is_open. Revisor confirmou a correção.67 testes P3, incluindo novo estresse, passaram.

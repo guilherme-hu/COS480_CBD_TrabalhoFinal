@@ -156,31 +156,17 @@ def test_linked_nonunique_leaves_keep_duplicate_order_and_physical_rids(bp):
     assert [_fetch_primary(bp, fid, PageType.INDEX, ptr, entries) for ptr in pointers] == rows
 
 
-class Untouchable:
-    def __getattr__(self, name):
-        raise AssertionError(f"esqueleto não deve acessar {name}")
-
-
-@pytest.mark.parametrize("cls,args", [(BTreeFile, (None, None)), (BTreeIndex, (None, None, None))])
-@pytest.mark.parametrize("operation", ["create", "open"])
-def test_public_creation_is_explicitly_pending_before_io(cls, args, operation):
-    with pytest.raises(NotImplementedError, match="L02"):
-        getattr(cls, operation)(Untouchable(), "no_file", *args)
-
-
-def test_unfinished_methods_do_not_consume_input_or_return_fake_results():
-    def forbidden_input():
-        raise AssertionError("não consumir antes de resolver lacunas")
-        yield  # pragma: no cover
+def test_unfinished_public_apis_remain_explicit_l05_gaps():
+    # create/open/bulk_load agora são reais, ver test_btree_build. As antigas
+    # asserções de stub dessas operações foram substituídas por provas de execução.
     for cls in (BTreeFile, BTreeIndex):
-        obj = object.__new__(cls)  # Só exercita esqueletos, não representa arquivo aberto.
-        with pytest.raises(NotImplementedError, match="L03/L04"):
-            obj.bulk_load(forbidden_input())
-        with pytest.raises(NotImplementedError):
-            obj.search(7)
-        with pytest.raises(NotImplementedError):
-            obj.stats()
-    with pytest.raises(NotImplementedError, match="L03/L05"):
+        obj = object.__new__(cls)
+        for name, args in [('search', (7,)), ('range', (None, None)), ('stats', ())]:
+            with pytest.raises(NotImplementedError, match='L05'):
+                getattr(obj, name)(*args)
+    with pytest.raises(NotImplementedError, match='L05'):
+        BTreeFile.fetch(object.__new__(BTreeFile), RID(2, 0))
+    with pytest.raises(NotImplementedError, match='L05'):
         expected_height(10, 10, .9)
 
 

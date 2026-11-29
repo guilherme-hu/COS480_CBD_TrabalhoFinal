@@ -1,78 +1,117 @@
-"""Esqueleto da B+ primária UNIQUE/NOT UNIQUE (P3), ainda não utilizável.
+"""B+ primária bulk-only (P3), persistência/carga/scan D-P3-01…12.
 
-Assinaturas: contracts.DataFile e catálogo P2. D-P3-01…07.
-Lacunas: P3_PLANO_ATUAL.md §8 (L02–L05). create/open falham antes de I/O;
-não há bloco 1, carga, estatísticas ou consultas públicas implementadas.
-Helpers de formatos/navegação são testados isoladamente nos outros módulos.
+Usa P1 e os formatos P2. APIs finais de busca/fetch/stats e rejeição de
+manutenção continuam L05 do P3_PLANO_ATUAL; não é integração completa.
 """
-from cbd.files.btree_core import _pending
-from cbd.files.btree_node import _decode_rid, _encode_rid
+from cbd.contracts import DuplicateKey, Org
+from cbd.files.btree_core import _pending, _read_only, _SlottedWriter, _TreeStorage
+from cbd.files.btree_node import _decode_rid, _encode_rid, _PrimaryEntries, _TreeMeta
+from cbd.records.slotted_page import SlottedPage
 
 
 class BTreeFile:
-    """Somente superfície conhecida de DataFile; criar pelo catálogo é pendente."""
+    """DataFile primário UNIQUE/NOT UNIQUE; construção exclusivamente em arquivo vazio."""
 
-    ptr_size = 6  # D-P3-04: formato herdado de P2, não dado fictício.
+    ptr_size = 6
+
+    def __init__(self, bp, name, schema, spec):
+        if spec.org is not Org.BTREE:
+            raise ValueError("BTreeFile exige organização BTREE")
+        self.schema, self.spec = schema, spec
+        self._entries = _PrimaryEntries(schema, spec.key, spec.unique, bp.block_size)
+        context = _TreeMeta.context(1 if spec.unique else 2, schema, schema.get(spec.key))
+        self._tree = _TreeStorage(bp, name, context, self._entries)
 
     @classmethod
     def create(cls, bp, name, schema, spec):
-        """Pendente L02: não cria arquivo nem grava metadados provisórios."""
-        _pending("L02", "criação e metadados da B+ primária")
+        """Cria BPT1 vazio, sem folha. Zero leituras; meta em INDEX, D10/D12."""
+        result = cls(bp, name, schema, spec)
+        result._tree.create()
+        return result
 
     @classmethod
     def open(cls, bp, name, schema, spec):
-        """Pendente L02: formato/validação do bloco 1 e árvore vazia."""
-        _pending("L02", "abertura da B+ primária")
+        """Abre/confronta meta e contexto, uma leitura fria; ValueError se incompatível."""
+        result = cls(bp, name, schema, spec)
+        result._tree.open()
+        return result
 
     @property
     def height(self):
-        """Altura incluindo folhas; não há default antes de L02."""
-        _pending("L02", "altura persistida da árvore")
+        """Altura persistida, contando folhas; vazio=0, D10."""
+        self._tree.require_open()
+        return self._tree.meta.height
 
     def bulk_load(self, recs):
-        """Pendente L02/L03/L04; não consome recs nem altera arquivos."""
-        _pending("L02/L03/L04", "carga bottom-up da B+ primária")
+        """D11/D12: entrada ordenada, memória local e limpeza de falha ordinária.
+
+        UNIQUE recusa duplicata; recarga/entrada fora de ordem: ValueError.
+        I/O inclui escrita das páginas e releituras dos mínimos/caudas.
+        Não é ordenação externa: o chamador fornece a entrada já ordenada.
+        """
+        t = self._tree
+        t.begin_load()  # recarga não deve apagar árvore válida.
+        leaves = _SlottedWriter(t, t.leaf_type)
+        previous, total = None, 0
+        try:
+            for total, rec in enumerate(recs, 1):
+                raw = self._entries.encode(rec, None if self.spec.unique else total)
+                full = self._entries.order_key(raw)
+                key = full if self.spec.unique else full[:-4]
+                if previous is not None:
+                    if key < previous:
+                        raise ValueError("bulk_load exige registros ordenados pela chave")
+                    if self.spec.unique and key == previous:
+                        raise DuplicateKey("chave repetida na B+ primária UNIQUE")
+                previous = key
+                leaves.append(raw)
+            # C_g é garantia pelo maior registro permitido, não máximo efetivo.
+            extra = 0 if self.spec.unique else 4
+            largest = min(self._entries.codec.max_size + extra, SlottedPage.max_record(t.bp.block_size))
+            guaranteed = (t.bp.block_size - SlottedPage.HEADER) // (largest + 4)
+            leaves.repair_tail((guaranteed + 1) // 2, fixed=False)
+            t.finish_load(leaves, total)
+        except Exception as error:
+            t.reset_failed_load(error)
+            raise
 
     def scan(self):
-        """Pendente L02/L04; não devolve iterador vazio como resultado fictício."""
-        _pending("L02/L04", "percurso público das folhas")
+        """Folhas em ordem, (RID,registro); L leituras frias, um pin; fechar ao abandonar."""
+        source = self._tree.leaf_entries()
+        try:
+            for ptr, raw in source:
+                yield ptr, self._entries.decode(raw)
+        finally:
+            source.close()
 
     def search(self, key):
-        """Pendente abertura e limites L02/L05; formato interno já isolado."""
-        _pending("L02/L05", "busca pública por igualdade")
+        """L05: validação/limites de consultas públicas ainda não aprovados."""
+        _pending("L05", "busca pública por igualdade")
 
     def range(self, lo, hi, lo_inc=True, hi_inc=True):
-        """Pendente L02/L05: ligar descida/folhas e limites por campo."""
-        _pending("L02/L05", "busca pública por faixa")
+        _pending("L05", "busca pública por faixa")
 
     def fetch(self, ptr):
-        """Pendente L02/L05; helper físico já existe, sem objeto aberto."""
-        _pending("L02/L05", "fetch público no arquivo aberto")
+        _pending("L05", "API pública de referências e fetch")
 
     def encode_ptr(self, ptr):
-        """RID → 6 B little-endian, D-P3-04; nenhum I/O."""
         return _encode_rid(ptr)
 
     def decode_ptr(self, b):
-        """6 B → RID, D-P3-04; nenhum I/O."""
         return _decode_rid(b)
 
     def insert(self, rec):
-        """D-P3-01 não oferece manutenção; rejeição final ainda é L05."""
-        _pending("L05", "API final de recusa de insert")
+        _read_only("insert")
 
     def delete(self, ptr):
-        """D-P3-01 não oferece manutenção; rejeição final ainda é L05."""
-        _pending("L05", "API final de recusa de delete")
+        _read_only("delete")
 
     def reorganize(self):
-        """Não reconstruir silenciosamente; contrato final depende L05."""
-        _pending("L05", "API final de recusa de reorganize")
+        _read_only("reorganize")
 
     def stats(self):
-        """Pendente L02/L05; não produzir contagens falsas."""
-        _pending("L02/L05", "estatísticas da B+ primária")
+        _pending("L05", "mapeamento público das estatísticas da B+ primária")
 
     def close(self):
-        """Pendente L02/L04; nenhum objeto aberto é produzido nesta etapa."""
-        _pending("L02/L04", "ciclo de vida do arquivo")
+        """Flush/fechamento P1, sem pins próprios persistentes; idempotente."""
+        self._tree.close()

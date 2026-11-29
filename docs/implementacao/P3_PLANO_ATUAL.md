@@ -1,6 +1,6 @@
 # P3 — Especificação atual para implementação incremental
 
-Atualizada em 28/11/2026. Destinatário: agente que implementará P3 com Gabriel. **Especificação parcial, baseada nas escolhas aprovadas D-P3-01 a D-P3-12. Componentes isolados implementados; árvore completa ainda indisponível.** Substitui o roteiro anterior deste arquivo. O guia histórico `P3_arvore_bplus.md` não é fonte técnica atual.
+Atualizada em 28/11/2026. Destinatário: agente que implementará P3 com Gabriel. **Especificação e estado parcial, baseados nas escolhas aprovadas D-P3-01 a D-P3-12. Construção persistente implementada; consultas públicas/estatísticas e integração ainda incompletas.** Substitui o roteiro anterior deste arquivo. O guia histórico `P3_arvore_bplus.md` não é fonte técnica atual.
 
 ## 1. Como usar esta especificação
 
@@ -216,13 +216,13 @@ A organização dos helpers privados não é outra API pública. Não criar um m
 - Fechar iteradores quando o consumidor abandona a consulta; não depender da coleta de lixo para unpin.
 - Sem acesso direto a fm.read/write; metadados de P3 também passam pelo buffer. Bloco0 permanece exclusivo de P1.
 - Mapeamento de áreas e limite de dois pins próprios na construção aprovados em D12/§4.7. Implementação e integração dos iteradores ainda pendentes; não adotar prefetch do guia antigo.
-- Catálogo de P2 precisa recusar carga incremental B+ e Table precisa barrar mutações incompatíveis antes de alterar dados/índices, inclusive heap/hash com secundário B+ somente leitura. Não modificar código de colegas sem alinhamento.
+- Catálogo de P2 precisa recusar carga incremental B+ e Table precisa barrar mutações incompatíveis antes de alterar dados/índices, inclusive heap/hash com secundário B+ somente leitura. Gabriel priorizou recusa direta em P3 e retirada das variantes antigas; não alterar Table/P2 nesta entrega.
 - `cbd/exec/access.py::fetch_cost` ainda cobra altura da árvore para qualquer BTREE; alinhar o estimador de P4 ao fetch físico direto de D-P3-04. Comentário Ptr em contracts.py também prevê chave/seq. O repasse de Ptr em execução já é opaco.
 - P6 ainda prepara variante incremental e outros fatores históricos; sua presença no código não altera D-P3-01. A integração da bancada não é entregue por stubs.
 
 ## 7. Estatísticas: contrato existente versus lacunas
 
-A arquitetura existente pede ao menos `blocks`, `records`, `overflow_blocks`, `levels`, `leaf_blocks`, `buckets`, `meta_blocks`. Catalog.analyze usa leaf_blocks para a B+ primária e calcula registros/blocos de dados e tamanho médio pelo codecP2. Não redefinir isso para usar capacidade máxima teórica.
+L05 ainda aberta: a arquitetura existente pede ao menos `blocks`, `records`, `overflow_blocks`, `levels`, `leaf_blocks`, `buckets`, `meta_blocks`. Catalog.analyze usa leaf_blocks para a B+ primária e calcula registros/blocos de dados e tamanho médio pelo codecP2. Não redefinir isso para usar capacidade máxima teórica.
 
 Contabilizar páginas de referências do secundário como auxiliares, não folhas. D10 define vazio com altura0/sem folhas, contagens físicas e sua persistência/validação básica. A correspondência final desses contadores às chaves públicas de stats continua L05. Não retornar zeros fictícios para satisfazer consumidores antes da implementação.
 
@@ -240,34 +240,32 @@ O estado de L02 pertence ao item do grupo 4 no Notion, não impede aprovar o for
 
 ## 9. Sequência incremental e critérios de entrega
 
-### Estado executável atual — primeira entrega parcial
+### Estado executável atual — carga persistente D09–D12
 
 | Componente | Implementado e verificado | Ainda não entregue |
 | :--- | :--- | :--- |
-| `btree_node.py::_InternalPage` | Formato D06, leitura/escrita, limite físico, busca pelo separador completo com igualdade à direita | Construção/ocupação da árvore, identificação de níveis por metadados |
-| `btree_node.py::_PrimaryEntries` | Registro P2, prefixo opcional D05/D07, extração de chave completa, limites de tamanho | Gerador global de IDs na carga, divisão/distribuição das folhas, recusa UNIQUE na carga |
-| `btree_node.py::_encode_rid/_decode_rid` | Bytes D04, também usados por encode_ptr/decode_ptr de BTreeFile | API final de referência inválida em L05 |
-| `btree_core.py::_descend` | Navegação por contexto explícito (fid/raiz/altura/k/área), sem ler folha; no máximo um pin | Descobrir esse contexto ao abrir bloco1; limites de busca por campo L05 |
-| `btree_core.py::_fetch_primary` | Fetch físico e retirada de prefixo antes do codec, sem devolver view | Ligação a objeto de arquivo aberto e validação pública L02/L05 |
-| `BTreeFile`, `BTreeIndex`, `expected_height` | Superfícies conhecidas com NotImplementedError referindo lacunas; sem respostas fictícias | Criar/abrir/carregar/consultar/estatísticas/fechar; estimativa de altura; rejeição final de manutenção |
+| `btree_node.py` | Internos D06, entradas primárias D07, `_SecondaryEntries` D09 e `_TreeMeta` D10; códigos/offsets e limites | API pública final de referências/limites não pertence a estes codecs |
+| `btree_core.py::_TreeStorage` | Criar/abrir/fechar, validar contexto/meta/contagens locais; preservar descritor já aberto em tentativa rejeitada; limpeza D12 | Sem transação contra crash ou coordenação de múltiplos índices |
+| `_SlottedWriter` e `build_parents` | Fluxo local, correção final D11 e releitura por níveis D12; mínimos via child0; conferência de níveis internos contíguos; áreas e pins | Não existe inserção incremental nem split/delete dinâmicos |
+| `BTreeFile` | create/open/bulk_load/scan/height/close; geração de IDs, UNIQUE recusa duplicatas; entrada fora de ordem recusada; recarga não apaga árvore pronta | search/range/fetch públicos e stats continuam L05 |
+| `BTreeIndex` | create/open/bulk_load/close; grupos por chave, auxiliares compartilhadas/encadeadas; leitor privado de grupo com parada exata | search/range/stats públicos continuam L05 |
+| Manutenção direta P3 | insert/delete/reorganize da primária e insert/delete do secundário recusam com NotApplicable antes de I/O (D01, confirmação de Gabriel nesta etapa) | Não alterar Table/P2 nesta entrega nem criar interface geral de capacidades; não há garantia de recusa antecipada na tabela composta |
+| `expected_height` | Assinatura preservada com lacuna explícita | Definir semântica da estimativa para folhas variáveis e consumidores; ainda L05 |
 
-**Não confundir testes de componentes com integração pronta.** `tests/test_btree_node.py` e `tests/test_btree_partial.py` testam bytes literais, nós cheios, prefixos/limites/RIDs, descida multinível, fetch, páginas encadeadas de teste e liberação em erros. As páginas/raízes dos testes são preparadas explicitamente; não existe builder, scan público, leitor de grupos auxiliares ou BTreeFile.open funcional. Reabertura testada é a de P1, não a árvore completa.
+**Evidência:** `tests/test_btree_node.py`, `test_btree_partial.py`, `test_btree_build.py`: formatos literais, P1/P2 reais, scans/reabertura, árvore de quatro níveis com cauda interna corrigida, folhas primárias variáveis, IDs/RIDs, grupo iniciado no meio e atravessando auxiliares, contagens/ordem, pico de dois pins, limpeza/retry e objeto invalidado se limpeza falhar, manutenção recusada sem I/O. Estresse próprio usa seed120926, doze cargas variáveis e secundário em vários níveis com blocos pequenos. Blocos pequenos são casos de teste, não fatores da bancada oficial4096 B.
 
-Os testes dos esqueletos provam somente que falham claramente antes de I/O/consumo de entradas. Não provam os comportamentos futuros. Para as lacunas ainda abertas L02–L05, manter os critérios abaixo como checklist até aprovar resultados esperados; não criar asserts de valores escolhidos por conveniência.
+**Integração ainda bloqueada de forma explícita:** Catalog.load_table agora constrói a B+ e chega ao analyze, mas para em stats L05. `tests/test_access.py::test_access_with_real_btree` continua falhando; antes parava em create. Não enfraquecer esse teste nem chamar a árvore de pronta para P4/P5/P6. Próxima entrega de maior efeito é finalizar stats + busca/fetch/faixas, consumindo estes mesmos componentes. Não implementar outro builder.
 
-**Efeito sobre teste existente:** a presença de `btree_file.py` ativa `tests/test_access.py::test_access_with_real_btree`, anteriormente ignorado por ausência do módulo. Ele continua falhando em create por L02. Não foi alterado nem enfraquecido. Não anunciar suíte ou integração verdes enquanto essa dependência persistir.
+**Registro bruto:** `ai/P3/raw/*_v1.py` permanece intacto. Os quatro `*_v2.py` preservam a primeira geração desta etapa, anterior à correção de abertura compartilhada; são evidência, não módulos importados pelo produto. Testes de stubs de create/open/bulk foram substituídos por testes de comportamento real; stubs ainda existentes permanecem testados como lacunas.
 
 ### Próximas entregas
 
-| Entrega | Pode começar com escolhas atuais? | Evidência mínima antes de chamar de pronta |
+| Entrega | Estado | Evidência necessária |
 | :--- | :--- | :--- |
-| A. Formato interno e entradas primárias | Sim, quando Gabriel pedir código | Testes de bytes/limites; k4/8/12; round-trip do codec/ID; erros de tamanho |
-| B. Folhas primárias e fluxo auxiliar em páginas reais | Sim para unidades isoladas; políticas completas seguem lacunas | SlottedPage + buffer real; slots/next; grupos começando no meio e atravessando páginas; pins liberados |
-| C. Arquivo persistente mínimo | Formato L02 aprovado; implementar e testar. Builder limitado deve declarar seu alcance | Criar/carregar/scan/fetch/fechar/reabrir com registros reais, sem formato temporário escondido |
-| D. Árvore multinível e acessos | D11/D12 aprovadas; completar limites L05 | Separadores/mínimos corretos, igualdade/faixas e duplicatas entre folhas, grupos finais e reabertura |
-| E. Secundário completo e integração | D09/D10/D12 aprovadas; implementar e fechar L05 para integração completa | Uma entrada por chave, referências e grupos completos, fetch no arquivo real e comparação com referência |
-
-Não reimplementar componentes já entregues quando avançar de etapa: estender e testar os mesmos formatos. Lacunas devem ficar localizadas, com seu ID e motivo, sem uma infraestrutura genérica de placeholders. Testes com dublês provam lógica isolada, não medições de I/O.
+| Formatos e construção persistente | Implementada nos limites acima | Testes de construção/reabertura, recursos e falhas; revisão independente |
+| Estatísticas públicas | Próximo bloqueio de Catalog.analyze | Mapear contadores D10 às chaves existentes da arquitetura §6.3/P2 sem confundir registros e chaves distintas |
+| Acessos públicos | L05, próximo bloqueio de P4/P5 | Scan já existe; ligar igualdade/faixas/fetch aos helpers; validar limites, referências e fechamento antecipado; custos frios |
+| Integração P2/P4/P5/P6 | Não pronta | Carga via catálogo, seleção e joins reais com resultados/custos; retirar variante incremental P6 e alinhar estimador de fetch físico |
 
 ### Verificação por comportamento
 

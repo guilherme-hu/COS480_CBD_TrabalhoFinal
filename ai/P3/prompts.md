@@ -113,3 +113,9 @@
 - **Pedido:** Gabriel aprovou a alternativa que reutiliza páginas prontas e favorece revisão, mesmo com mais trabalho na preparação; pediu registro com fontes e razão da escolha.
 - **Atuação:** registrar D12 e operacionalizar L04 no plano: níveis corrigidos, releitura de mínimos, áreas, pins e limpeza; distinguir fundamento bottom-up dos livros da simplificação local.
 - **Limite:** não confundir preparação com orçamento dos operadores; ordenação atual de P2 continua em RAM. Sem código, stage ou commit; L05 e integração continuam pendentes.
+
+## 28/11/2026 — Codex — implementar D09–D12 e preparar integração
+
+- **Pedido:** Gabriel autorizou commit documental D12 com ID no título e descrição, implementar decisões9–12, conservar lacunas não decididas e preparar PR. Confirmou recusa direta de manutenção P3, sem implementar insert/delete dinâmicos nem interface geral/Table. Depois autorizou PR em rascunho, issues P6 de bulk-only e bloco4096 B e auditoria dos bloqueios após o PR.
+- **Atuação:** commit D12 isolado; metadados/entradas, persistência e bulk bottom-up por níveis, scan e leitor auxiliar; testes reais e estresse; rawv2 antes de refinar, v1 intacto. Recusa NotApplicable de manutenção direta. P2/P4/P5/P6 sem mudanças de código.
+- **Limites:** L05 consultas/stats públicos e altura esperada ainda lacunas. Não encerrar issues que pedem split/delete como se implementadas; alinhar backlog. Trabalho de Notion isolado não deve gerar logs de projeto.
