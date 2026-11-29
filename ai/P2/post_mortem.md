@@ -143,10 +143,10 @@ declarada na D-P6-12.
 
 ## Decisões que mudaríamos hoje
 
-*(Proposta do agente, a confirmar com o Guilherme.)*
+Nenhuma das 19 decisões de projeto. A entrada de 12 B do índice hash (D-P2-18) foi revista e fica: um slot de 2 B
+daria 10 B e 31 blocos a menos no índice de `aluno.dre`, mas nenhuma busca muda (lê 1 bloco do índice de qualquer
+jeito), e reaproveitar o `HashFile` inteiro, já testado, vale mais que esses blocos. O que mudaríamos é o processo:
 
-- **D-P2-18, entrada do índice de 12 B.** Hoje o codec tem INT de 4 B; um inteiro de 2 B para o slot daria 10 B
-  e 31 blocos a menos no índice de `aluno.dre`. Não muda nenhuma busca, que lê 1 bloco do índice de qualquer jeito.
 - **Começar a desconfiar do guia mais cedo.** O INT de 8 B e o cabeçalho de 28 B vinham do contrato e do guia sem
   cartão; as duas revisões (23/11) mudaram números publicados e exigiram PRs separados e avisos ao P3 e ao P6.
 - **Escrever o estresse antes, não no fim.** Ele exercitou caminhos (mapa com várias páginas, cadeia com chaves
@@ -154,10 +154,8 @@ declarada na D-P6-12.
 
 ## Lições sobre usar IA nesta parte
 
-*(Proposta do agente, a confirmar com o Guilherme.)*
-
-- **Revisão independente.** O revisor com contexto limpo achou o que o autor não via: 63 dos 116 achados vieram de
-  subagentes revisores, inclusive no código que a IA já tinha "revisado até não achar mais nada" no loop autônomo.
+- **Revisão independente.** O revisor com contexto limpo achou o que o autor não via: 73 dos 127 achados vieram de
+  revisores, inclusive no código que a IA já tinha "revisado até não achar mais nada" no loop autônomo.
 - **Testes da IA.** Precisam de mutação: os testes que a mesma IA escreve junto com o código tendem a confirmar o
   código (oráculo tautológico, caminho que nunca roda). Plantar mutantes foi o que mostrou isso, com números.
 - **Pedir a fonte.** A IA afirmava coisas "de memória" sobre os livros e sobre os SGBDs; abrir o PDF (página
