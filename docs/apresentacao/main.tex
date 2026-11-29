@@ -173,7 +173,7 @@
 \begin{frame}{O que a bancada garante}
   \framesubtitle{da semente ao CSV, sem número digitado à mão}
   \centering
-  \begin{tikzpicture}[x=1cm, y=1cm, p/.style={caixa, minimum width=2.4cm, minimum height=1.0cm}]
+  \begin{tikzpicture}[x=0.93cm, y=1cm, p/.style={caixa, minimum width=2.4cm, minimum height=1.0cm}]
     \node[p] (g) at (0, 0) {gerador\\[-1pt]{\tiny seed por tabela}};
     \node[p] (b) at (3.1, 0) {carga física\\[-1pt]{\tiny 23 variantes}};
     \node[p] (m) at (6.2, 0) {matriz\\[-1pt]{\tiny 121 joins, 98 seleções}};
@@ -201,7 +201,8 @@
     \end{column}
     \begin{column}{0.68\textwidth}
       \footnotesize\renewcommand{\arraystretch}{1.5}
-      \begin{tabular}{L{2.6cm}L{3.3cm}L{3.3cm}}
+      \setlength{\tabcolsep}{4pt}
+      \begin{tabular}{L{2.5cm}L{3.1cm}L{3.2cm}}
         \rowcolor{tinta}\thead{caminho} & \thead{dre = v (UNIQUE)} & \thead{faixa em cr} \\
         \textbf{a} heap, sem índice & lê até achar ($\approx b/2$) & lê os $b$ blocos \\ \arrayrulecolor{linha}\hline
         \textbf{b} B+ primária & desce a árvore: $h$ blocos & desce e lê as folhas da faixa \\ \hline
@@ -572,7 +573,7 @@
 \begin{frame}{As duas consultas, de volta}
   \framesubtitle{o que cada camada fez com cada pedido}
   \footnotesize\renewcommand{\arraystretch}{1.6}
-  \begin{tabular}{L{3.0cm}L{5.0cm}L{5.4cm}}
+  \begin{tabular}{L{3.0cm}L{5.0cm}L{5.2cm}}
     \rowcolor{tinta}\thead{camada} & \thead{$\sigma_{\mathrm{dre}=v}$(aluno), índice hash} & \thead{aluno \join\ inscricao, GRACE} \\
     \textbf{2} monitor & escolhe o caminho c & 33 partições de cada lado, depois constrói e sonda \\ \arrayrulecolor{linha}\hline
     \textbf{3} armazenamento & bucket do índice dá o RID; slot do heap dá o registro & partições são heaps temporários \\ \hline
@@ -657,10 +658,10 @@
 \begin{frame}{Fatores: prefetch e toss-immediate}
   \framesubtitle{seeks com e sem prefetch; blocos com e sem toss}
   \begin{columns}[T]
-    \begin{column}{0.37\textwidth}
+    \begin{column}{0.36\textwidth}
       \includegraphics[width=\linewidth]{figuras/fator_prefetch.pdf}
     \end{column}
-    \begin{column}{0.37\textwidth}
+    \begin{column}{0.36\textwidth}
       \includegraphics[width=\linewidth]{figuras/fator_toss.pdf}
     \end{column}
     \begin{column}{0.22\textwidth}

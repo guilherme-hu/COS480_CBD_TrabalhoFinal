@@ -141,10 +141,13 @@ def fig_base():
     p50, p99 = crs[len(crs) // 2], crs[int(len(crs) * 0.99)]
     for q, lab in ((p50, '50%'), (p99, '1%')):
         b.axvline(q, color=TEXT, lw=1, ls='--')
-        b.text(q, b.get_ylim()[1] * 0.95, f' {lab}', color=TEXT, fontsize=8, va='top')
+        # rótulo acima da área do gráfico, para não cobrir as barras
+        b.text(q, 1.02, lab, transform=b.get_xaxis_transform(), color=TEXT, fontsize=8,
+               ha='center', va='bottom')
     b.set_xlabel('cr')
     b.set_ylabel('alunos')
-    b.set_title('aluno.cr: Normal truncada em [0, 10]', loc='left', fontsize=10, color=TEXT)
+    b.set_title('aluno.cr: Normal truncada em [0, 10]', loc='left', fontsize=10, color=TEXT, pad=16)
+    a.set_title(a.get_title(loc='left'), loc='left', fontsize=10, color=TEXT, pad=16)
     for ax in (a, b):
         ax.yaxis.grid(True, color=GRID, lw=0.6)
         ax.set_axisbelow(True)
