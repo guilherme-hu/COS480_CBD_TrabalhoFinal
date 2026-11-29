@@ -84,10 +84,9 @@ def reasons(row):
         out['reads'].append('ponteiros ordenados por bloco (estimativa assume fetch convencional)')
     if row.get('sel_type') == 'range_nonunique' and row.get('path') not in ('SCAN', '', None):
         out['reads'].append('distribuição não uniforme (estimativa por min/max)')
-    # LIMITAÇÃO: nenhum contrato de P4/P5 define `height`/`expected_height` em `info`
-    # (revisão de 12/11); a regra só dispara quando isso for combinado na #36.
-    if 'height' in info and 'expected_height' in info and info['height'] != info['expected_height']:
-        out['reads'].append(f"altura da B+ {info['height']} ≠ esperada {info['expected_height']} (ocupação real ≠ fill)")
+    # D-P6-13: não há regra de altura da B+. Os estimadores de P4/P5 usam a altura da
+    # árvore já montada (`height`/`stats()['levels']`), e a B+ só é montada em massa
+    # (D-P3-01): estimado e medido sempre descem o mesmo número de níveis.
     if _skew(row, info):
         why = 'skew de chaves (fallback do hash join)'
         out['reads'].append(why)

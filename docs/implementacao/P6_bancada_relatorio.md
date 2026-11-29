@@ -4,7 +4,7 @@
 
 **Peso:** ~17%. Você **consome** tudo: `Engine` (que você mesmo escreve), `Catalog`/`Table` (P2/P3), operadores e funções `*_cost` (P4/P5) e contadores (P1). Você **fornece** a base, a matriz de experimentos, os CSVs, os gráficos e o relatório técnico.
 
-**Mudança em relação ao plano original:** as **fórmulas de custo** ficam com quem implementa cada algoritmo (`*_cost` no P4/P5; o P3 fornece `expected_height`). Você não escreve fórmulas: chama as funções, coloca estimado ao lado de medido e analisa a diferença. Isso equilibra a carga e evita fórmula escrita por quem não conhece o algoritmo.
+**Mudança em relação ao plano original:** as **fórmulas de custo** ficam com quem implementa cada algoritmo (`*_cost` no P4/P5, que leem a altura medida da B+ em `height`/`stats()`; a P3 não fornece estimativa de altura, D-P6-13). Você não escreve fórmulas: chama as funções, coloca estimado ao lado de medido e analisa a diferença. Isso equilibra a carga e evita fórmula escrita por quem não conhece o algoritmo.
 
 **Marcos:** até **09/11**: `engine.py`, `schema.py`, gerador e referência SQLite. Até **16/11**: matriz completa rodando ponta a ponta em escala pequena. **18/11**: rodada final. **20/11**: relatório técnico.
 
@@ -252,8 +252,9 @@ Para cada `exp_id`: `ratio = medido / estimado` (leituras e gravações separada
 | `ratio < 0.9` e `bp.DATA.hits` alto | reaproveitamento do buffer (ex.: interno do BNL cabe em `DATA`) |
 | `writes` medido < estimado com temporários | páginas temporárias descartadas sem ir ao disco (P2 §5.4) |
 | seleção por faixa com `ratio` longe de 1 | distribuição não uniforme (estimativa por min/max) |
-| B+ com altura medida ≠ `expected_height` | ocupação real ≠ fill da carga em massa |
 | `variant` = `skew_fallback` ou recursão inesperada | skew de chaves |
+
+Não há regra para a altura da B+ (D-P6-13): os estimadores usam a altura da árvore já montada em massa, então estimado e medido descem os mesmos níveis.
 
 Linhas que nenhuma regra explique vão para a seção do relatório "diferenças não explicadas" e geram uma conversa com o dono do operador. Pode ser bug.
 

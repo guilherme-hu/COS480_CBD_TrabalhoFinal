@@ -121,8 +121,8 @@ ser apagados.
   coluna errada passa. Segue o P6 §5; não é bug, mas vai como limitação.
 
 - `compare_cost`: limiares escolhidos pelo P6 (tolerância de 10% ou 1 bloco;
-  "hits altos" = 10% dos pedidos de DATA). A regra da altura da B+ depende de
-  P4/P5 porem `height`/`expected_height` no `info` (conferir na #36).
+  "hits altos" = 10% dos pedidos de DATA). A regra da altura da B+ saiu em 29/11
+  (D-P6-13): os estimadores usam a altura medida da árvore montada em massa.
 
 - `bench/plots.py` (#23, parcial): joins por combinação e seleções. Faltam as
   figuras de política (#16), fatores (#19) e manutenção/bulk (#17), que dependem
@@ -131,8 +131,8 @@ ser apagados.
 - #19: "os scans" do guia §4.4 foram lidos como as faixas em `cr` pelo caminho a (1% e 50%); a igualdade por scan ficou de fora (20 DREs repetiriam o mesmo scan). O toss também roda no BNL maior ⋈ maior, config a.
 
 ## Pendências da revisão de 12/11
-- Regra "altura da B+ ≠ esperada" do `compare_cost` nunca dispara: nenhum contrato
-  põe `height`/`expected_height` em `info`. Combinar com P3/P4 na #36.
+- ~~Regra "altura da B+ ≠ esperada" nunca dispara~~: resolvida em 29/11 pela D-P6-13
+  (regra removida; a P3 retirou `expected_height` no PR #119).
 - Regra da faixa ("distribuição não uniforme") não tem limite de magnitude: debater
   com o integrante se 50× ainda deve contar como explicada.
 - Nome do P6 na capa vem abreviado do README ("C. Costa"); o §7.3 pede nome
