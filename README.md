@@ -46,6 +46,16 @@ Os comandos geram os dados universitários, consultas com respostas
 SQLite e planos de carga heap/B+/hash em `data/prepared/`, além de
 `results/base_stats.csv`. Use `--force` para recriar uma preparação existente.
 
+**Rodada da matriz:** primeiro o experimento de política, que grava `bench/policy_choice.json`
+(D-P6-15); sem ele, medido na mesma base, o `bench.run` recusa a matriz:
+
+```sh
+python3 -m bench.run --data data/prepared --only policy
+python3 -m bench.policy
+python3 -m bench.run --data data/prepared --output results/raw/final.csv
+python3 -m bench.maintenance --data data/prepared   # results/occupancy.csv (§6.1.1)
+```
+
 **Antes de cada PR ao `main`**, rode também a integração ponta a ponta, que monta uma base
 minúscula, carrega pela pilha real e mede a matriz inteira contra o SQLite (`test_bench_e2e.py`, ~21 s). Já faz parte de
 `pytest -q`, mas rode a pasta sozinha quando mexer em qualquer camada:
