@@ -374,3 +374,7 @@ Ferramenta: Claude Code, modelo Claude Opus 5.5.
     O PDF tem 26 páginas e é versionado. Também foram corrigidos um caractere de controle
     pré-existente no capítulo 2 e os símbolos que sumiam na fonte.
 
+    Resultado (#27): resumo das decisões com D-P6-15 a 17 e o parágrafo de fechamento,
+    `ESTADO.md` final (tudo fechado; 3 provisórias a rever), `post_mortem.md` com números reais
+    e estudo da rodada final. P1 avisado na #72.
+
