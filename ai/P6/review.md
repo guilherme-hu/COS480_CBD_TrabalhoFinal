@@ -529,3 +529,80 @@ ficam os achados de `bench/maintenance.py`; os de `run.py` e da política estão
 - A §6.1.1 pede "antes e depois" de cada estrutura auxiliar. As B+ (primárias e secundárias) só
   têm o "depois da carga", porque são só leitura (D-P3-01, #116). Isso já estava na D-P6-12 e
   agora também vai para o capítulo de resultados.
+
+## Revisores independentes do orquestrador e da política (#18) — 29/11
+
+Foram quatro revisores com contexto limpo e só leitura (corretude, aderência, I/O e memória,
+qualidade dos testes), sobre `bench/matrix.py`, `bench/run.py`, `bench/policy.py` e
+`bench/maintenance.py`. Cada achado confirmado foi reproduzido com teste antes da correção, e
+cada mutação que sobrevivia foi conferida de novo depois. Os achados da manutenção estão na seção
+anterior.
+
+### Saída malformada abortava a rodada com `PinLeak` (alto, corretude)
+- **Errado:** quando a exceção nasce no consumidor (`output_signature`) e não no operador, o
+  gerador fica suspenso e segura os pins do `with bp.page(...)`. O `_check_pins` rodava com o
+  gerador vivo e levantava `PinLeak`, em vez de gravar a linha `error`.
+- **Correção:** `measure` guarda o iterador e o fecha num `finally` antes de conferir os pins.
+  Teste: `test_malformed_output_becomes_error_row_not_pinleak`.
+
+### `--resume` reaproveitava linhas medidas com outra configuração (médio, achado por 2 revisores)
+- **Errado:** o `--resume` só conferia o `dataset` (hash do `workload.json`). Depois de regravar
+  `policy_choice.json`, um experimento já estável ficava com as linhas LRU, e um no meio das
+  repetições misturava LRU com MRU e virava `nondeterministic` sem ser bug.
+- **Correção:** `config_mismatch` compara política, áreas, toss, prefetch e bloco de cada linha
+  antiga com o `Experiment` atual e recusa o `--resume`. Teste:
+  `test_resume_refuses_rows_measured_with_another_configuration` (4 configurações).
+- **Efeito colateral:** `test_resume_retries_error_but_not_na` gravava uma linha `error` sem as
+  colunas de configuração, coisa que o orquestrador real nunca faz (toda linha sai de
+  `base_row`). O dublê foi corrigido para gravar como `measure` grava; a checagem não mudou.
+
+### Matriz rodava toda em LRU sem aviso quando faltava a escolha de política (médio, 2 revisores)
+- **Errado:** sem `bench/policy_choice.json`, ou com um arquivo medido em outra base, a matriz
+  inteira saía em LRU, inclusive o BNL.
+- **Correção:** `bench.run` recusa uma rodada da matriz sem a escolha medida na mesma base. O
+  `--default-policy` existe só para bases de desenvolvimento. Teste:
+  `test_run_refuses_a_matrix_without_the_policy_measured_on_this_base`.
+
+### `--resume` sem `--output` recomeçava do zero depois da meia-noite (baixo, corretude)
+- **Correção:** `--resume` exige `--output`.
+
+### Desempate do interno no flooding oposto ao da P4 (baixo, 2 revisores)
+- **Errado:** com `b_r = b_s`, o `max` escolhia `r` como interno; a P4 usa `r` como externo.
+- **Correção:** o interno é `s` se `b_r <= b_s`. Teste: `test_flood_inner_follows_the_operator_on_a_tie`.
+
+### Um tempo fora da curva prendia o experimento em 10 repetições (médio, autorrevisão)
+- **Como foi achado:** no experimento de política em escala 1, 6 das 22 linhas foram a 10
+  repetições com contadores idênticos. A causa foi um tempo 10% acima dos outros enquanto outro
+  processo rodava. Como `max/min` sobre todas as repetições nunca volta a cair, o experimento
+  ficava preso. O revisor de testes confirmou que nenhum teste fixava a janela.
+- **Correção:** D-P6-16 (provisória). O tempo é conferido nas 3 últimas repetições, e os
+  contadores continuam conferidos em todas. Testes: `test_stability_window_is_the_last_three_repetitions`
+  e `test_spread_of_exactly_five_percent_is_not_stable`.
+
+### Testes fracos da política e do resumo (qualidade dos testes)
+- **Mutações que sobreviviam e agora morrem:**
+  - soma por chave sobrescrita (`total[0] = reads`);
+  - seeks decidindo antes das leituras;
+  - flood somado em `totals`;
+  - `FLOOD_MARGIN` comparado com a própria constante;
+  - linhas de fator com a política forçada em LRU (`test_matrix.py:218` era tautológico);
+  - `summarize` misturando tentativas;
+  - média em vez de mediana.
+- **Testes novos:** em `tests/test_policy.py` e no fim de `tests/test_run.py`.
+
+### Pontos de aderência levados ao relatório (sem mudança de código)
+- **Nested-loop nas configs b–e.** Nessas configs o nested-loop da P4 é o **indexado** (INL),
+  porque um lado tem caminho de busca (D-P4-01). O enunciado lista "nested-loop em blocos".
+  O BNL é medido na config a (e no flooding), e o relatório declara a substituição e o motivo.
+- **Seletividade real fora do estimador.** O guia P6 §4.3 citava `info={"sel": ...}` no custo,
+  mas a arquitetura §7 tira o `info` das `*_cost`. Vale a arquitetura: a faixa em `cr` usa a
+  estimativa por min/max, e a diferença tem motivo no `compare_cost`.
+- **Política da igualdade.** A política de `select.index` é escolhida com a faixa de 50% e
+  aplicada também à igualdade UNIQUE. O relatório não diz que ela foi medida na igualdade.
+- **Média das 20 igualdades.** Sai das tabelas do relatório (`bench/report.py`) e das figuras,
+  não do `summary.csv`.
+- **Gravações de operador.** Só as de despejo (eviction) contam. Os temporários de sort e hash
+  usam `drop`, que não grava.
+
+### Descartados
+- Nenhum.
