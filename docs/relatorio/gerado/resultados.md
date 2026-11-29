@@ -173,21 +173,21 @@ L = leituras, G = gravações.
 
 ### Escolha da política de substituição (D-P6-15)
 
-Cada operação com LRU e com MRU (toss desligado). A política da matriz é a de menos leituras somadas por operação; empate em leituras decide por seeks e, depois, LRU. A linha `flood` usa DATA logo abaixo do tamanho da relação interna, só para mostrar o caso de livro, e não entra na escolha.
+Cada operação com LRU e com MRU (toss desligado). A política da matriz é a de menos leituras somadas por operação; empate em leituras decide por seeks e, depois, LRU. A linha `flood` usa DATA logo abaixo do tamanho da relação interna, só para mostrar o caso de livro, e não entra na escolha. Hits por área do buffer (D = DATA, I = INDEX, W = WORK): cada área tem a própria política, e as colunas mostram onde ela fez diferença.
 
-| Operação | Linha | DATA | Leituras LRU | Leituras MRU | Seeks LRU | Seeks MRU | Escolhida |
-| :--- | :--- | ---: | ---: | ---: | ---: | ---: | :--- |
-| flood | `join.large_large.a.nl_join` | 3445 | 94.787 | 7.180 | 54 | 54 | (demonstração) |
-| hash_join | `join.large_large.a.hash_join` | 128 | 10.259 | 10.258 | 8.410 | 8.408 | MRU |
-| hash_join | `join.large_large.b_s_btree.hash_join` | 128 | 10.748 | 10.747 | 8.660 | 8.658 | MRU |
-| nl_join.block | `join.large_large.a.nl_join` | 128 | 94.787 | 93.422 | 54 | 54 | MRU |
-| nl_join.indexed | `join.large_large.b_s_btree.nl_join` | 128 | 54.451 | 55.840 | 50.327 | 51.511 | LRU |
-| select.index | `select.range_cr_0.5.b_btree` | 128 | 859 | 859 | 1 | 1 | MRU |
-| select.index | `select.range_cr_0.5.c_secondary_sorted` | 128 | 1.730 | 1.730 | 4 | 4 | MRU |
-| select.index | `select.range_cr_0.5.c_secondary_unsorted` | 128 | 23.190 | 22.715 | 22.119 | 21.709 | MRU |
-| select.scan | `select.range_cr_0.5.a_scan` | 128 | 1.664 | 1.664 | 1 | 1 | LRU |
-| sort_merge_join | `join.large_large.a.sort_merge_join` | 128 | 15.342 | 15.270 | 13.584 | 13.499 | MRU |
-| sort_merge_join | `join.large_large.b_s_btree.sort_merge_join` | 128 | 7.266 | 7.265 | 3.103 | 3.101 | MRU |
+| Operação | Linha | DATA | Leituras LRU | Leituras MRU | Hits LRU (D/I/W) | Hits MRU (D/I/W) | Escolhida |
+| :--- | :--- | ---: | ---: | ---: | :--- | :--- | :--- |
+| flood | `join.large_large.a.nl_join` | 3445 | 94.787 | 7.180 | 0/0/0 | 87.607/0/0 | (demonstração) |
+| hash_join | `join.large_large.a.hash_join` | 128 | 10.259 | 10.258 | 0/0/0 | 0/0/1 | MRU |
+| hash_join | `join.large_large.b_s_btree.hash_join` | 128 | 10.748 | 10.747 | 0/0/0 | 0/0/1 | MRU |
+| nl_join.block | `join.large_large.a.nl_join` | 128 | 94.787 | 93.422 | 0/0/0 | 1.365/0/0 | MRU |
+| nl_join.indexed | `join.large_large.b_s_btree.nl_join` | 128 | 54.451 | 55.840 | 1.561/99.987/0 | 172/99.987/0 | LRU |
+| select.index | `select.range_cr_0.5.b_btree` | 128 | 859 | 859 | 0/0/0 | 0/0/0 | MRU |
+| select.index | `select.range_cr_0.5.c_secondary_sorted` | 128 | 1.730 | 1.730 | 23.394/562/0 | 23.394/562/0 | MRU |
+| select.index | `select.range_cr_0.5.c_secondary_unsorted` | 128 | 23.190 | 22.715 | 1.934/562/0 | 2.409/562/0 | MRU |
+| select.scan | `select.range_cr_0.5.a_scan` | 128 | 1.664 | 1.664 | 0/0/0 | 0/0/0 | LRU |
+| sort_merge_join | `join.large_large.a.sort_merge_join` | 128 | 15.342 | 15.270 | 0/0/0 | 0/0/72 | MRU |
+| sort_merge_join | `join.large_large.b_s_btree.sort_merge_join` | 128 | 7.266 | 7.265 | 0/0/0 | 0/0/1 | MRU |
 
 ### Ocupação antes e depois da manutenção +10%/−10% (§6.1.1, D-P6-12)
 

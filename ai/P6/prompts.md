@@ -390,3 +390,12 @@ Ferramenta: Claude Code, modelo Claude Opus 5.5.
     no capítulo 2 e no capítulo 5. A D-P6-17 foi reescrita pelo critério da proposta (§5.1.2,
     §6.2, §6.4), corrigindo o "volumes do enunciado" do agente (`review.md`).
 
+16. Pedido do usuário (29/11), com captura da tabela de política: "quero que tanto no relatorio
+    quanto aqui [...] vc explique pq definimos q vamos pegar o menor e pq no nosso caso diferiu do
+    teorico".
+
+    Resultado: hits por área conferidos no `results/policy/summary.csv` antes de escrever (INDEX
+    igual nas duas políticas; a diferença está em DATA na seleção e em WORK nos joins). As colunas
+    de hits por área entraram em `choice.csv` e na tabela gerada. Capítulo 5 com duas subseções
+    (a regra; a diferença da teoria), cartão D-P6-15 e estudo.
+

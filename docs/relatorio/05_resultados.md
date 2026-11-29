@@ -118,16 +118,49 @@ parte das releituras do interno. No indexado, o LRU guarda os níveis de cima da
 de *flooding* (DATA logo abaixo do tamanho do interno), o MRU lê uma fração pequena do que o LRU
 lê, que é o exemplo clássico do SKS §13.5.1.
 
-**Por que MRU no hash join e no sort-merge (D-P6-15).** A regra do grupo é a mesma para toda
-operação: vale a política de menor contagem de blocos, sem limiar de empate. A escolha é por
-**consistência**: a contagem é exata, e qualquer limiar seria uma segunda regra arbitrária. Por
-essa regra, o hash join e o sort-merge ficaram com MRU.
+### Por que a regra é "a menor contagem" (D-P6-15)
 
-> **Observação.** Os livros tratam o LRU como a política geral e recomendam o MRU só para
-> releituras como as do nested-loop (SKS §13.5.1). No hash join e no sort-merge a diferença
-> medida a favor do MRU é pequena (ver a tabela da política), e na prática as duas políticas
-> empatam. Mesmo assim, o grupo preferiu manter a regra única a abrir uma exceção para seguir
-> o padrão do livro.
+O enunciado (§6.2) pede a política "mais apropriada à execução do teste", e o resultado do
+trabalho é o número de blocos transferidos. Essa contagem é **exata**: a mesma base, com cache
+frio, dá o mesmo número em todas as repetições (é conferido em todas). Por isso qualquer diferença
+medida é real, não ruído, e a regra natural é escolher a política de menor contagem. O grupo
+aplicou essa regra sem exceção e sem limiar de empate, por **consistência**: um limiar ("abaixo de
+1% conta como empate") seria uma segunda regra, arbitrária, que também precisaria de
+justificativa. A regra está em `bench/policy.py`, e a escolha sai de um script, não de uma tabela
+digitada.
+
+### Por que o resultado diferiu do esperado pela teoria
+
+A teoria (SKS §13.5.1) diz duas coisas: o MRU é melhor quando uma relação é relida em
+sequência (o nested-loop), e o LRU é a política geral, melhor para buscas por índice porque
+mantém a raiz e os níveis de cima da árvore. Os dados confirmam o nested-loop e a busca do
+nested-loop indexado, mas a seleção por índice, o sort-merge e o hash join ficaram com MRU. A
+explicação está nas colunas de hits por área da tabela da política. No nosso buffer **cada área
+(DATA, INDEX, WORK) tem a própria política**, e a política só decide dentro da área.
+
+- **Seleção por índice.** Os hits em INDEX são **iguais** com LRU e com MRU: os nós do índice
+  secundário cabem inteiros na área INDEX, e nenhuma das duas políticas expulsa a raiz. O
+  argumento do livro a favor do LRU não tem onde agir. Toda a diferença está em DATA. O índice
+  secundário em `cr` não é agrupado e o heap está em ordem embaralhada (D-P6-04), então os
+  blocos de dados são pedidos em ordem praticamente aleatória. Sem localidade, nenhuma política
+  baseada em "uso recente" tem vantagem teórica: as duas acertam perto da fração do arquivo que
+  cabe em DATA. A pequena vantagem do MRU vem da sequência específica de ponteiros desta base,
+  não de um princípio. Com os ponteiros ordenados por bloco, as duas empatam exatamente.
+- **Sort-merge e hash join.** As relações de entrada são lidas **uma vez**: zero hits em DATA com
+  as duas políticas. As runs e as partições são gravadas e relidas uma vez em WORK. Sem
+  releitura, a política quase não tem o que decidir, e a diferença se resume a poucas páginas
+  temporárias que o MRU manteve e voltaram a ser pedidas na fusão ou na troca de partição. O
+  livro não dá preferência de política para essas operações. O LRU é só o padrão geral, e por
+  isso a escolha "contraria" o padrão por uma margem desprezível.
+- **Nested-loop em blocos.** Confirma o livro, mas o ganho na matriz é pequeno: com a área DATA
+  muito menor que a relação interna, só uma pequena parte do interno sobrevive de uma passada para
+  a outra. Quando DATA fica logo abaixo do tamanho do interno (linha `flood`), o MRU lê uma
+  fração pequena do que o LRU lê, que é o exemplo clássico do livro.
+
+> **Observação.** No hash join e no sort-merge a regra deu MRU por uma diferença desprezível, e os
+> livros tratam o LRU como padrão. O grupo manteve a regra única (menor contagem) em vez de abrir
+> uma exceção para seguir o padrão do livro. Na prática, as duas políticas empatam nessas
+> operações.
 
 ## Ocupação e manutenção (§6.1.1)
 

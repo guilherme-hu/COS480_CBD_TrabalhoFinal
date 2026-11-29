@@ -392,12 +392,18 @@ def factor_tables(rows):
     return tables
 
 
+def _hits(row, policy):
+    """'DATA/INDEX/WORK' hits de uma política (vazio em choice.csv antigo)."""
+    values = [row.get(f'{policy}.{area}.hits', '') for area in ('DATA', 'INDEX', 'WORK')]
+    return '/'.join(_int(int(v)) for v in values) if all(v not in ('', None) for v in values) else '—'
+
+
 def policy_table(rows):
     lines = [(r['key'], f"`{r['exp_id']}`", r['area_data'], _int(int(r['LRU.reads'])), _int(int(r['MRU.reads'])),
-              _int(int(r['LRU.seeks'])), _int(int(r['MRU.seeks'])), r['chosen'] or '(demonstração)')
+              _hits(r, 'LRU'), _hits(r, 'MRU'), r['chosen'] or '(demonstração)')
              for r in rows]
-    return _table(['Operação', 'Linha', 'DATA', 'Leituras LRU', 'Leituras MRU', 'Seeks LRU', 'Seeks MRU',
-                   'Escolhida'], lines, numeric=(2, 3, 4, 5, 6))
+    return _table(['Operação', 'Linha', 'DATA', 'Leituras LRU', 'Leituras MRU', 'Hits LRU (D/I/W)',
+                   'Hits MRU (D/I/W)', 'Escolhida'], lines, numeric=(2, 3, 4))
 
 
 def occupancy_table(rows):
@@ -477,7 +483,9 @@ def results_section(summary, policy, occupancy):
                   'Cada operação com LRU e com MRU (toss desligado). A política da matriz é a de menos '
                   'leituras somadas por operação; empate em leituras decide por seeks e, depois, LRU. '
                   'A linha `flood` usa DATA logo abaixo do tamanho da relação interna, só para mostrar o '
-                  'caso de livro, e não entra na escolha.\n', policy_table(policy_rows)]
+                  'caso de livro, e não entra na escolha. Hits por área do buffer (D = DATA, I = INDEX, '
+                  'W = WORK): cada área tem a própria política, e as colunas mostram onde ela fez '
+                  'diferença.\n', policy_table(policy_rows)]
     if occ:
         parts += ['\n### Ocupação antes e depois da manutenção +10%/−10% (§6.1.1, D-P6-12)\n', occ,
                   '\n### Ocupação das B+ depois da carga em massa (só leitura, D-P3-01)\n', btree]

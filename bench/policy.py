@@ -22,6 +22,7 @@ from bench.run import read_rows
 from cbd.contracts import Policy
 
 POLICIES = tuple(p.value for p in POLICY_LEVELS)
+AREAS = ('DATA', 'INDEX', 'WORK')
 
 
 def _parse(row):
@@ -58,6 +59,10 @@ def choose(rows):
         for policy in POLICIES:
             reads, seeks = (int(float(by_policy[policy][c])) for c in ('io.reads', 'io.seeks'))
             line[f'{policy}.reads'], line[f'{policy}.seeks'] = reads, seeks
+            # Hits por área: mostram ONDE a política fez diferença (cada área tem a sua).
+            for area in AREAS:
+                value = by_policy[policy].get(f'bp.{area}.hits', '')
+                line[f'{policy}.{area}.hits'] = int(float(value)) if value not in ('', None) else ''
             if key != 'flood':
                 total = totals.setdefault(key, {}).setdefault(policy, [0, 0])
                 total[0] += reads
@@ -82,6 +87,7 @@ def write(choice, table, totals, choice_path, table_path, dataset):
     table_path.parent.mkdir(parents=True, exist_ok=True)
     columns = ['key', 'exp_id', 'variant', 'area_data'] + [f'{p}.{c}' for p in POLICIES
                                                             for c in ('reads', 'seeks')]
+    columns += [f'{p}.{a}.hits' for p in POLICIES for a in AREAS]
     with table_path.open('w', newline='') as handle:
         writer = csv.DictWriter(handle, fieldnames=columns + ['chosen'])
         writer.writeheader()
