@@ -142,11 +142,13 @@ Cada variante recebe `Schema` com seu próprio nome, mantendo campos idênticos.
 As variantes cobrem só `curso` (`codigo`), `disciplina` (`curso`), `aluno`
 (`dre`, `curso`, `cr`) e `inscricao` (`dre`). Para cada tabela há heap com
 índices UNIQUE→HASH e NOT UNIQUE→B+, B+ e hash por cada uma dessas colunas e
-índices B+ NOT UNIQUE nas outras colunas permitidas (23 variantes no total).
-Há também `aluno__bt_dre_inc` com carga incremental e um par hash com
+índices B+ NOT UNIQUE nas outras colunas permitidas. Há também 4 cópias só para a
+manutenção da #17, sem índice B+ (`aluno__heap_mnt`, `aluno__hs_dre_mnt`,
+`inscricao__heap_mnt`, `inscricao__hs_dre_mnt`, D-P6-12), e um par hash com
 `buckets` e `seed` iguais para cada join (`_eq_<tamanho>`). O N comum do par é
 o menor N padrão das duas tabelas, limitado pelo V(A) do lado NOT UNIQUE
-(D-P6-01, provisória). Toda variante hash NOT UNIQUE recebe `distinct = V(A)`.
+(D-P6-01). São 26 variantes por tamanho de bloco, todas com carga em massa
+(a B+ só é montada assim, D-P3-01). Toda variante hash NOT UNIQUE recebe `distinct = V(A)`.
 As variantes hash comuns têm seeds distintas entre tabelas, permitindo
 comparar também o caso sem particionamento compatível.
 

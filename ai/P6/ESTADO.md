@@ -1,4 +1,14 @@
-# Estado da parte P6 — atualizado em 28/11
+# Estado da parte P6 — atualizado em 29/11
+
+**29/11 (branch `p6/14-carga-fisica`, #14):** com a B+ da P3 no `main` (#113), a carga física
+parava em `aluno__bt_dre_inc` (B+ só leitura, D-P3-01). D-P6-12 (escolha do integrante): a
+variante incremental saiu e entraram 4 cópias de manutenção sem B+ (`MAINTENANCE_VARIANTS`),
+26 variantes por bloco, todas em massa. `bench.build --physical` sem `--force` reaproveita o
+`ref.sqlite` existente, recalcula o plano a partir dele, recusa uma carga física que já existe e
+preenche `b`/`bfr` medidos com `basis = physical` no `base_stats.csv`
+(`test_physical_load_reuses_reference_and_writes_measured_stats`). Em escala 0,002 a matriz
+inteira roda sobre a carga física: com o PR #111 junto, 1 777 de 1 779 medições `ok`/`valid`,
+2 `N/A` esperadas. Sem o #111, 32 `error` de `sort_ptrs`. Suíte: 1 000 passaram, 1 pulado.
 
 **28/11:** P5 (hash join GRACE/bucket-join/prepartitioned e sort-merge) entrou no `main`
 em `d1e450c`, direto, sem PR. Na branch `p6/36-sort-ptrs-custo` (#36, parcial): `sort_ptrs`
