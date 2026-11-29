@@ -1,0 +1,158 @@
+%% Conteúdo comum aos três protótipos (proto_A/B/C.tex definem \variante e o tema).
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[brazil]{babel}
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usetikzlibrary{arrows.meta, positioning, calc, decorations.pathreplacing}
+
+\newcommand{\fonte}[1]{\par\vspace{1pt}{\tiny\color{cinza}\textbf{Fonte:} #1}\par}
+\newcommand{\cartao}[1]{{\ttfamily\footnotesize\color{cinza}#1}}
+
+%% Pilha das 4 camadas; #1 = camada destacada. As consultas entram pelo topo.
+\newcommand{\pilha}[1]{%
+\begin{tikzpicture}[x=1cm, y=1cm,
+    cam/.style={draw=linha, line width=0.6pt, minimum width=4.0cm, minimum height=0.9cm,
+                align=left, text width=3.7cm, font=\scriptsize, execute at begin node={\hyphenpenalty=10000}, text=cinza, inner sep=4pt},
+    ativa/.style={draw=camadacor, fill=camadacor, text=white, line width=0.6pt}]
+  \foreach \n/\nome/\dono [count=\i] in {
+      1/Bancada de teste/P6,
+      2/Monitor de execução/{P4, P5},
+      3/Gerente de armazenamento/{P2, P3},
+      4/Arquivos e buffer pool/P1} {
+    \ifnum\n=#1 \def\est{ativa}\else\def\est{}\fi
+    \node[cam, \est] (c\n) at (0, -1.15*\i) {\textbf{\n\ \ \nome}\\ \dono};
+  }
+  \node[font=\scriptsize\ttfamily, text=tinta, anchor=south west, align=left] (q) at (-1.95, -0.55)
+    {$\sigma_{\mathrm{dre}=v}$(aluno)\\ aluno $\bowtie$ inscricao};
+  \draw[-{Stealth[length=2.2mm]}, camadacor, line width=1pt] (-2.25, -0.5) -- (-2.25, -1.15*#1);
+\end{tikzpicture}}
+
+\title{Um SGBD em quatro camadas,\\medido bloco a bloco}
+\subtitle{Decisões de projeto e resultados}
+\evento{Construção de Banco de Dados 2026.2, UFRJ: Prof. Milton R. Ramirez}
+\author{Bernardo Pozzato (P6), Enzo Sampaio (P5), Raphael Pereira (P4),\\
+        Guilherme Hu (P2), Gabriel Rizawinsk (P3), Vivian Souza (P1)}
+
+\begin{document}
+
+\capa
+
+%% ---------------------------------------------------------------- decisão + pilha
+\camada{3}
+\begin{frame}{Registro: um aluno em 131 bytes}
+  \framesubtitle{P2: formato do registro}
+  \begin{columns}[T]
+    \begin{column}{0.30\textwidth}
+      \vspace{2pt}\pilha{3}
+    \end{column}
+    \begin{column}{0.68\textwidth}
+      \centering
+      \resizebox{0.9\linewidth}{!}{\begin{tikzpicture}[x=1cm, y=1cm,
+          f/.style={draw=tinta, line width=0.5pt, minimum height=0.55cm, inner sep=1pt,
+                    font=\tiny\ttfamily, anchor=west},
+          fixo/.style={f, fill=acentoclaro},
+          var/.style={f, fill=white},
+          len/.style={f, fill=linha!60},
+          nome/.style={font=\tiny, text=cinza, anchor=south},
+          off/.style={font=\tiny\ttfamily, text=cinza, anchor=north}]
+        % parte fixa: 36 B, na ordem do esquema
+        \def\x{0}
+        \foreach \n/\v/\w/\o in {dre/6132/0.95/0, cpf/00000006132/1.75/4, nascimento/2005-03-29/1.6/15,
+                                 sexo/F/0.5/19, curso/16/0.7/20, cr/5.75/0.85/24, orientador/247/1.05/32} {
+          \node[fixo, minimum width=\w cm] (b) at (\x, 0) {\v};
+          \node[nome] at (b.north) {\n};
+          \node[off] at (b.south west) {\o};
+          \pgfmathsetmacro{\nx}{\x+\w}\xdef\x{\nx}
+        }
+        \node[off] at (\x, -0.31) {36};
+        % parte variável: prefixo u16 + bytes; LIST: item com u8
+        \def\x{0}
+        \foreach \s/\n/\v/\w/\o in {len/{}/14/0.45/36, var/nome/{Aluno 00006132}/1.9/38,
+                                    len/{}/48/0.45/52, var/endereco/{Rua dos Estudantes|6132|...}/3.1/54,
+                                    len/{}/27/0.45/102, len/{}/26/0.4/104,
+                                    var/emails/{a6132@univ...}/1.65/105} {
+          \node[\s, minimum width=\w cm] (b) at (\x, -1.25) {\v};
+          \node[nome] at (b.north) {\n};
+          \node[off] at (b.south west) {\o};
+          \pgfmathsetmacro{\nx}{\x+\w}\xdef\x{\nx}
+        }
+        \node[off] at (\x, -1.56) {131};
+      \end{tikzpicture}}
+      \fonte{registro real do gerador (dre 6132), codificado pelo \texttt{RecordCodec}.}
+      \raggedright\footnotesize
+      \begin{itemize}\setlength{\itemsep}{0pt}
+        \item \textbf{Fixos primeiro}; variáveis com prefixo de 2 B (cinza) \cartao{D-P2-01}
+        \item \textbf{NULL}: valor sentinela do tipo, sem bitmap \cartao{D-P2-02}
+        \item \textbf{LIST}: cada item com tamanho de 1 B \cartao{D-P2-03}
+        \item \textbf{Chave}: bytes big-endian, comparáveis sem saber o tipo \cartao{D-P2-05}
+      \end{itemize}
+    \end{column}
+  \end{columns}
+  \note{O registro tem a parte fixa primeiro e os campos variáveis no fim, cada um com o seu tamanho na frente.}
+\end{frame}
+
+%% ---------------------------------------------------------------- decisão: slotted page
+\begin{frame}{Slotted page: o bloco que guarda os registros}
+  \framesubtitle{P2: página e RID}
+  \centering
+  \resizebox{0.88\linewidth}{!}{\begin{tikzpicture}[x=1cm, y=1cm,
+      f/.style={draw=tinta, line width=0.5pt, minimum height=0.8cm, inner sep=1pt, font=\scriptsize\ttfamily},
+      off/.style={font=\tiny\ttfamily, text=cinza, anchor=north}]
+    % zoom do cabeçalho de 10 B
+    \foreach \n/\a/\b in {n\_slots/0/1.6, free\_end/1.6/3.2, holes/3.2/4.8, next/4.8/8.0}
+      \node[f, fill=linha!60, minimum width=(\b-\a)*1cm, anchor=west] at (\a, 1.75) {\n};
+    \foreach \o/\p in {0/0, 2/1.6, 4/3.2, 6/4.8, 10/8.0} \node[off] at (\p, 1.35) {\o};
+    \node[font=\tiny, text=cinza, anchor=west] at (8.15, 1.75) {cabeçalho: 10 B};
+    % o bloco inteiro (4096 B)
+    \node[f, fill=linha!60, minimum width=1.0cm, anchor=west] (h) at (0, 0) {cab.};
+    \foreach \i in {0,1,2} \node[f, fill=acentoclaro, minimum width=0.8cm, anchor=west] (s\i) at (1.0+0.8*\i, 0) {s\i};
+    \node[f, minimum width=6.2cm, anchor=west, text=cinza] (livre) at (3.4, 0) {$\rightarrow$\quad espaço livre\quad $\leftarrow$};
+        \node[f, fill=white, minimum width=1.3cm, anchor=west] (r2) at (9.6, 0) {reg 2};
+    \node[f, fill=white, minimum width=1.6cm, anchor=west] (r1) at (10.9, 0) {reg 1};
+    \node[f, fill=white, minimum width=1.5cm, anchor=west] (r0) at (12.5, 0) {reg 0};
+    \draw[dashed, cinza] (0, 1.1) -- (0, 0.4); \draw[dashed, cinza] (8.0, 1.1) -- (1.0, 0.4);
+    \foreach \i/\d in {0/0.9, 1/0.74, 2/0.58} \draw[-{Stealth[length=1.6mm]}, acento, rounded corners=2pt] (s\i.south) -- ++(0,-\d) -| (r\i.south);
+    \foreach \o/\p in {0/0, 10/1.0, 14/1.8, 18/2.6, 4096/14.0} \node[off] at (\p, -0.42) {\o};
+    \node[off, anchor=south] at (9.6, 0.42) {free\_end};
+  \end{tikzpicture}}
+  \fonte{elaboração própria.}
+  \vspace{2pt}\raggedright\footnotesize
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{itemize}\setlength{\itemsep}{2pt}
+        \item \textbf{Slot de 4 B} (offset, tamanho): o registro se move no bloco sem mudar o RID \cartao{D-P2-07}
+        \item \textbf{RID} = (bloco, slot) em 6 B \cartao{D-P2-10}
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{itemize}\setlength{\itemsep}{2pt}
+        \item \textbf{Maior registro}: $B - 14$ = 4082 B (cabeçalho + 1 slot)
+        \item \textbf{Remoção} só marca o slot; compacta quando falta espaço \cartao{D-P2-08}
+      \end{itemize}
+    \end{column}
+  \end{columns}
+  \note{Os slots crescem do início e os registros do fim; o RID aponta o slot, não o byte.}
+\end{frame}
+
+%% ---------------------------------------------------------------- resultado (placeholder)
+\camada{1}
+\begin{frame}{Qual algoritmo transfere menos blocos?}
+  \framesubtitle{aluno $\bowtie$ inscricao (maior $\bowtie$ maior), 13 configurações}
+  \begin{columns}[T]
+    \begin{column}{0.74\textwidth}
+      \includegraphics[width=\linewidth, height=0.66\textheight, keepaspectratio]{join_\variante.pdf}
+      \fonte{medição da bancada (\texttt{results/summary.csv}); r = aluno, s = inscricao.}
+    \end{column}
+    \begin{column}{0.24\textwidth}
+      \begin{block}{Leitura}
+        \footnotesize\color{cinza} a preencher com a rodada
+      \end{block}
+      \vspace{4pt}
+      {\scriptsize\color{cinza}hash= : os dois lados com o mesmo N e a mesma seed (bucket-join)\par}
+    \end{column}
+  \end{columns}
+  \note{Barra = blocos medidos; o eixo é o mesmo para os três algoritmos.}
+\end{frame}
+
+\end{document}

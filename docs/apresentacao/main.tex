@@ -1,0 +1,719 @@
+%% Apresentação do Grupo 3 (COS480, 2026.2): decisões de projeto (20 min) e resultados (20 min).
+%% Tema: beamerthemeFicha.sty (ficha técnica). Figuras: python docs/apresentacao/_build/figuras.py
+%% Quem apresenta cada parte fica só nas notas (\note).
+\documentclass[aspectratio=169, 11pt, xcolor=table, t]{beamer}
+\usetheme{Ficha}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[brazil]{babel}
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{array}
+\usetikzlibrary{arrows.meta, positioning, calc, shapes.geometric, fit}
+
+\newcommand{\fonte}[1]{\par\vspace{1pt}{\tiny\color{cinza}\textbf{Fonte:} #1}\par}
+\newcommand{\cartao}[1]{{\ttfamily\scriptsize\color{cinza}#1}}
+\newcommand{\thead}[1]{\textcolor{white}{\textbf{#1}}}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcommand{\join}{\ensuremath{\bowtie}}
+\tikzset{seta/.style={-{Stealth[length=2mm]}, line width=0.7pt},
+         caixa/.style={draw=tinta, line width=0.5pt, font=\scriptsize, inner sep=3pt, align=center},
+         byte/.style={draw=tinta, line width=0.5pt, minimum height=0.6cm, inner sep=1pt,
+                      font=\scriptsize\ttfamily, anchor=west},
+         off/.style={font=\tiny\ttfamily, text=cinza, anchor=north}}
+
+%% Pilha das 4 camadas; #1 = camada da vez. As duas consultas entram pelo topo.
+\newcommand{\pilha}[1]{%
+\begin{tikzpicture}[x=1cm, y=1cm,
+    cam/.style={draw=linha, line width=0.6pt, minimum width=3.6cm, minimum height=0.74cm,
+                align=left, text width=3.3cm, font=\scriptsize, text=cinza, inner sep=3pt,
+                execute at begin node={\hyphenpenalty=10000}},
+    ativa/.style={draw=acento, fill=acento, text=white}]
+  \foreach \n/\nome/\parte [count=\i] in {
+      1/Bancada de teste/{gerador, matriz, SQLite},
+      2/Monitor de execução/{seleção, joins, ordenação},
+      3/Armazenamento/{registro, heap, hash, B+},
+      4/Arquivos e buffer/{blocos, contadores, buffer}} {
+    \ifnum\n=#1 \def\est{ativa}\else\def\est{}\fi
+    \node[cam, \est] at (0, -0.88*\i) {\textbf{\n\ \ \nome}\\[-1pt]{\tiny\parte}};
+  }
+  \node[font=\tiny\ttfamily, text=tinta, anchor=south west, align=left] at (-1.8, -0.5)
+    {$\sigma_{\mathrm{dre}=v}$(aluno)\\ aluno \join\ inscricao};
+  \ifnum#1=0 \def\alvo{4}\else\def\alvo{#1}\fi
+  \draw[seta, acento, line width=1pt] (-2.0, -0.45) -- (-2.0, -0.88*\alvo);
+\end{tikzpicture}}
+
+%% Slide de resultado: gráfico à esquerda, leitura à direita.
+%% \resultado{título}{subtítulo}{figura}{fonte}{nota}
+\newcommand{\resultado}[5]{%
+\begin{frame}{#1}
+  \framesubtitle{#2}
+  \begin{columns}[T]
+    \begin{column}{0.73\textwidth}
+      \includegraphics[width=\linewidth, height=0.64\textheight, keepaspectratio]{figuras/#3}
+      \fonte{#4}
+    \end{column}
+    \begin{column}{0.25\textwidth}
+      \begin{block}{Leitura}
+        \footnotesize\color{cinza}a preencher com a rodada
+      \end{block}
+    \end{column}
+  \end{columns}
+  \note{#5}
+\end{frame}}
+
+\newcommand{\divisoria}[2]{%
+\begin{frame}[c]\relax
+  {\ttfamily\small\color{acento}#1\par}\vspace{6pt}
+  {\fontsize{30}{34}\selectfont\bfseries\color{tinta}#2\par}
+  \vspace{8pt}{\color{tinta}\rule{\linewidth}{0.8pt}}
+\end{frame}}
+
+\title{Um SGBD em quatro camadas,\\medido bloco a bloco}
+\subtitle{Decisões de projeto e resultados}
+\evento{Construção de Banco de Dados 2026.2, UFRJ: Prof. Milton R. Ramirez}
+\author{Bernardo Pozzato, Enzo Sampaio, Gabriel Rizawinsk,\\
+        Guilherme Hu, Raphael Pereira, Vivian Souza}
+
+\begin{document}
+
+\capa
+\note{Abertura (qualquer integrante). Nome do trabalho e do grupo.}
+
+\begin{frame}{Roteiro}
+  \vfill\large
+  \begin{enumerate}\setlength{\itemsep}{0.35cm}
+    \item[\textbf{1}] \textbf{Decisões}: de cima para baixo nas quatro camadas, seguindo duas consultas
+    \item[\textbf{2}] \textbf{Resultados}: blocos transferidos por organização, caminho e algoritmo
+  \end{enumerate}
+  \vfill
+  \note{20 minutos para cada parte.}
+\end{frame}
+
+\begin{frame}{O que construímos}
+  \framesubtitle{quatro camadas; cada uma só usa a de baixo}
+  \begin{columns}[T]
+    \begin{column}{0.42\textwidth}
+      \vspace{4pt}\pilha{0}
+    \end{column}
+    \begin{column}{0.55\textwidth}
+      \begin{itemize}\setlength{\itemsep}{6pt}
+        \item \textbf{Métrica}: blocos transferidos entre disco e buffer pool
+        \item \textbf{Regra}: só o buffer pool lê ou grava blocos no disco
+        \item \textbf{Duas consultas} descem a pilha com a gente:
+          \begin{itemize}
+            \item $\sigma_{\mathrm{dre}=v}$(aluno): busca de um aluno pelo DRE
+            \item aluno \join\ inscricao: o join entre as duas maiores tabelas
+          \end{itemize}
+      \end{itemize}
+    \end{column}
+  \end{columns}
+  \note{Apresentar a arquitetura e as duas consultas. A partir daqui, cada um fala da sua camada, de cima para baixo.}
+\end{frame}
+
+\divisoria{parte 1}{Decisões de projeto}
+
+%% =========================================================== camada 1: base
+\begin{frame}{A base: uma universidade com quatro tabelas}
+  \framesubtitle{três joins: menor com menor, menor com maior, maior com maior}
+  \begin{columns}[T]
+    \begin{column}{0.30\textwidth}
+      \vspace{2pt}\pilha{1}
+    \end{column}
+    \begin{column}{0.68\textwidth}
+      \centering
+      \begin{tikzpicture}[x=1cm, y=1cm, t/.style={caixa, minimum width=2.1cm, minimum height=0.55cm, font=\tiny\ttfamily}]
+        \node[t] (cu) at (0, 0) {curso\\\textbf{codigo}};
+        \node[t] (di) at (-3.2, -0.9) {disciplina\\curso};
+        \node[t] (al) at (3.2, -0.9) {aluno\\\textbf{dre}, curso, cr};
+        \node[t] (in) at (3.2, -1.95) {inscricao\\dre};
+        \draw[seta] (di) -- node[above left, font=\tiny] {N:1} (cu);
+        \draw[seta] (al) -- node[above right, font=\tiny] {N:1} (cu);
+        \draw[seta] (in) -- node[right, font=\tiny] {N:1} (al);
+      \end{tikzpicture}
+      \fonte{\texttt{bench/schema.py}; seta = chave estrangeira; negrito = chave primária.}
+      \vspace{2pt}\scriptsize\setlength{\tabcolsep}{4pt}
+      \begin{tabular}{lrrrl}
+        \rowcolor{tinta}\thead{tabela} & \thead{registros} & \thead{blocos (4 KB)} & \thead{reg./bloco} & \thead{lado} \\
+        \input{figuras/tab_base.tex}
+      \end{tabular}
+      \fonte{\texttt{results/base\_stats.csv}; menor = cabe em $M-2 = 62$ páginas.}
+    \end{column}
+  \end{columns}
+  \note{Quem apresenta: P6 (Bernardo). Os três joins pedidos são curso-disciplina (menor com menor), curso-aluno (menor com maior) e aluno-inscricao (maior com maior).}
+\end{frame}
+
+\begin{frame}{Dados com a forma de uma universidade real}
+  \framesubtitle{distribuições que mudam o custo dos joins e das faixas}
+  \centering
+  \includegraphics[height=0.47\textheight]{figuras/base_distribuicoes.pdf}
+  \fonte{50.000 alunos de \texttt{bench.generator}; tracejado = limiares das faixas de 1\% e 50\%.}
+  \raggedright\small
+  \begin{itemize}\setlength{\itemsep}{1pt}
+    \item \textbf{Curso}: Zipf, do maior (6.192 alunos) ao menor (416) \cartao{D-P6-03}
+    \item \textbf{CR}: Normal(6,5; 1,8) truncada, 922 valores distintos \cartao{D-P6-03}
+    \item \textbf{Ordem física embaralhada}: nenhum arquivo nasce ordenado pela chave \cartao{D-P6-04}
+  \end{itemize}
+  \note{P6. O curso desigual deixa partições e buckets desiguais; a ordem embaralhada faz o índice secundário ser realmente não ordenado.}
+\end{frame}
+
+\begin{frame}{O que a bancada garante}
+  \framesubtitle{da semente ao CSV, sem número digitado à mão}
+  \centering
+  \begin{tikzpicture}[x=1cm, y=1cm, p/.style={caixa, minimum width=2.4cm, minimum height=1.0cm}]
+    \node[p] (g) at (0, 0) {gerador\\[-1pt]{\tiny seed por tabela}};
+    \node[p] (b) at (3.1, 0) {carga física\\[-1pt]{\tiny 23 variantes}};
+    \node[p] (m) at (6.2, 0) {matriz\\[-1pt]{\tiny 121 joins, 98 seleções}};
+    \node[p] (v) at (9.3, 0) {validação\\[-1pt]{\tiny SQLite}};
+    \node[p, draw=acento, text=acento] (c) at (12.4, 0) {summary.csv\\[-1pt]{\tiny blocos, hits, seeks}};
+    \foreach \a/\b in {g/b, b/m, m/v, v/c} \draw[seta] (\a) -- (\b);
+  \end{tikzpicture}
+  \fonte{\texttt{bench/}: generator, build, matrix, sqlite\_ref, run.}
+  \vspace{6pt}\raggedright\small
+  \begin{itemize}\setlength{\itemsep}{2pt}
+    \item \textbf{Base reproduzível}: \texttt{Random(480 + i)} por tabela \cartao{D-P6-03}
+    \item \textbf{Cada coluna de acesso} em heap, B+ e hash: as configurações a--e saem daí \cartao{D-P6-11}
+    \item \textbf{Toda resposta conferida} com o SQLite: contagem e soma dos hashes \cartao{D-P6-05}
+    \item \textbf{Cache frio} antes de cada medida; nenhuma página fixada no fim
+  \end{itemize}
+  \note{P6. Mais 72 linhas de fatores (bloco, WORK, prefetch, toss) além das 121 + 98.}
+\end{frame}
+
+%% =========================================================== camada 2: seleção e nested-loop
+\begin{frame}{Seleção: três caminhos até o aluno}
+  \framesubtitle{o operador escolhe o caminho pela organização física}
+  \begin{columns}[T]
+    \begin{column}{0.30\textwidth}
+      \vspace{2pt}\pilha{2}
+    \end{column}
+    \begin{column}{0.68\textwidth}
+      \footnotesize\renewcommand{\arraystretch}{1.5}
+      \begin{tabular}{L{2.6cm}L{3.3cm}L{3.3cm}}
+        \rowcolor{tinta}\thead{caminho} & \thead{dre = v (UNIQUE)} & \thead{faixa em cr} \\
+        \textbf{a} heap, sem índice & lê até achar ($\approx b/2$) & lê os $b$ blocos \\ \arrayrulecolor{linha}\hline
+        \textbf{b} B+ primária & desce a árvore: $h$ blocos & desce e lê as folhas da faixa \\ \hline
+        \textbf{b} hash primário & 1 bucket & não se aplica \\ \hline
+        \textbf{c} índice secundário & índice hash + 1 fetch & B+ + 1 fetch por registro \\
+      \end{tabular}
+      \fonte{\texttt{cbd/exec/selection.py}; $b$ = blocos do arquivo, $h$ = altura da B+.}
+      \vspace{4pt}\small
+      \begin{itemize}
+        \item \textbf{Faixa via índice}: RIDs podem ser ordenados por bloco antes do fetch, cada bloco lido uma vez
+      \end{itemize}
+    \end{column}
+  \end{columns}
+  \note{P4 (Raphael). A consulta 1 chega aqui. Faixa em hash não existe: o hash espalha os valores vizinhos.}
+\end{frame}
+
+\begin{frame}{Nested-loop em blocos}
+  \framesubtitle{externo em lotes de $M-2$ páginas; interno lido uma vez por lote}
+  \centering
+  \begin{tikzpicture}[x=1cm, y=1cm]
+    \foreach \i in {0,...,15} \fill[acento!25] (\i*0.42, 0) rectangle ++(0.38, 0.6);
+    \node[font=\scriptsize, anchor=west] at (6.8, 0.3) {\dots\ lote: $M-2 = 62$ páginas};
+    \fill[tinta!20] (0, -1.0) rectangle ++(0.38, 0.6); \node[font=\scriptsize, anchor=west] at (0.5, -0.7) {1 página do interno};
+    \fill[linha] (5.0, -1.0) rectangle ++(0.38, 0.6); \node[font=\scriptsize, anchor=west] at (5.5, -0.7) {1 página de saída};
+    \draw[linha, line width=0.6pt] (-0.2, -1.2) rectangle (11.6, 0.8);
+    \node[font=\tiny\ttfamily, text=cinza, anchor=south west] at (-0.2, 0.8) {WORK: M = 64 páginas};
+  \end{tikzpicture}
+  \fonte{elaboração própria.}
+  \vspace{4pt}
+  $\text{custo} = b_{\mathrm{ext}} + \left\lceil b_{\mathrm{ext}} / (M-2) \right\rceil \cdot b_{\mathrm{int}}$
+  \raggedright\small
+  \begin{itemize}\setlength{\itemsep}{2pt}
+    \item \textbf{Externo}: o lado com menos blocos \cartao{D-P4-01}
+    \item \textbf{Lote medido em bytes reais}: registro nunca partido entre páginas \cartao{D-P4-02}
+    \item \textbf{Índice no interno}: vira nested-loop indexado, uma busca por registro externo
+  \end{itemize}
+  \note{P4. O lote ocupa WORK inteira menos a página do interno e a de saída.}
+\end{frame}
+
+\begin{frame}{Ordenação externa}
+  \framesubtitle{usada pelo sort-merge quando o lado não está ordenado}
+  \centering
+  \begin{tikzpicture}[x=1cm, y=1cm, r/.style={caixa, minimum width=1.1cm, minimum height=0.55cm, fill=acento!15}]
+    \node[caixa, minimum width=2.2cm, minimum height=1.6cm] (in) at (0, 0) {arquivo\\$b$ blocos};
+    \foreach \i in {0,1,2,3} \node[r] (r\i) at (3.3, 1.05-0.7*\i) {run \i};
+    \node[caixa, minimum width=2.4cm, minimum height=1.0cm] (f) at (6.6, 0) {fusões com\\$M-1$ entradas};
+    \node[caixa, draw=acento, text=acento, minimum width=2.6cm, minimum height=1.0cm] (fim) at (10.1, 0) {fusão final, até $M$\\em fluxo, sem gravar};
+    \foreach \i in {0,1,2,3} { \draw[seta] (in.east) -- (r\i.west); \draw[seta] (r\i.east) -- (f.west); }
+    \draw[seta] (f) -- (fim);
+    \node[font=\tiny, text=cinza] at (3.3, -1.75) {runs de $M-1$ páginas};
+  \end{tikzpicture}
+  \fonte{\texttt{cbd/exec/external\_sort.py}.}
+  \vspace{4pt}\raggedright\small
+  \begin{itemize}\setlength{\itemsep}{2pt}
+    \item \textbf{Runs} com $M-1$ páginas, medidos em bytes; temporários na área WORK \cartao{D-P4-03}
+    \item \textbf{Fusão final} aceita até $M$ entradas e entrega direto ao join, sem gravar a saída \cartao{D-P4-03}
+    \item \textbf{Custo} com $p$ passadas de fusão: $b(p+1)$ leituras e $b\,p$ gravações
+  \end{itemize}
+  \note{P4. Sem gravar a saída final, o sort-merge economiza b gravações e b leituras.}
+\end{frame}
+
+%% =========================================================== camada 2: hash join e sort-merge
+\begin{frame}{Hash join: a variante sai do formato dos dados}
+  \framesubtitle{antes de particionar, o operador vê o que já existe}
+  \begin{columns}[T]
+    \begin{column}{0.30\textwidth}
+      \vspace{2pt}\pilha{2}
+    \end{column}
+    \begin{column}{0.68\textwidth}
+      \centering
+      \begin{tikzpicture}[x=1cm, y=1cm,
+          q/.style={caixa, minimum width=3.6cm, minimum height=0.5cm},
+          v/.style={caixa, draw=acento, text=acento, minimum width=2.4cm, minimum height=0.5cm}]
+        \node[q] (q1) at (0, 0) {construtor cabe em $M-2$?};
+        \node[q] (q2) at (0, -0.8) {dois hash, mesmo $N$ e seed?};
+        \node[q] (q3) at (0, -1.6) {um lado é hash na chave?};
+        \node[v] (v1) at (4.2, 0) {em memória};
+        \node[v] (v2) at (4.2, -0.8) {bucket-join};
+        \node[v] (v3) at (4.2, -1.6) {pré-particionado};
+        \node[v] (v4) at (0, -2.45) {GRACE};
+        \foreach \i in {1,2,3} \draw[seta] (q\i) -- node[above, font=\tiny] {sim} (v\i);
+        \draw[seta] (q1) -- node[right, font=\tiny] {não} (q2);
+        \draw[seta] (q2) -- node[right, font=\tiny] {não} (q3);
+        \draw[seta] (q3) -- node[right, font=\tiny] {não} (v4);
+      \end{tikzpicture}
+      \fonte{\texttt{cbd/exec/hash\_join.py}; construtor = lado com menos blocos.}
+      \raggedright\small
+      \begin{itemize}\setlength{\itemsep}{1pt}
+        \item \textbf{curso \join\ aluno}: curso cabe, então lê cada tabela uma vez \cartao{D-P5-01}
+        \item \textbf{Hash pronto} poupa reparticionar um ou os dois lados \cartao{D-P5-07, 08}
+      \end{itemize}
+    \end{column}
+  \end{columns}
+  \note{P5 (Enzo). A consulta 2 chega aqui. Bucket-join: os dois arquivos hash já estão partidos do mesmo jeito.}
+\end{frame}
+
+\begin{frame}{GRACE: partições que cabem na memória}
+  \framesubtitle{aluno \join\ inscricao: nenhum dos dois cabe em $M-2$}
+  \centering
+  \begin{tikzpicture}[x=1cm, y=1cm, pt/.style={draw=tinta, line width=0.4pt, minimum width=0.55cm, minimum height=0.4cm}]
+    \node[caixa, minimum width=1.8cm, minimum height=0.8cm] (r) at (0, 0.6) {aluno};
+    \node[caixa, minimum width=1.8cm, minimum height=0.8cm] (s) at (0, -0.9) {inscricao};
+    \foreach \i in {0,...,5} { \node[pt, fill=acento!20] (pr\i) at (3.0+0.6*\i, 0.6) {}; \node[pt, fill=tinta!12] (ps\i) at (3.0+0.6*\i, -0.9) {}; }
+    \node[font=\scriptsize] at (7.0, 0.6) {\dots\ $n$}; \node[font=\scriptsize] at (7.0, -0.9) {\dots\ $n$};
+    \draw[seta] (r) -- (pr0); \draw[seta] (s) -- (ps0);
+    \draw[acento, line width=0.8pt] (pr2.south) -- (ps2.north);
+    \node[caixa, draw=acento, text=acento, minimum width=3.2cm] (c) at (10.5, -0.15) {par $i$: constrói com aluno$_i$,\\sonda com inscricao$_i$};
+    \draw[seta] (4.5, -0.15) -- (c);
+  \end{tikzpicture}
+  \fonte{elaboração própria; partições são arquivos temporários na área WORK.}
+  \vspace{4pt}\raggedright\small
+  \begin{itemize}\setlength{\itemsep}{2pt}
+    \item \textbf{Partições}: $n = \lceil 1{,}2 \cdot b_{\mathrm{constr}} / (M-2) \rceil$, até $M-1$; para aluno, $n = 33$ \cartao{D-P5-02}
+    \item \textbf{Partição que não cabe}: reparticiona com outra seed, até 3 níveis; depois, nested-loop \cartao{D-P5-02}
+    \item \textbf{Custo} sem recursão: cerca de $3(b_r + b_s)$, cada lado lido, gravado e lido de novo \cartao{D-P5-04}
+  \end{itemize}
+  \note{P5. A folga de 20\% no número de partições vem do SKS; ela cobre a desigualdade das chaves.}
+\end{frame}
+
+\begin{frame}{Sort-merge: reaproveitar a ordem que já existe}
+  \framesubtitle{só ordena o lado que não vem ordenado pela chave}
+  \centering
+  \begin{tikzpicture}[x=1cm, y=1cm, p/.style={caixa, minimum width=2.6cm, minimum height=0.8cm}]
+    \node[p] (a) at (0, 0.7) {B+ na chave};
+    \node[p] (b) at (0, -0.7) {heap};
+    \node[p] (ao) at (4.0, 0.7) {leitura em ordem\\pelas folhas};
+    \node[p, fill=acento!12] (bo) at (4.0, -0.7) {ordenação externa};
+    \node[p, draw=acento, text=acento] (m) at (8.3, 0) {merge mestre-detalhe};
+    \draw[seta] (a) -- (ao); \draw[seta] (b) -- (bo);
+    \draw[seta] (ao) -- (m); \draw[seta] (bo) -- (m);
+  \end{tikzpicture}
+  \fonte{\texttt{cbd/exec/sort\_merge.py}.}
+  \vspace{4pt}\raggedright\small
+  \begin{itemize}\setlength{\itemsep}{2pt}
+    \item \textbf{Lado com B+ na chave} não é ordenado: lê as folhas em ordem \cartao{D-P5-11}
+    \item \textbf{Dois lados para ordenar} dividem WORK, $\lfloor M/2 \rfloor$ páginas cada: mais simples; materializar o menor gastaria 27\% menos em aluno \join\ inscricao \cartao{D-P5-15}
+    \item \textbf{Merge PK $\to$ FK}: o cursor do mestre fica parado enquanto os detalhes passam; memória constante \cartao{D-P5-12}
+  \end{itemize}
+  \note{P5. A alternativa de materializar o lado menor custaria menos (18.667 contra 25.565 blocos estimados), mas a divisão já estava medida e testada.}
+\end{frame}
+
+%% =========================================================== camada 3: registros, página, heap, hash
+\begin{frame}{Registro: um aluno em 131 bytes}
+  \framesubtitle{campos fixos primeiro; variáveis com o tamanho na frente}
+  \begin{columns}[T]
+    \begin{column}{0.30\textwidth}
+      \vspace{2pt}\pilha{3}
+    \end{column}
+    \begin{column}{0.68\textwidth}
+      \centering
+      \resizebox{0.95\linewidth}{!}{\begin{tikzpicture}[x=1cm, y=1cm,
+          fixo/.style={byte, font=\tiny\ttfamily, fill=acentoclaro}, var/.style={byte, font=\tiny\ttfamily, fill=white},
+          len/.style={byte, font=\tiny\ttfamily, fill=linha!70},
+          nome/.style={font=\tiny, text=cinza, anchor=south}]
+        \def\x{0}
+        \foreach \n/\v/\w/\o in {dre/6132/0.95/0, cpf/00000006132/1.75/4, nascimento/2005-03-29/1.6/15,
+                                 sexo/F/0.5/19, curso/16/0.7/20, cr/5.75/0.85/24, orientador/247/1.05/32} {
+          \node[fixo, minimum width=\w cm] (b) at (\x, 0) {\v};
+          \node[nome] at (b.north) {\n};
+          \node[off] at (b.south west) {\o};
+          \pgfmathsetmacro{\nx}{\x+\w}\xdef\x{\nx}
+        }
+        \node[off] at (\x, -0.3) {36};
+        \def\x{0}
+        \foreach \s/\n/\v/\w/\o in {len/{}/14/0.45/36, var/nome/{Aluno 00006132}/1.9/38,
+                                    len/{}/48/0.45/52, var/endereco/{Rua dos Estudantes|6132|...}/3.1/54,
+                                    len/{}/27/0.45/102, len/{}/26/0.4/104,
+                                    var/emails/{a6132@univ...}/1.65/105} {
+          \node[\s, minimum width=\w cm] (b) at (\x, -1.3) {\v};
+          \node[nome] at (b.north) {\n};
+          \node[off] at (b.south west) {\o};
+          \pgfmathsetmacro{\nx}{\x+\w}\xdef\x{\nx}
+        }
+        \node[off] at (\x, -1.6) {131};
+      \end{tikzpicture}}
+      \fonte{aluno real da base (dre 6132), codificado pelo \texttt{RecordCodec}; números embaixo = offset em bytes.}
+      \raggedright\small
+      \begin{itemize}\setlength{\itemsep}{0pt}
+        \item \textbf{Variável}: 2 B de tamanho na frente (cinza) \cartao{D-P2-01}
+        \item \textbf{NULL}: valor sentinela do tipo, sem bitmap; \textbf{LIST}: 1 B por item \cartao{D-P2-02, 03}
+        \item \textbf{Chave em bytes big-endian}: a B+ compara sem saber o tipo \cartao{D-P2-05}
+      \end{itemize}
+    \end{column}
+  \end{columns}
+  \note{P2 (Guilherme). O monitor pede scan, search e fetch à camada 3; aqui está o que volta: registros em bytes. O formato com prefixo gastou menos bytes que o diretório de offsets do SKS.}
+\end{frame}
+
+\begin{frame}{Slotted page e heap}
+  \framesubtitle{o bloco que guarda os registros e o arquivo sem ordem}
+  \centering
+  \resizebox{0.88\linewidth}{!}{\begin{tikzpicture}[x=1cm, y=1cm]
+    \tikzset{f/.style={byte, minimum height=0.8cm}}
+    \foreach \n/\a/\b in {n\_slots/0/1.6, free\_end/1.6/3.2, holes/3.2/4.8, next/4.8/8.0}
+      \node[f, fill=linha!60, minimum width=(\b-\a)*1cm] at (\a, 1.75) {\n};
+    \foreach \o/\p in {0/0, 2/1.6, 4/3.2, 6/4.8, 10/8.0} \node[off] at (\p, 1.35) {\o};
+    \node[font=\tiny, text=cinza, anchor=west] at (8.15, 1.75) {cabeçalho: 10 B};
+    \node[f, fill=linha!60, minimum width=1.0cm] at (0, 0) {cab.};
+    \foreach \i in {0,1,2} \node[f, fill=acentoclaro, minimum width=0.8cm] (s\i) at (1.0+0.8*\i, 0) {s\i};
+    \node[f, minimum width=6.2cm, text=cinza] at (3.4, 0) {$\rightarrow$\quad espaço livre\quad $\leftarrow$};
+    \node[f, fill=white, minimum width=1.3cm] (r2) at (9.6, 0) {reg 2};
+    \node[f, fill=white, minimum width=1.6cm] (r1) at (10.9, 0) {reg 1};
+    \node[f, fill=white, minimum width=1.5cm] (r0) at (12.5, 0) {reg 0};
+    \draw[dashed, cinza] (0, 1.1) -- (0, 0.4); \draw[dashed, cinza] (8.0, 1.1) -- (1.0, 0.4);
+    \foreach \i/\d in {0/0.9, 1/0.74, 2/0.58} \draw[-{Stealth[length=1.6mm]}, acento, rounded corners=2pt] (s\i.south) -- ++(0,-\d) -| (r\i.south);
+    \foreach \o/\p in {0/0, 10/1.0, 14/1.8, 18/2.6, 4096/14.0} \node[off] at (\p, -0.42) {\o};
+    \node[off, anchor=south] at (9.6, 0.42) {free\_end};
+  \end{tikzpicture}}
+  \fonte{elaboração própria; slots crescem do início, registros do fim.}
+  \vspace{2pt}\raggedright\small
+  \begin{columns}[T]
+    \begin{column}{0.48\textwidth}
+      \begin{itemize}\setlength{\itemsep}{2pt}
+        \item \textbf{Slot de 4 B} (offset, tamanho): o registro se move no bloco sem mudar o RID \cartao{D-P2-07}
+        \item \textbf{RID} = (bloco, slot) em 6 B \cartao{D-P2-10}
+      \end{itemize}
+    \end{column}
+    \begin{column}{0.48\textwidth}
+      \begin{itemize}\setlength{\itemsep}{2pt}
+        \item \textbf{Heap}: mapa de espaço livre, 1 B por bloco, para achar onde inserir \cartao{D-P2-09}
+        \item \textbf{Temporários} dos joins (partições, runs) são heaps na área WORK
+      \end{itemize}
+    \end{column}
+  \end{columns}
+  \note{P2. O maior registro cabe com folga: B menos 14 bytes (cabeçalho e um slot).}
+\end{frame}
+
+\begin{frame}{Hash estático e índice hash}
+  \framesubtitle{um bloco por bucket, com a cadeia de overflow em sequência}
+  \centering
+  \begin{tikzpicture}[x=1cm, y=1cm, bk/.style={draw=tinta, line width=0.5pt, minimum width=0.9cm, minimum height=0.55cm, font=\tiny\ttfamily}]
+    \foreach \i/\l in {0/0, 1/1, 2/2, 3/3} \node[bk, fill=acentoclaro] (b\i) at (1.15*\i, 0) {\l};
+    \node[font=\scriptsize] at (4.6, 0) {\dots};
+    \node[bk, fill=acentoclaro] (bn) at (5.6, 0) {N$-$1};
+    \node[bk, fill=linha!70] (o1) at (2.3, -0.85) {ovf};
+    \node[bk, fill=linha!70] (o2) at (2.3, -1.55) {ovf};
+    \draw[seta] (b2) -- (o1); \draw[seta] (o1) -- (o2);
+    \node[font=\scriptsize\ttfamily, anchor=west] at (7.0, 0.1) {$h(k) = (k + \mathit{seed}) \bmod N$};
+    \node[font=\tiny, text=cinza, anchor=west] at (7.0, -0.45) {chave INT; FLOAT usa \texttt{hash\_value}};
+  \end{tikzpicture}
+  \fonte{\texttt{cbd/files/hash\_file.py}, \texttt{hash\_index.py}.}
+  \vspace{4pt}\raggedright\small
+  \begin{itemize}\setlength{\itemsep}{1pt}
+    \item \textbf{Função}: resto da divisão; aluno.dre fica sem overflow \cartao{D-P2-14}
+    \item \textbf{$N$}: fator de carga 0,8, no máximo $V(A)$; aluno.dre tem $N = 2.084$ \cartao{D-P2-15..17}
+    \item \textbf{Índice secundário}: hash de (chave, bloco, slot); igualdade em 2 leituras \cartao{D-P2-18}
+    \item \textbf{Catálogo}: 4 relações heap na área CATALOG \cartao{D-P2-12, 13}
+  \end{itemize}
+  \note{P2. A consulta 1 com o índice hash: um bloco do índice dá o RID e o fetch lê um bloco do heap. Em aluno.curso, com 50 valores e Zipf, as cadeias ficam longas; por isso a cadeia é gravada em blocos seguidos.}
+\end{frame}
+
+%% =========================================================== camada 3: B+
+\begin{frame}{Árvore B+: nós compactos, folhas com o registro}
+  \framesubtitle{primária UNIQUE, primária NOT UNIQUE e secundária NOT UNIQUE}
+  \begin{columns}[T]
+    \begin{column}{0.30\textwidth}
+      \vspace{2pt}\pilha{3}
+    \end{column}
+    \begin{column}{0.68\textwidth}
+      \centering
+      \resizebox{0.95\linewidth}{!}{\begin{tikzpicture}[x=1cm, y=1cm]
+        \node[byte, fill=linha!70, minimum width=0.9cm] at (0, 0) {n};
+        \node[byte, fill=acentoclaro, minimum width=0.9cm] at (0.9, 0) {p$_0$};
+        \node[byte, minimum width=0.9cm] at (1.8, 0) {k$_1$};
+        \node[byte, fill=acentoclaro, minimum width=0.9cm] at (2.7, 0) {p$_1$};
+        \node[byte, minimum width=0.9cm] at (3.6, 0) {k$_2$};
+        \node[byte, fill=acentoclaro, minimum width=0.9cm] at (4.5, 0) {p$_2$};
+        \node[byte, minimum width=1.2cm, text=cinza] at (5.4, 0) {\dots};
+        \foreach \o/\p in {0/0, 2/0.9, 6/1.8, 10/2.7, 14/3.6} \node[off] at (\p, -0.32) {\o};
+        \node[font=\tiny, text=cinza, anchor=west] at (6.7, 0) {nó interno, chave INT};
+        \foreach \i in {0,1,2} {
+          \node[byte, fill=white, minimum width=1.7cm, minimum height=0.55cm] (f\i) at (2.3*\i, -1.4) {folha \i};
+        }
+        \draw[seta] (f0.east) -- (f1.west); \draw[seta] (f1.east) -- (f2.west);
+        \node[font=\tiny, text=cinza, anchor=west] at (6.8, -1.4) {folhas ligadas por next};
+      \end{tikzpicture}}
+      \fonte{\texttt{cbd/files/btree\_node.py} (PR \#113); números = offset em bytes.}
+      \raggedright\small
+      \begin{itemize}\setlength{\itemsep}{0pt}
+        \item \textbf{Interno sem slots}: até $F = 512$ filhos com chave INT \cartao{D-P3-06}
+        \item \textbf{Folha primária}: slotted page com o registro; fetch = 1 bloco \cartao{D-P3-04, 07}
+        \item \textbf{NOT UNIQUE}: desempate por contador de 4 B \cartao{D-P3-03, 05}
+        \item \textbf{Secundária}: uma entrada por chave, RIDs em páginas auxiliares \cartao{D-P3-08}
+      \end{itemize}
+    \end{column}
+  \end{columns}
+  \note{P3 (Gabriel). Com 512 filhos por nó, três níveis já cobrem 50.000 alunos. A secundária não repete a chave nas folhas, como pede a proposta.}
+\end{frame}
+
+\begin{frame}{Árvore B+: carga em massa e só leitura}
+  \framesubtitle{a árvore é construída de baixo para cima a partir da entrada ordenada}
+  \centering
+  \begin{tikzpicture}[x=1cm, y=1cm, nd/.style={draw=tinta, line width=0.5pt, minimum width=1.3cm, minimum height=0.5cm, font=\tiny}]
+    \foreach \i/\c in {0/cheia, 1/cheia, 2/cheia, 3/cheia} \node[nd, fill=acentoclaro] (l\i) at (1.6*\i, 0) {\c};
+    \node[nd, fill=acento!35] (l4) at (6.4, 0) {ajustada};
+    \node[nd, fill=acento!35] (l5) at (8.0, 0) {ajustada};
+    \node[nd] (i0) at (1.6, 0.85) {interno}; \node[nd] (i1) at (6.4, 0.85) {interno};
+    \node[nd] (rt) at (4.0, 1.6) {raiz};
+    \foreach \i in {0,1,2} \draw (i0.south) -- (l\i.north);
+    \foreach \i in {3,4,5} \draw (i1.south) -- (l\i.north);
+    \draw (rt.south) -- (i0.north); \draw (rt.south) -- (i1.north);
+    \draw[seta, cinza] (-1.3, -0.5) -- node[below, font=\tiny] {entrada ordenada pela chave} (9.2, -0.5);
+  \end{tikzpicture}
+  \fonte{elaboração própria.}
+  \vspace{4pt}\raggedright\small
+  \begin{itemize}\setlength{\itemsep}{2pt}
+    \item \textbf{Folhas cheias}, sem folga: a árvore não recebe inserções depois \cartao{D-P3-01, 11}
+    \item \textbf{Só o último par} é ajustado para respeitar a ocupação mínima \cartao{D-P3-11}
+    \item \textbf{Limitação}: inserir e remover são recusados; mudar dados exige reconstruir \cartao{D-P3-01}
+    \item \textbf{Estatísticas sem I/O}: altura e blocos por nível ficam no bloco 1 \cartao{D-P3-13}
+  \end{itemize}
+  \note{P3. A carga da bancada é conhecida antes e só consultada depois; por isso a carga em massa basta. A manutenção dinâmica (split, fusão) ficou fora e está declarada.}
+\end{frame}
+
+%% =========================================================== camada 4: arquivos e buffer
+\begin{frame}{Arquivo: blocos de 4 KB e contadores de I/O}
+  \framesubtitle{tudo que é medido passa por aqui}
+  \begin{columns}[T]
+    \begin{column}{0.30\textwidth}
+      \vspace{2pt}\pilha{4}
+    \end{column}
+    \begin{column}{0.68\textwidth}
+      \centering
+      \begin{tikzpicture}[x=1cm, y=1cm, bl/.style={draw=tinta, line width=0.5pt, minimum width=0.85cm, minimum height=0.6cm, font=\tiny\ttfamily}]
+        \node[bl, fill=linha!70] at (0, 0) {0};
+        \foreach \i in {1,...,6} \node[bl, fill=acentoclaro] (k\i) at (0.85*\i, 0) {\i};
+        \node[font=\scriptsize] at (6.2, 0) {\dots};
+        \node[font=\tiny, text=cinza, anchor=east] at (-0.5, 0) {cabeçalho};
+        \draw[seta, acento] (k2.north) to[bend left=40] node[above, font=\tiny] {sequencial} (k3.north);
+        \draw[seta, destaque] (k3.south) to[bend right=35] node[below, font=\tiny] {aleatório = seek} (k6.south);
+      \end{tikzpicture}
+      \fonte{\texttt{cbd/storage/file\_manager.py}; bloco $k$ no byte $k \cdot B$.}
+      \raggedright\small
+      \begin{itemize}\setlength{\itemsep}{2pt}
+        \item \textbf{Bloco de 4 KB}, registro nunca partido entre blocos \cartao{D-P1-01}
+        \item \textbf{Arquivo contíguo}; cabeçalho no bloco 0, mantido em memória \cartao{D-P1-02, 03}
+        \item \textbf{Contadores}: leituras e gravações, sequenciais e aleatórias; seek = acesso aleatório \cartao{D-P1-05}
+      \end{itemize}
+    \end{column}
+  \end{columns}
+  \note{P1 (Vivian). A posição da cabeça é global, então dois arquivos lidos alternadamente geram seeks.}
+\end{frame}
+
+\begin{frame}{Buffer pool: quatro áreas fixas}
+  \framesubtitle{264 páginas de 4 KB, uma área por tipo de página}
+  \centering
+  \begin{tikzpicture}[x=1cm, y=1cm]
+    \foreach \n/\p/\a/\c in {CATALOG/8/0/linha, INDEX/64/0.4/acentoclaro, DATA/128/3.6/acento!30, WORK/64/10.0/tinta!15} {
+      \pgfmathsetmacro{\w}{\p*0.05}
+      \fill[\c] (\a, 0) rectangle ++(\w, 0.8);
+      \draw[tinta, line width=0.4pt] (\a, 0) rectangle ++(\w, 0.8);
+    }
+    \node[font=\tiny\ttfamily, anchor=south west] at (0, 0.85) {CATALOG 8};
+    \node[font=\scriptsize\ttfamily] at (2.0, 0.4) {INDEX 64};
+    \node[font=\scriptsize\ttfamily] at (6.8, 0.4) {DATA 128};
+    \node[font=\scriptsize\ttfamily] at (11.6, 0.4) {WORK 64 = $M$};
+  \end{tikzpicture}
+  \fonte{\texttt{cbd/storage/buffer\_pool.py}; largura proporcional ao número de páginas.}
+  \vspace{4pt}\raggedright\small
+  \begin{itemize}\setlength{\itemsep}{2pt}
+    \item \textbf{1 página = 1 bloco}: cada falta é uma leitura \cartao{D-P1-06}
+    \item \textbf{Áreas fixas}: um scan em DATA não expulsa índice nem catálogo \cartao{D-P1-07}
+    \item \textbf{LRU} por padrão; \textbf{MRU} no laço interno do nested-loop, que relê o mesmo arquivo \cartao{D-P1-08}
+    \item \textbf{Toss-immediate} e \textbf{prefetch} de $k$ blocos para scans \cartao{D-P1-09, 12}
+  \end{itemize}
+  \note{P1. Todo pin tem unpin; página alterada é marcada suja. Ao fim de cada medida, nenhuma página fica fixada.}
+\end{frame}
+
+\begin{frame}{As duas consultas, de volta}
+  \framesubtitle{o que cada camada fez com cada pedido}
+  \footnotesize\renewcommand{\arraystretch}{1.6}
+  \begin{tabular}{L{3.0cm}L{5.0cm}L{5.4cm}}
+    \rowcolor{tinta}\thead{camada} & \thead{$\sigma_{\mathrm{dre}=v}$(aluno), índice hash} & \thead{aluno \join\ inscricao, GRACE} \\
+    \textbf{2} monitor & escolhe o caminho c & 33 partições de cada lado, depois constrói e sonda \\ \arrayrulecolor{linha}\hline
+    \textbf{3} armazenamento & bucket do índice dá o RID; slot do heap dá o registro & partições são heaps temporários \\ \hline
+    \textbf{4} arquivos e buffer & 2 páginas fixadas, uma de cada vez: 2 leituras & áreas DATA para ler, WORK para partições e construção \\
+  \end{tabular}
+  \fonte{elaboração própria a partir dos cartões de decisão.}
+  \vspace{8pt}\small
+  \begin{itemize}
+    \item \textbf{Parte 2}: quanto o custo de cada consulta muda com a organização e o algoritmo
+  \end{itemize}
+  \note{Fecho da parte 1 (quem apresentar a P1 ou a P6). Ligar com os resultados.}
+\end{frame}
+
+%% =========================================================== resultados
+\divisoria{parte 2}{Resultados}
+
+\begin{frame}{Como medimos}
+  \framesubtitle{uma janela de medida por linha da matriz}
+  \centering
+  \begin{tikzpicture}[x=1cm, y=1cm, p/.style={caixa, minimum width=2.6cm, minimum height=0.9cm}]
+    \node[p] (a) at (0, 0) {cache frio\\[-1pt]{\tiny grava sujas, zera contadores}};
+    \node[p] (b) at (3.4, 0) {operador\\[-1pt]{\tiny consome toda a saída}};
+    \node[p] (c) at (6.8, 0) {snapshot\\[-1pt]{\tiny leituras, gravações, hits}};
+    \node[p] (d) at (10.2, 0) {validação\\[-1pt]{\tiny SQLite, 0 páginas fixadas}};
+    \foreach \x/\y in {a/b, b/c, c/d} \draw[seta] (\x) -- (\y);
+  \end{tikzpicture}
+  \fonte{\texttt{bench/run.py}.}
+  \vspace{6pt}\raggedright\small
+  \begin{itemize}\setlength{\itemsep}{2pt}
+    \item \textbf{Métrica}: blocos transferidos = leituras + gravações físicas
+    \item \textbf{Base}: $B$ = 4 KB; áreas 8/64/128/64; LRU; sem toss e sem prefetch
+    \item \textbf{Determinístico}: as contagens se repetem igual entre execuções
+    \item \textbf{Matriz}: 121 joins, 98 seleções, 72 linhas de fatores; um fator por vez
+  \end{itemize}
+  \note{P6 (ou quem apresentar resultados). Estimado é calculado antes da janela, com a fórmula de cada operador.}
+\end{frame}
+
+\resultado{Quanto disco cada organização ocupa?}{blocos de dados, overflow e índice da tabela aluno}
+  {ocupacao.pdf}{stats() de cada variante depois da carga (a definir com a bancada).}
+  {Ocupação em disco (§6.1.1). Comparar heap, B+ e hash e o custo extra dos índices.}
+
+\resultado{Busca de um aluno pelo DRE}{igualdade em campo UNIQUE: os quatro caminhos}
+  {sel_igualdade.pdf}{\texttt{results/summary.csv}; média dos 20 DREs da carga; traço = estimado.}
+  {Consulta 1. Esperar o scan muito acima dos outros três caminhos.}
+
+\resultado{Faixa em CR: quando o índice deixa de valer a pena?}{seletividade de 1\% e de 50\%}
+  {sel_faixa.pdf}{\texttt{results/summary.csv}; faixa em hash não se aplica.}
+  {Com 50\%, o índice secundário faz um fetch por registro; o scan lê cada bloco uma vez.}
+
+\resultado{Join menor \join\ menor}{curso \join\ disciplina: 13 configurações, 3 algoritmos}
+  {join_small_small.pdf}{\texttt{results/summary.csv}; r = curso, s = disciplina; hash= : mesmo $N$ e seed.}
+  {As duas tabelas cabem em WORK: os três algoritmos devem ficar próximos.}
+
+\resultado{Join menor \join\ maior}{curso \join\ aluno: 13 configurações, 3 algoritmos}
+  {join_small_large.pdf}{\texttt{results/summary.csv}; r = curso, s = aluno.}
+  {Curso cabe na memória: hash em memória e nested-loop leem cada tabela uma vez.}
+
+\resultado{Join maior \join\ maior}{aluno \join\ inscricao: 13 configurações, 3 algoritmos}
+  {join_large_large.pdf}{\texttt{results/summary.csv}; r = aluno, s = inscricao.}
+  {Consulta 2. Aqui os algoritmos se separam: comparar com o que cada configuração permite reaproveitar.}
+
+\resultado{Qual algoritmo vence em cada configuração?}{menos blocos medidos, por configuração e tamanho}
+  {vencedores.pdf}{\texttt{results/summary.csv}.}
+  {Resumo das três figuras anteriores; base para as recomendações.}
+
+\resultado{Qual lado fica dentro?}{curso \join\ aluno, configuração a: lado forçado}
+  {lados.pdf}{\texttt{results/summary.csv}; externo do nested-loop e construtor do hash join.}
+  {Proposta §5.1.3: escolher a tabela interna e a externa. Nossa regra: externo e construtor = menor.}
+
+\resultado{Estimado \(\times\) medido}{toda linha válida da matriz; faixa cinza = 10\%}
+  {estimado_medido.pdf}{\texttt{results/summary.csv} e \texttt{bench/compare\_cost.py}.}
+  {Explicar os pontos fora da faixa: reuso no buffer, temporários descartados, distribuição não uniforme.}
+
+\resultado{Fator: tamanho do bloco}{2, 4 e 8 KB com a mesma memória em bytes}
+  {fator_block.pdf}{\texttt{results/summary.csv}; áreas ajustadas para manter os bytes (D-P6-02).}
+  {Blocos maiores: menos blocos por arquivo, mas menos páginas em WORK.}
+
+\resultado{Fator: memória de trabalho}{WORK com 16, 64 e 256 páginas}
+  {fator_work.pdf}{\texttt{results/summary.csv}; aluno \join\ inscricao, configuração a.}
+  {Mais memória, menos passadas de ordenação e menos recursão no hash.}
+
+\begin{frame}{Fatores: prefetch e toss-immediate}
+  \framesubtitle{seeks com e sem prefetch; blocos com e sem toss}
+  \begin{columns}[T]
+    \begin{column}{0.37\textwidth}
+      \includegraphics[width=\linewidth]{figuras/fator_prefetch.pdf}
+    \end{column}
+    \begin{column}{0.37\textwidth}
+      \includegraphics[width=\linewidth]{figuras/fator_toss.pdf}
+    \end{column}
+    \begin{column}{0.22\textwidth}
+      \begin{block}{Leitura}
+        \footnotesize\color{cinza}a preencher com a rodada
+      \end{block}
+    \end{column}
+  \end{columns}
+  \fonte{\texttt{results/summary.csv}; prefetch medido em seeks, toss em blocos.}
+  \note{Prefetch só ajuda quando o scan se intercala com outro arquivo (D-P6-10).}
+\end{frame}
+
+\begin{frame}{Política de substituição}
+  \framesubtitle{LRU \(\times\) MRU, com e sem toss: ensaio da camada de joins}
+  \begin{columns}[T]
+    \begin{column}{0.73\textwidth}
+      \includegraphics[width=\linewidth, height=0.62\textheight, keepaspectratio]{figuras/politica.pdf}
+      \fonte{\texttt{ai/P5/stress.md}: dados de teste, $B$ = 2 KB, um registro por página.}
+    \end{column}
+    \begin{column}{0.25\textwidth}
+      \begin{block}{Leitura}
+        \footnotesize\color{cinza}a preencher com a rodada da base real
+      \end{block}
+    \end{column}
+  \end{columns}
+  \note{No ensaio, diferenças de até 1,6\%: hash join e sort-merge leem cada bloco uma vez por passada, então a política tem pouco a reaproveitar. Política por operação em aberto (issue \#16).}
+\end{frame}
+
+\begin{frame}{Recomendações por tipo de carga}
+  \framesubtitle{organização, índice e política (a confirmar com a rodada)}
+  \footnotesize\renewcommand{\arraystretch}{1.6}
+  \begin{tabular}{L{4.2cm}L{3.0cm}L{3.0cm}L{2.6cm}}
+    \rowcolor{tinta}\thead{carga} & \thead{organização} & \thead{índice} & \thead{política} \\
+    busca por chave única & a confirmar & a confirmar & a confirmar \\ \arrayrulecolor{linha}\hline
+    faixa pequena (1\%) & a confirmar & a confirmar & a confirmar \\ \hline
+    faixa grande (50\%) & a confirmar & a confirmar & a confirmar \\ \hline
+    join menor \join\ maior & a confirmar & a confirmar & a confirmar \\ \hline
+    join maior \join\ maior & a confirmar & a confirmar & a confirmar \\
+  \end{tabular}
+  \fonte{conclusão pedida na proposta §7.2.2.c; preencher a partir dos slides anteriores.}
+  \note{Cada linha aponta para o gráfico que a justifica.}
+\end{frame}
+
+\begin{frame}{Conclusão}
+  \begin{columns}[T]
+    \begin{column}{0.31\textwidth}
+      \begin{block}{O que construímos}
+        \small Um SGBD em quatro camadas, com cinco organizações, três algoritmos de join e contagem exata de blocos.
+      \end{block}
+    \end{column}
+    \begin{column}{0.31\textwidth}
+      \begin{block}{O que os números mostram}
+        \small\color{cinza} a preencher com a rodada
+      \end{block}
+    \end{column}
+    \begin{column}{0.31\textwidth}
+      \begin{block}{Limitações}
+        \small B+ só por carga em massa, sem inserção depois; base sintética; uma política por operação.
+      \end{block}
+    \end{column}
+  \end{columns}
+  \note{Fechar com a recomendação principal.}
+\end{frame}
+
+\obrigado
+
+\end{document}

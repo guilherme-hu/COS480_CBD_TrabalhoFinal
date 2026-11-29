@@ -1,0 +1,81 @@
+%% Protótipo B: planta de engenharia. Capa em azul cianotipia com grade branca;
+%% conteúdo branco com grade clara de papel milimetrado e cotas nas medidas.
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{beamerthemePlanta}[2026/11/29 Planta]
+\RequirePackage[sfdefault, condensed]{plex-sans}
+\RequirePackage{plex-mono}
+\RequirePackage{tikz}
+
+\definecolor{cianotipo}{HTML}{1D3F73}
+\definecolor{tinta}{HTML}{1D3F73}
+\definecolor{texto}{HTML}{222833}
+\definecolor{acento}{HTML}{1D6FD6}
+\definecolor{acentoclaro}{HTML}{E4EEFB}
+\definecolor{cinza}{HTML}{687384}
+\definecolor{linha}{HTML}{D5DDE8}
+\definecolor{grade}{HTML}{EEF2F8}
+\definecolor{papel}{HTML}{FFFFFF}
+\definecolor{destaque}{HTML}{C2362B}
+
+\usefonttheme{professionalfonts}
+\setbeamertemplate{navigation symbols}{}
+\setbeamercolor{normal text}{fg=texto, bg=papel}
+\setbeamercolor{structure}{fg=tinta}
+\setbeamertemplate{blocks}[default]
+\setbeamerfont{block title}{size=\small, series=\bfseries}
+\setbeamertemplate{block begin}{%
+  \par\vskip2pt{\usebeamerfont{block title}\color{cianotipo}\insertblocktitle\par}\vskip3pt\color{texto}}
+\setbeamertemplate{block end}{\par\vskip4pt}
+
+%% grade milimetrada atrás de tudo (5 mm), linhas mais fortes a cada 25 mm
+\setbeamertemplate{background}{%
+  \begin{tikzpicture}[remember picture, overlay]
+    \draw[grade, line width=0.3pt, step=5mm] (current page.south west) grid (current page.north east);
+    \draw[grade!70!linha, line width=0.4pt, step=25mm] (current page.south west) grid (current page.north east);
+  \end{tikzpicture}}
+
+\setbeamertemplate{itemize item}{\color{acento}\raisebox{0.15ex}{$\blacktriangleright$}}
+\setbeamertemplate{itemize subitem}{\color{cinza}$\rightarrow$}
+\setlength{\leftmargini}{1.1em}
+
+\setbeamerfont{frametitle}{size=\LARGE, series=\bfseries}
+\setbeamerfont{framesubtitle}{size=\small, family=\ttfamily}
+\setbeamertemplate{frametitle}{%
+  \vspace*{0.35cm}%
+  \begin{beamercolorbox}[wd=\paperwidth, leftskip=0.75cm, rightskip=0.75cm]{}%
+    {\usebeamerfont{frametitle}\color{cianotipo}\insertframetitle\par}%
+    \ifx\insertframesubtitle\@empty\else
+      \vspace{2pt}{\usebeamerfont{framesubtitle}\color{acento}\insertframesubtitle\par}\fi
+  \end{beamercolorbox}\vspace{0.2cm}}
+\setbeamersize{text margin left=0.75cm, text margin right=0.75cm}
+
+\setbeamertemplate{footline}{%
+  \hfill{\ttfamily\scriptsize\color{cianotipo}\insertframenumber}\hspace*{0.75cm}\vspace*{0.35cm}}
+
+\newcommand{\evento}[1]{\def\insertevento{#1}}\evento{}
+\defbeamertemplate{background}{capa}{%
+  \begin{tikzpicture}[remember picture, overlay]
+    \fill[cianotipo] (current page.south west) rectangle (current page.north east);
+    \draw[white, opacity=0.08, line width=0.3pt, step=5mm] (current page.south west) grid (current page.north east);
+    \draw[white, opacity=0.16, line width=0.4pt, step=25mm] (current page.south west) grid (current page.north east);
+  \end{tikzpicture}}
+\setbeamertemplate{title page}{%
+  \color{white}
+  \vspace*{0.5cm}
+  {\ttfamily\scriptsize\insertevento\par}
+  \vspace{0.35cm}
+  {\fontsize{28}{32}\selectfont\bfseries\inserttitle\par}
+  \vspace{0.3cm}
+  {\large\insertsubtitle\par}
+  \vspace{0.35cm}{\rule{\linewidth}{0.5pt}}\par\vspace{0.3cm}
+  {\footnotesize\insertauthor\par}
+  \vfill\inserttitlegraphic}
+%% \capa{...}: frame com o fundo azul
+\newcommand{\capa}{\setbeamertemplate{background}[capa]\begin{frame}[plain]\titlepage\end{frame}%
+  \setbeamertemplate{background}{%
+  \begin{tikzpicture}[remember picture, overlay]
+    \draw[grade, line width=0.3pt, step=5mm] (current page.south west) grid (current page.north east);
+    \draw[grade!70!linha, line width=0.4pt, step=25mm] (current page.south west) grid (current page.north east);
+  \end{tikzpicture}}}
+\colorlet{camadacor}{acento}\newcommand{\camada}[1]{}
+\endinput
