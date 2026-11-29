@@ -107,3 +107,9 @@
 - **Pedido:** Gabriel escolheu o preenchimento proposto, perguntou se basta corrigir o último par e pediu explicar/provar a metade conservadora, com fundamento nos livros e registro no repo.
 - **Atuação:** D11 separa interno/folhas fixas/primárias variáveis/auxiliares; carga densa do SKS e mínimos clássicos inspiram adaptação por codec.max_size. Demonstra C_g por página encerrada, encaixe de m e doador>=m; máximo mínimo garantido local por2m<=C_g+1. Plano/estado/estudo/Notion devem refletir aprovação sem implementação.
 - **Limite:** não garantir50% dos bytes, não limitar quantidade real de registros a C_g e não escolher orçamento/áreas/publicação L04 nem API L05 por inferência. Sem código, stage ou commit.
+
+## 28/11/2026 — Codex — registrar estratégia de construção D12
+
+- **Pedido:** Gabriel aprovou a alternativa que reutiliza páginas prontas e favorece revisão, mesmo com mais trabalho na preparação; pediu registro com fontes e razão da escolha.
+- **Atuação:** registrar D12 e operacionalizar L04 no plano: níveis corrigidos, releitura de mínimos, áreas, pins e limpeza; distinguir fundamento bottom-up dos livros da simplificação local.
+- **Limite:** não confundir preparação com orçamento dos operadores; ordenação atual de P2 continua em RAM. Sem código, stage ou commit; L05 e integração continuam pendentes.

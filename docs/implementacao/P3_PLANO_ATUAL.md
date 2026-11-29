@@ -1,6 +1,6 @@
 # P3 — Especificação atual para implementação incremental
 
-Atualizada em 28/11/2026. Destinatário: agente que implementará P3 com Gabriel. **Especificação parcial, baseada nas escolhas aprovadas D-P3-01 a D-P3-11. Componentes isolados implementados; árvore completa ainda indisponível.** Substitui o roteiro anterior deste arquivo. O guia histórico `P3_arvore_bplus.md` não é fonte técnica atual.
+Atualizada em 28/11/2026. Destinatário: agente que implementará P3 com Gabriel. **Especificação parcial, baseada nas escolhas aprovadas D-P3-01 a D-P3-12. Componentes isolados implementados; árvore completa ainda indisponível.** Substitui o roteiro anterior deste arquivo. O guia histórico `P3_arvore_bplus.md` não é fonte técnica atual.
 
 ## 1. Como usar esta especificação
 
@@ -150,7 +150,7 @@ Estado vazio: identificação/perfil/chave preenchidos, root=height=first_leaf=0
 
 Abrir: conferir BPT1/códigos/contexto da chave/perfil, domínio e coerência local vazio/não vazio; ValueError em meta incompatível/corrompida, sem vazamento de pin/descritor. Não vazio: root/first_leaf >=2, altura/folhas/entradas positivas; altura1 exige root=first_leaf, uma folha e nenhum interno; altura maior exige internos e raiz distinta da primeira folha. Secundário não vazio exige auxiliares/RIDs e total de RIDs >= chaves. Não percorrer árvore inteira na abertura nem usar n_blocks como maior endereço: P1 confere blocos quando acessados. Não detectar toda corrupção ou mudança de esquema por este resumo.
 
-Valores fora do domínio não podem truncar/wrap. Resto da página fora do cabeçalho não contém campos novos a interpretar. Publicação/falhas da carga e estatísticas finais seguem L04/L05; não inferir garantia transacional de BPT1.
+Valores fora do domínio não podem truncar/wrap. Resto da página fora do cabeçalho não contém campos novos a interpretar. Publicação/falhas da carga seguem D12/§4.7 e estatísticas finais L05; não inferir garantia transacional de BPT1.
 
 Critérios para testes futuros: ida/volta dos três perfis; resumo persistido versus páginas reais; raiz folha/interna; key_idx2 no esquema `(dre,nome,cr)`; chave/perfil incompatíveis; duas chaves e cinco referências; NULL fora do secundário; leitura meta fria contada e pins liberados. Bytes/offsets acima já aprovados podem ser oráculo dos testes; validar resultado independentemente do escritor.
 
@@ -169,9 +169,25 @@ C_g é cota garantida de pior caso por esquema/perfil, não máximo efetivo de r
 
 Exceções de raiz: uma folha não vazia pode ter menos que m; raiz interna2…F filhos. Se um nível tem apenas um filho, usar esse filho como raiz em vez de criar interno de um filho. Vazio segue D10. Ex.: internos [341,341,1]→[341,171,171]; folhas secundárias K8 [185,185,75]→[185,130,130]; primária C_g4, último par4/1→3/2, podendo o doador ter mais entradas reais.
 
-Finalizar correção das folhas ANTES de construir seus pais; fazer o mesmo em cada nível interno antes do superior. Separadores/minimos vêm dos grupos finais. Preservar os IDs já atribuídos e finalizar folhas compactas, sem slots apagados/holes; não usar tombstones para mover entradas. Só depois fixar RIDs externos e criar secundários. Não mover registros depois de publicar árvore pronta. Corrigir não altera n_leaf_entries nem cria página extra para resolver o último grupo; não altera domínio/formato dos RIDs. Estratégia para reter/reler o último par, descritores dos níveis, áreas/pins e publicação/falhas ainda é L04. Erros públicos/stats finais são L05.
+Finalizar correção das folhas ANTES de construir seus pais; fazer o mesmo em cada nível interno antes do superior. Separadores/minimos vêm dos grupos finais. Preservar os IDs já atribuídos e finalizar folhas compactas, sem slots apagados/holes; não usar tombstones para mover entradas. Só depois fixar RIDs externos e criar secundários. Não mover registros depois de publicar árvore pronta. Corrigir não altera n_leaf_entries nem cria página extra para resolver o último grupo; não altera domínio/formato dos RIDs. Estratégia de releitura, áreas/pins e falhas definida posteriormente em D12/§4.7; implementação pendente. Erros públicos/stats finais são L05.
 
 Oráculos futuros: limites de cada formato, teste do mínimo de TODA página não raiz, caudas r<m/r=m/r>m, C_g1, registros variáveis grandes/pequenos, nenhuma folha vazia, raiz exceção, ordem/IDs e ponteiros preservados, níveis/separadores após correção. Não escrever assert de50% de bytes para folha primária. Esta seção especifica construção; não é código já entregue.
+
+### 4.7 Construção por níveis e recursos — D-P3-12 / L04 fechada
+
+Especificação operacional para os três perfis; ainda sem builder. Justificativas e alternativas no cartão D12.
+
+1. Pré-condição: arquivo P3 vazio válido, apenas meta de usuário, sem livres/resíduos. Recusar recarga antes de alterar qualquer página. Consumir entrada ordenada sem `list(recs)` extra ou coleção integral de grupo. Ordenação/materialização upstream de Catalog.load_table/_fill continua existindo; não alegar memória limitada de ponta a ponta.
+2. Construir folhas/auxiliares com os formatos aprovados, preservar ordem e IDs. Guardar estado local dos escritores (bloco/slot/quantidade) e dos últimos dois nós. Encerrar/corrigir folhas pela regra §4.6 antes de criar pais. Não publicar RIDs antes da posição final.
+3. Enumerar folhas finais pela cadeia next, não por intervalo físico no secundário. Ler primeiro slot lógico para recuperar mínimo completo conforme perfil. Pais recebem bloco do filho e mínimo; separador é mínimo do filho à direita.
+4. Para cada próximo nível, enumerar internos do nível anterior pelo intervalo consecutivo de blocos alocados para ele. Alocar cada nível sem intercalar outras alocações; conferir consecutividade dos bnos devolvidos por P1, em arquivo fresco sem livres. Manter apenas início/fim/quantidade/altura do nível; sem diretório global nem campos persistidos novos. Para mínimo de um interno, seguir child0 até folha, soltando o pin de leitura antes da próxima descida. Nunca usar seu primeiro separador como mínimo.
+5. Antes do nível superior, reparar o último par do atual. Copiar os mínimos de ligação necessários antes de fixar o par; somente listas locais de no máximo dois nós/páginas. Não manter todos os descritores em RAM nem gravar arquivo temporário de descritores. Se só houver um filho, ele é raiz; vazio e uma folha seguem D10.
+6. Área por página, conforme arquitetura §3.3: folhas primárias DATA; meta e internos primários INDEX; meta/internos/folhas/auxiliares secundários INDEX. Nunca trocar área de bloco já residente. CATALOG é de P2. Sem allow_prefetch nos arquivos P3: primária heterogênea, versão secundária também sem prefetch automático. Sem alteração das capacidades/políticas globais.
+7. Construção com no máximo dois pins próprios simultâneos. Para expandir auxiliar, suspender/desfixar escritor de folha se haveria terceiro pin; guardar só contexto escalar e retomar depois. Correção de par usa dois pins; gravação meta ocorre sem pins de nós. Validar capacidade disponível por área antes de iniciar; tratar falha por pins externos mesmo após conferir capacidade nominal. Um iterador de entrada externo pode possuir pins próprios; não incluí-los fraudulentamente na garantia P3. Memória local inclui overhead Python e não se resume a 2B.
+8. Em qualquer saída/erro, liberar pins em finally; marcar escrita dirty, copiar bytes/decodificar antes de liberar views. Falha ordinária numa tentativa iniciada vazia: descartar frames próprios via bp.drop_file após unpin, delete/create pelo FileManager e reconstituir meta vazio no buffer, mesmo nome/configuração e novo fid. Não tocar arquivo fonte/outros índices. Falha de limpeza invalida objeto e informa ambas as falhas; sem retry/sucesso fictício. Não reconstruir automaticamente árvore já publicada.
+9. Persistir raiz/altura/contagens finais após concluir árvore. Sem garantia de atomicidade contra crash nem entre vários índices/catálogo; L05 coordena esse limite. Não escrever novo campo de estado em BPT1. Ler/gravar bytes de todos os blocos, mesmo na preparação, exclusivamente via buffer.
+
+Critérios de teste do futuro builder: comparar árvore com referência ordenada, mínimos em cada altura, folhas secundárias intercaladas, grupo atravessando várias auxiliares, último par reparado, contiguidade verificada, pico de pins<=2 próprios, áreas corretas, falhas durante cada fase/limpeza, fonte preservada e nenhum pin/view escapando. Pré-processamento de P2 ainda usa RAM; orçamento adicional local é escolha P3 e não regra inventada do PDF para toda preparação. Reler mínimos aumenta solicitações/I/O de preparação; resetar buffer e contadores antes de medir consultas conforme bancada.
 
 ## 5. Comportamentos a implementar e dependências
 
@@ -182,11 +198,11 @@ Oráculos futuros: limites de cada formato, teste do mínimo de TODA página nã
 | RID público e fetch de página | Reproduzir formato P2, localizar slot, remover prefixo quando aplicável e decodificar registro | Objeto de arquivo persistente e tratamento de referências inválidas dependem L02/L05 |
 | Percurso descendente | Em cada interno, escolher filho pela comparação completa e igualdade à direita; usar nível para interpretar página | Perfil e altura fornecidos pelo chamador em teste; abertura real depende L02 |
 | Igualdade/faixas primárias | Procurar início da faixa pelo campo; na NOT UNIQUE incluir/excluir todos os IDs de uma chave conforme os limites; seguir next até fim da faixa | Não inventar sentinelas persistidas; representação exata dos limites em memória e validação em L05 |
-| Scan primário | Percorrer folhas em ordem e emitir `(RID, registro)` sem vazar views; preservar identidade dos slots | Primeira folha/árvore vazia de L02; iteradores e pins em L04/L05 |
-| Leitura auxiliar | Procedimento da seção 4.4, retornando referências sem interpretar registros de dados | Formato da entrada fechado D09; política de erro/pins em L04/L05 |
-| Construção das folhas | Receber entradas ordenadas; IDs na primária NOT UNIQUE; ligações para a frente; limites de entrada | Política D11 aprovada, implementar com memória/pins/publicação L04 |
-| Construção do secundário | Agrupar chaves iguais sem materializar implicitamente lista ilimitada; registrar primeiro slot e quantidade; gerar folhas distintas do fluxo auxiliar | D09/D11 aprovadas; fechar L04; não prometer algoritmo com memória limitada antes de defini-lo |
-| Construção dos níveis internos | A partir dos filhos, representar cada mínimo e bloco; construir de baixo para cima até raiz | Distribuição D11 aprovada; armazenamento de descritores/publicação L04; meta D10 aprovada |
+| Scan primário | Percorrer folhas em ordem e emitir `(RID, registro)` sem vazar views; preservar identidade dos slots | Primeira folha/árvore vazia de L02; recursos em D12, iteradores/API final L05 |
+| Leitura auxiliar | Procedimento da seção 4.4, retornando referências sem interpretar registros de dados | Formato da entrada fechado D09; pins em D12 e política final de erro L05 |
+| Construção das folhas | Receber entradas ordenadas; IDs na primária NOT UNIQUE; ligações para a frente; limites de entrada | D11/D12 aprovadas, implementar §4.6–4.7 |
+| Construção do secundário | Agrupar chaves iguais sem materializar implicitamente lista ilimitada; registrar primeiro slot e quantidade; gerar folhas distintas do fluxo auxiliar | D09/D11/D12 aprovadas; implementar fluxo local §4.7 e validar recursos |
+| Construção dos níveis internos | A partir dos filhos, representar cada mínimo e bloco; construir de baixo para cima até raiz | D10/D11/D12 aprovadas; implementar releitura e níveis §4.7 |
 | create/open/close | Implementar chamadas reais do catálogo; persistir/reabrir o mesmo formato; limpar recursos | L02: não gravar um bloco1 inventado para declarar create/open prontos |
 | stats/recusa de manutenção | Cumprir forma consumida pelo catálogo/P4; recusar operações antes de alteração parcial | L05; não copiar expectativas de manutenção do guia antigo |
 
@@ -199,7 +215,7 @@ A organização dos helpers privados não é outra API pública. Não criar um m
 - `SlottedPage.get` retorna memoryview da página, não registro independente. Não devolver view após liberar pin; copiar bytes quando forem sobreviver ao pin ou sofrer movimentação por compactação/inserção.
 - Fechar iteradores quando o consumidor abandona a consulta; não depender da coleta de lixo para unpin.
 - Sem acesso direto a fm.read/write; metadados de P3 também passam pelo buffer. Bloco0 permanece exclusivo de P1.
-- Mapeamento exato de tipos de página às áreas do buffer e número de pins simultâneos são parte de L04. Não adotar silenciosamente uma política herdada do guia antigo.
+- Mapeamento de áreas e limite de dois pins próprios na construção aprovados em D12/§4.7. Implementação e integração dos iteradores ainda pendentes; não adotar prefetch do guia antigo.
 - Catálogo de P2 precisa recusar carga incremental B+ e Table precisa barrar mutações incompatíveis antes de alterar dados/índices, inclusive heap/hash com secundário B+ somente leitura. Não modificar código de colegas sem alinhamento.
 - `cbd/exec/access.py::fetch_cost` ainda cobra altura da árvore para qualquer BTREE; alinhar o estimador de P4 ao fetch físico direto de D-P3-04. Comentário Ptr em contracts.py também prevê chave/seq. O repasse de Ptr em execução já é opaco.
 - P6 ainda prepara variante incremental e outros fatores históricos; sua presença no código não altera D-P3-01. A integração da bancada não é entregue por stubs.
@@ -214,10 +230,10 @@ Contabilizar páginas de referências do secundário como auxiliares, não folha
 
 | ID | Falta decidir | Não fazer antes de fechar |
 | :--- | :--- | :--- |
-| L01 — Contador secundário — FECHADA | D-P3-09: u32 LE de 4 B, domínio1…2³²−1; formato K+10 B | Implementar formatos L01/L02; fechar L04/L05; não confundir decisão com código entregue |
+| L01 — Contador secundário — FECHADA | D-P3-09: u32 LE de 4 B, domínio1…2³²−1; formato K+10 B | Implementar formatos L01/L02; implementar D12 e fechar L05; não confundir decisão com código entregue |
 | L02 — Bloco1 e abertura — FECHADA como decisão | D-P3-10: BPT1,32/40 B, códigos privados, vazio sem folha e validação básica; §4.5 | Implementar e testar create/open/bytes; não alegar garantia de carga/publicação ou stats finais (L04/L05) |
-| L03 — Preenchimento/ocupação — FECHADA como decisão | D11/§4.6: encaixe denso e correção só do último par; mínimos exatos fixos e conservador por esquema nas primárias; raiz e auxiliares com regras próprias | Implementar/testar regra aprovada; orçamento/publicação da construção L04 e API final L05 pendentes |
-| L04 — Construção e memória | Estratégia para descritores entre níveis, orçamento da carga, pins simultâneos, áreas para páginas e limpeza de falhas | Não guardar toda a árvore/grupo em listas por conveniência; não alegar respeito ao orçamento sem verificar |
+| L03 — Preenchimento/ocupação — FECHADA como decisão | D11/§4.6: encaixe denso e correção só do último par; mínimos exatos fixos e conservador por esquema nas primárias; raiz e auxiliares com regras próprias | Implementar/testar regra aprovada; construção/recursos aprovados em D12, API final L05 pendente |
+| L04 — Construção e memória — FECHADA como decisão | D12/§4.7: reler mínimos, percorrer níveis finais, estado local, áreas e dois pins próprios; limpeza de tentativa vazia | Implementar/testar a estratégia; não confundir com ordenação externa de ponta a ponta ou publicação transacional; L05 ainda aberta |
 | L05 — Comportamento compartilhado | Recusa de mutação/recarga/reorganize, exceções/validação de referências e limites/NULL, semântica final das estatísticas e alinhamento de consumidores | Não remover contratos unilateralmente, fazer alterações parciais ou esconder falhas com respostas vazias |
 
 O estado de L02 pertence ao item do grupo 4 no Notion, não impede aprovar o formato dos nós/folhas. Com L01 fechada, o formato dos internos e das três folhas está decidido; metadados, preenchimento e construção continuam itens separados. Implementação e decisão têm estados separados. A lista é um checklist de dependências, não compromisso de cinco novas discussões extensas: podemos fechar convenções relacionadas juntas.
@@ -248,8 +264,8 @@ Os testes dos esqueletos provam somente que falham claramente antes de I/O/consu
 | A. Formato interno e entradas primárias | Sim, quando Gabriel pedir código | Testes de bytes/limites; k4/8/12; round-trip do codec/ID; erros de tamanho |
 | B. Folhas primárias e fluxo auxiliar em páginas reais | Sim para unidades isoladas; políticas completas seguem lacunas | SlottedPage + buffer real; slots/next; grupos começando no meio e atravessando páginas; pins liberados |
 | C. Arquivo persistente mínimo | Formato L02 aprovado; implementar e testar. Builder limitado deve declarar seu alcance | Criar/carregar/scan/fetch/fechar/reabrir com registros reais, sem formato temporário escondido |
-| D. Árvore multinível e acessos | D11/L03 aprovada; fechar L04 e completar limites L05 | Separadores/mínimos corretos, igualdade/faixas e duplicatas entre folhas, grupos finais e reabertura |
-| E. Secundário completo e integração | L01/L02 aprovadas; implementar e fechar L04/L05 para integração completa | Uma entrada por chave, referências e grupos completos, fetch no arquivo real e comparação com referência |
+| D. Árvore multinível e acessos | D11/D12 aprovadas; completar limites L05 | Separadores/mínimos corretos, igualdade/faixas e duplicatas entre folhas, grupos finais e reabertura |
+| E. Secundário completo e integração | D09/D10/D12 aprovadas; implementar e fechar L05 para integração completa | Uma entrada por chave, referências e grupos completos, fetch no arquivo real e comparação com referência |
 
 Não reimplementar componentes já entregues quando avançar de etapa: estender e testar os mesmos formatos. Lacunas devem ficar localizadas, com seu ID e motivo, sem uma infraestrutura genérica de placeholders. Testes com dublês provam lógica isolada, não medições de I/O.
 
@@ -265,6 +281,6 @@ Não reimplementar componentes já entregues quando avançar de etapa: estender 
 
 ## 10. Fontes e acompanhamento
 
-Os cartões D-P3-01…11 contêm as justificativas: enunciado vigente, SKS §§13.2.2,14.3.1,14.3.5,14.4.1,14.4.4 e E&N §§17.1.3,17.3.2,17.6.1–2, mais decisões/código de P1/P2. Arquitetura/contratos existentes definem consumidores; divergências estão explicitadas acima, não resolvidas por copiar o guia antigo.
+Os cartões D-P3-01…12 contêm as justificativas: enunciado vigente, SKS §§13.2.2,14.3.1,14.3.5,14.4.1,14.4.4 e E&N §§17.1.3,17.3.2,17.6.1–2, mais decisões/código de P1/P2. Arquitetura/contratos existentes definem consumidores; divergências estão explicitadas acima, não resolvidas por copiar o guia antigo.
 
 [Mapa de decisões no Notion](https://app.notion.com/p/4269ab021b6d81508de1d7317021236f): mesmos 23 itens/cinco grupos, com estado da decisão separado da implementação. A entrega parcial acima não aprova as lacunas; o estado executável deste documento é mais específico que o estado amplo de decisão no mapa.

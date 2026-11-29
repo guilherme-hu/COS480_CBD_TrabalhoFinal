@@ -54,3 +54,9 @@
 
 - **Revisão independente matemática:** sem defeito encontrado na prova de encaixe/contagem, mínimos, exceções de raiz e preservação de IDs/RIDs finais. Revisão de fontes também sem achados materiais; livros/P2 conferidos e adaptação variável identificada como nossa.
 - **Achado confirmado antes da correção:** resumos antigos ainda chamavam layouts/metadados/ocupação de pendentes após D06–D11, e tabela de ponteiros extras não refletia as exclusões já aprovadas. Categoria: sincronização documental baixa. Linha principal de ocupação apontada pelo revisor já havia sido atualizada durante a revisão; resíduos relacionados serão corrigidos por remissão aos cartões atuais.
+
+## 28/11/2026 — Revisão documental D12
+
+- **Achado confirmado antes da correção (médio):** rascunho D12/plano §4.7 atribuía meta da B+ primária à DATA por analogia com heap/hash P2. Arquitetura §3.3 já atribui meta/internos B+ à INDEX. Requisitar bloco residente com outra área causa ValueError em P1. Revisão independente de fontes encontrou a divergência; conferida na tabela real.
+- **Correção planejada:** manter convenção compartilhada INDEX para meta B+ primária, DATA apenas folhas; ajustar cartão/plano e registro correspondente. Sem alterar arquitetura/P1 ou inventar outro contrato.
+- **Resultado:** cartão/plano alinhados com arquitetura: meta/internos primários INDEX, folhas DATA. Sem alteração de contrato ou código; comparação documental resolve o achado. Revisão de recursos não identificou defeito material no algoritmo proposto.

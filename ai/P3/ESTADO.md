@@ -123,3 +123,11 @@
 - Duas revisões independentes conferiram prova/fontes sem defeito material. Resumos antigos de pendência e invariantes de compactação alinhados ao ajuste de cauda antes da publicação.
 - Validação matemática isolada de233.456 sequências de pesos e caudas fixas C1…512: encaixe, ordem e mínimos preservados. Não é teste de um builder de produção; nenhum código/teste de execução foi criado.
 - Notion: ocupação/preenchimento passou a Aprovada, implementação Não implementada; sete itens relacionados sincronizados em propriedades/corpo, sem alterar Notas. L04/L05 continuam abertos.
+
+## D-P3-12 — Construção por níveis e recursos, 28/11/2026
+
+- Gabriel aprovou releitura das páginas concluídas para obter mínimos: menos formatos/estruturas a revisar, com custo adicional de preparação. Base bottom-up SKS14.4.4/E&N17.6.2; política de releitura/recursos é escolha local.
+- L04 fechada como decisão: fluxo sem coleção global em P3, níveis internos contíguos conferidos, folhas por next, mínimo interno via child0 até folha; correção D11 antes do próximo nível; áreas e dois pins próprios; sem prefetch automático.
+- Falha ordinária em carga iniciada vazia: liberar e recriar apenas arquivo próprio vazio; se limpeza falhar, invalidar objeto/informar falhas. Sem atomicidade de catálogo/múltiplos índices/crash. L05 permanece aberta.
+- Código continua parcial: nenhum builder/create/open público novo, contrato/teste/raw alterado; sem stage/commit. A ordenação upstream de P2 continua materializando entrada em RAM.
+- Verificação documental: revisão independente de recursos sem achados materiais; revisão de fontes detectou meta primária DATA divergindo da arquitetura. Corrigida para INDEX, preservando contrato comum; fontes bottom-up e escolhas locais conferidas. Links locais e diff verificados; sem novos testes de execução porque esta entrega altera só documentação.
