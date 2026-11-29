@@ -8,7 +8,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from bench.build import prepare, load_physical, physical_plan, size_checks
+from bench.build import MAINTENANCE_VARIANTS, prepare, load_physical, physical_plan, size_checks
 from bench.generator import Dataset, permutation, BASE_COUNTS
 from bench.schema import SCHEMAS, PK
 from bench.sqlite_ref import SQLiteReference, to_sql, query_sql, output_signature, from_sql
@@ -215,7 +215,8 @@ def test_plan_and_catalog_adapter(prepared):
         stats = {table: ref.stats(table) for table in SCHEMAS}
         plan = physical_plan(stats)
         assert len({v['name'] for v in plan}) == len(plan)
-        assert any(not item['bulk'] for item in plan)
+        # D-P6-12: a B+ é só carga em massa (D-P3-01), então nenhuma variante é incremental.
+        assert all(item['bulk'] for item in plan)
         for item in plan:
             for index in item['indexes']:
                 if item['org']['org'] == Org.HEAP:
@@ -230,10 +231,17 @@ def test_plan_and_catalog_adapter(prepared):
             'aluno__heap', 'aluno__bt_dre', 'aluno__hs_dre', 'aluno__bt_curso',
             'aluno__hs_curso', 'aluno__bt_cr', 'aluno__hs_cr',
             'inscricao__heap', 'inscricao__bt_dre', 'inscricao__hs_dre',
-            'aluno__bt_dre_inc',
+            'aluno__heap_mnt', 'aluno__hs_dre_mnt', 'inscricao__heap_mnt', 'inscricao__hs_dre_mnt',
             'curso__hs_codigo_eq_small_small', 'disciplina__hs_curso_eq_small_small',
             'curso__hs_codigo_eq_small_large', 'aluno__hs_curso_eq_small_large',
             'aluno__hs_dre_eq_large_large', 'inscricao__hs_dre_eq_large_large'}
+        # D-P6-12: as cópias de manutenção não têm índice B+ (tabela com B+ recusa alteração, #116).
+        maintenance = [item for item in plan if item['name'] in MAINTENANCE_VARIANTS]
+        assert len(maintenance) == len(MAINTENANCE_VARIANTS) == 4
+        for item in maintenance:
+            assert item['org']['org'] != Org.BTREE
+            assert all(index['kind'] != IndexKind.BTREE for index in item['indexes'])
+        assert [i['column'] for i in next(m for m in maintenance if m['name'] == 'aluno__heap_mnt')['indexes']] == ['dre']
         for item in plan:
             org = item['org']
             if org['org'] == Org.HASH:

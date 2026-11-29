@@ -28,17 +28,24 @@ def _hash_params(table, column, stat, **extra):
     return params
 
 
+# D-P6-12: tabelas e coluna do hash primário das cópias de manutenção (#17).
+MAINTENANCE_SOURCES = (('aluno', 'dre'), ('inscricao', 'dre'))
+MAINTENANCE_VARIANTS = tuple(name for table, column in MAINTENANCE_SOURCES
+                             for name in (f'{table}__heap_mnt', f'{table}__hs_{column}_mnt'))
+
+
 def physical_plan(stats):
     """Variantes físicas do escopo (P6 §3). Só produz especificações; não depende de P1/P2/P3.
 
     Por tabela de PHYSICAL_TABLES: `<t>__heap` (índice secundário em cada coluna de
     ACCESS_COLUMNS: UNIQUE -> HASH, NOT UNIQUE -> B+), `<t>__bt_<col>` e `<t>__hs_<col>`
-    (índices B+ NOT UNIQUE nas outras colunas NOT UNIQUE). Mais `aluno__bt_dre_inc`
-    (carga incremental, P6 §4.4) e um par hash por join com N e seed iguais (bucket-join).
+    (índices B+ NOT UNIQUE nas outras colunas NOT UNIQUE), um par hash por join com N e
+    seed iguais (bucket-join) e as cópias de manutenção de MAINTENANCE_VARIANTS (D-P6-12).
+    Tudo com carga em massa: a B+ só é montada assim (D-P3-01).
     """
     plan = []
 
-    def add(table, name, org, column=None, params=None, bulk=True):
+    def add(table, name, org, column=None, params=None, btree_indexes=True):
         schema = SCHEMAS[table]
         spec = OrgSpec(org, column, schema.get(column).unique if column else False, params or {})
         indexes = []
@@ -47,8 +54,10 @@ def physical_plan(stats):
             # Arquitetura §5.3: sobre B+/hash primário só há secundário B+ NOT UNIQUE.
             if org == Org.HEAP or (col != column and not field.unique):
                 kind = IndexKind.HASH if field.unique else IndexKind.BTREE
+                if kind == IndexKind.BTREE and not btree_indexes:
+                    continue
                 indexes.append(asdict(IndexSpec(name, col, kind, field.unique)))
-        plan.append(dict(source=table, name=name, org=asdict(spec), indexes=indexes, bulk=bulk))
+        plan.append(dict(source=table, name=name, org=asdict(spec), indexes=indexes, bulk=True))
 
     for table in PHYSICAL_TABLES:
         seed = SEEDS[table]  # seeds distintas entre tabelas: caso "sem bucket-join"
@@ -57,7 +66,12 @@ def physical_plan(stats):
             add(table, f'{table}__bt_{col}', Org.BTREE, col, {'fill': .9})
             add(table, f'{table}__hs_{col}', Org.HASH, col,
                 _hash_params(table, col, stats[table], seed=seed, load=.8))
-    add('aluno', 'aluno__bt_dre_inc', Org.BTREE, 'dre', {'fill': .9}, bulk=False)
+    # D-P6-12: cópias só para a manutenção +10%/−10% da #17, sem índice B+ (uma tabela com
+    # B+ recusa alteração, D-P3-01 e #116). A matriz não as lê, então continua intacta.
+    for table, column in MAINTENANCE_SOURCES:
+        add(table, f'{table}__heap_mnt', Org.HEAP, btree_indexes=False)
+        add(table, f'{table}__hs_{column}_mnt', Org.HASH, column,
+            _hash_params(table, column, stats[table], seed=SEEDS[table], load=.8), btree_indexes=False)
     for combo, r, rc, s, sc in JOINS:
         # D-P6-01: N comum = menor N padrão do par, limitado por V(A)
         # do lado NOT UNIQUE. O lado pequeno não ganha buckets vazios; o grande
