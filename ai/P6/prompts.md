@@ -281,3 +281,26 @@ Ferramenta: Claude Code, modelo Claude Opus 5.5.
    caiu de 1 962 para 1 664 blocos em 4 KB, e `inscricao` de 4 588 para 3 449. A queda vem
    também do INT de 4 B (D-P2-05 revista), não só dos 2 B por campo variável que a #90
    previa. Size checks seguem `ok` nos 3 blocos.
+
+9. Pedidos do usuário (27–28/11): "como estamos de PRs", "tem algo que eu possa fazer",
+   "da uma olhada se tem algo pra fazer agora" e "pode seguir". Ferramenta: Claude Code
+   (Claude Opus 5.5).
+
+   Resultado: nenhum PR aberto; a P5 subiu os joins direto no `main` (`d1e450c`, sem PR).
+   Com o `main` na branch da #36, conferido que os 5 operadores da matriz e as funções de
+   custo importam e aceitam os argumentos de `measure()`, e que os três joins preenchem
+   `variant`. Teste novo em `tests/test_run.py` para o critério 1 da #36, validado por
+   mutação (renomear `build` em `hash_join` faz o teste falhar). Carga física em escala
+   minúscula tentada: para em `cbd.files.btree_file` (P3), então o teste de fumaça segue
+   bloqueado.
+
+10. Pedidos do usuário (29/11): "tem alguma issue agora que eu possa resolver?" e, depois do
+    debate da D-P6-12, "faz a A". Ferramenta: Claude Code (Claude Opus 5.5).
+
+    Resultado: com a B+ da P3 no `main` (#113), a carga física parava em `aluno__bt_dre_inc`
+    (B+ só leitura, D-P3-01). D-P6-12 escolhida: a variante incremental saiu e entraram 4 cópias
+    de manutenção sem B+ (`aluno`/`inscricao` em heap e hash), lidas só pela #17. Testes: plano
+    com 26 variantes, todas em massa, e toda variante usada pela matriz menos as cópias. Carga
+    física real em escala 0,002 nos 3 blocos: 26 variantes cada. Matriz inteira sobre ela:
+    1 562 de 1 596 medições `ok` e `valid`, 2 `N/A` esperadas (faixa em hash) e 32 `error` de
+    `sort_ptrs` na função de custo, o defeito que o PR #111 corrige.

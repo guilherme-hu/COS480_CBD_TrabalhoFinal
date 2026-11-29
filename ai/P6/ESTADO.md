@@ -1,4 +1,23 @@
-# Estado da parte P6 — atualizado em 26/11
+# Estado da parte P6 — atualizado em 29/11
+
+**29/11 (branch `p6/14-carga-fisica`, #14):** com a B+ da P3 no `main` (#113), a carga física
+parava em `aluno__bt_dre_inc` (B+ só leitura, D-P3-01). D-P6-12 (escolha do integrante): a
+variante incremental saiu e entraram 4 cópias de manutenção sem B+ (`MAINTENANCE_VARIANTS`),
+26 variantes por bloco, todas em massa. `bench.build --physical` sem `--force` reaproveita o
+`ref.sqlite` existente, recalcula o plano a partir dele, recusa uma carga física que já existe e
+preenche `b`/`bfr` medidos com `basis = physical` no `base_stats.csv`
+(`test_physical_load_reuses_reference_and_writes_measured_stats`). Em escala 0,002 a matriz
+inteira roda sobre a carga física: com o PR #111 junto, 1 777 de 1 779 medições `ok`/`valid`,
+2 `N/A` esperadas. Sem o #111, 32 `error` de `sort_ptrs`. Suíte: 1 000 passaram, 1 pulado.
+
+**28/11:** P5 (hash join GRACE/bucket-join/prepartitioned e sort-merge) entrou no `main`
+em `d1e450c`, direto, sem PR. Na branch `p6/36-sort-ptrs-custo` (#36, parcial): `sort_ptrs`
+não vai mais à função de custo (`ef35608`) e o critério 1 tem teste
+(`test_every_matrix_operator_is_mapped`, `test_real_operator_accepts_matrix_args`): os 5
+operadores da matriz e suas `*_cost` importam e aceitam os argumentos passados por
+`measure()`. Os três joins preenchem `info['variant']` (critério 3). O teste de fumaça
+(critério 2) continua bloqueado: `bench.build --physical` para em `cbd.files.btree_file`
+(B+ da P3, #49/#51/#53). Suíte: 882 passaram e 2 pulados.
 
 **26/11:** P1 (#96–#98) e P2 até o hash primário (#99–#102) mesclados no `main`. Na branch
 `p6/90-estimador-codec` (#90, #94), o estimador do `base_stats.csv` usa o codec e a slotted
@@ -32,6 +51,9 @@ ser apagados.
   `summary.csv` (#11, #12, #13): `tests/test_run.py`.
 
 ## Em andamento
+- #36: critérios 1 e 3 prontos na branch `p6/36-sort-ptrs-custo`; faltam o teste de fumaça
+  com a pilha real (2), a checagem de "cost_fn alterou contadores" (4) e as divergências (5),
+  todos dependentes da carga física (B+ da P3).
 - #27 (fechamento): resumo das decisões (AGENTS §9.1) gravado no topo de
   `docs/decisoes/P6.md` em 20/11. Faltam o post-mortem e o ESTADO final, depois da rodada.
 - Nada pela metade.
@@ -41,8 +63,13 @@ ser apagados.
   (a camada 4 do P1 já entrou em 19/11).
 - #25 (consolidar as decisões no relatório): capítulo 2 escrito por item do enunciado §7.2.2.a
   (organização escolhida pelo integrante em 19/11) e índice gerado `gerado/decisoes.md`.
-  Faltam os cartões de P2 (#62), P3 (#44/#63), P5 (#71) e o PR do P4 (#67); lacunas
-  comentadas nas issues em 19/11. Linhas "cartão pendente" trocam pelo id quando chegarem.
+  Em 28/11 (branch `p6/25-decisoes-relatorio`): todos os 59 cartões de P1, P2, P4, P5 e P6
+  citados; a seção solta da P5 virou subseção de "Demais escolhas", com os exemplos
+  recalculados nos volumes atuais (aluno 1 664, inscricao 3 449). Em 29/11 a P3 publicou
+  D-P3-01 a D-P3-14 e trocou as 3 linhas "cartão pendente" no `main` (d604f40); o merge na
+  branch juntou os dois textos e corrigiu espaços perdidos nos números da P3. Índice: 73
+  cartões, 0 provisórios, nenhum sem citação. A #25 fecha com o PR #112. Quando o #120 entrar,
+  o D-P6-12 entra no índice com `python -m bench.report`.
   Lacuna própria fechada em 19/11: D-P6-11 (campos de ordenação, plano físico da #5).
 - #16, #17 experimentos de justificativa (#19 já tem a lista; falta medir com a pilha real); #18 revisores independentes;
   #20–#23 rodada final e análise; #24–#27 relatório e fechamento.
