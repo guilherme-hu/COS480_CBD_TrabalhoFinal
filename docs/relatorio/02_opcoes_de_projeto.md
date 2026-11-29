@@ -10,12 +10,12 @@ preteridas, o motivo e o cartão de origem. Os cartões estão em
 blocos, os impactos e o teste que confirma o efeito. A seção seguinte, gerada,
 lista todos os cartões com o seu status.
 
-> **Situação em 28/11.** Os cartões de P1, P2, P4, P5 e P6 estão no `main` e todos
-> são citados abaixo. Só a P3 (B+) ainda não registrou cartões. Nas linhas
-> marcadas **cartão pendente**, o texto descreve o projeto atual do guia da parte
-> e ainda não tem a comparação registrada pelo dono. Os exemplos numéricos usam
-> os volumes atuais em B = 4096 (`aluno` = 1 664 blocos, `inscricao` = 3 449,
-> `results/base_stats.csv`) e $M = 64$. Nenhum cartão está provisório.
+> **Situação em 29/11.** Os cartões de todas as partes (P1 a P6) estão no `main` e
+> todos são citados abaixo. Nenhum cartão está provisório. Os exemplos numéricos
+> usam os volumes medidos em B = 4096 (`aluno` = 1 664 blocos, `inscricao` = 3 449,
+> `results/base_stats.csv`) e $M = 64$.
+
+Nesta entrega, os cartões D-P3-01 a D-P3-14 substituem as hipóteses do guia histórico de P3. A árvore é construída por bulk loading e oferece leitura após a carga; não há manutenção dinâmica. As linhas abaixo resumem as escolhas aprovadas, sem apresentar essa limitação adicional como dispensa expressa de todos os itens de manutenção do enunciado. A integração da bancada com bulk-only e bloco de 4096 B é acompanhada nas issues #114/#115.
 
 ## Tamanhos de bloco
 
@@ -30,7 +30,7 @@ lista todos os cartões com o seu status.
 | Escolha | Preterida(s) | Por quê | Cartão |
 | :------------ | :-------- | :----------------- | :----- |
 | Registros não estendidos (*unspanned*). Registro maior que o espaço útil do bloco gera `RecordTooLarge` | registros estendidos (*spanned*) | Os registros da base têm de 33 a 156 bytes em média e no máximo cerca de 520 bytes: todos cabem num bloco de 4 KB. Partir registros só acrescentaria leituras extras e código. | D-P1-01 |
-| Página com diretório de slots (*slotted page*, SKS Fig. 13.6) em todos os arquivos: cabeçalho de 10 B (nº de slots, fim do espaço livre, bytes apagados e próximo bloco, que encadeia o overflow do hash e as folhas da B+) e 4 B por registro no diretório; RID = (bloco, slot) estável | vagas fixas do tamanho máximo (SKS §13.2.1); registros colados sem diretório (E&N §16.6); híbrido com vagas fixas só para `inscricao` | Quatro tabelas têm registro variável, e o RID precisa continuar válido quando o bloco é compactado (índices e folhas da B+ apontam para ele). Vagas fixas dariam 12 500 blocos em `aluno` (contra 1 815); sem diretório, compactar quebraria os índices. O híbrido tiraria 10% da `inscricao` (4 425 → ≈3 969 blocos) mas exigiria dois formatos de página e mudaria o contrato usado por P3 e P4; o ganho seria igual em todas as configurações. | D-P2-07 |
+| Página com diretório de slots (*slotted page*, SKS Fig. 13.6) nos arquivos de dados e nas folhas/auxiliares B+ (os internos B+ usam formato compacto): cabeçalho de 10 B (nº de slots, fim do espaço livre, bytes apagados e próximo bloco, que encadeia o overflow do hash e as folhas da B+) e 4 B por registro no diretório; RID = (bloco, slot) estável | vagas fixas do tamanho máximo (SKS §13.2.1); registros colados sem diretório (E&N §16.6); híbrido com vagas fixas só para `inscricao` | Quatro tabelas têm registro variável, e o RID precisa continuar válido quando o bloco é compactado (índices e folhas da B+ apontam para ele). Vagas fixas dariam 12 500 blocos em `aluno` (contra 1 815); sem diretório, compactar quebraria os índices. O híbrido tiraria 10% da `inscricao` (4 425 → ≈3 969 blocos) mas exigiria dois formatos de página e mudaria o contrato usado por P3 e P4; o ganho seria igual em todas as configurações. | D-P2-07 |
 | Registro apagado: o slot é marcado e o espaço vira buraco; o `insert` reaproveita o número de um slot apagado e compacta o bloco só quando o espaço contínuo não basta (compactação preguiçosa) | compactar a cada remoção (SKS §13.2.2); nunca compactar no bloco, só no `reorganize` do arquivo (E&N §16.6) | Compactar a cada remoção dá os mesmos blocos, mas move bytes em toda remoção e deixa velhas as referências obtidas antes, justamente no padrão do split e da fusão das folhas da B+. Nunca compactar desperdiça o espaço dos apagados: apagar e reinserir 10% de `aluno` levaria a tabela de 1 815 para ≈1 997 blocos até o `reorganize`. A matriz não apaga nada depois da carga, então nenhuma contagem dela muda. | D-P2-08 |
 
 ## Descrição da base, dos campos e das chaves
@@ -64,14 +64,14 @@ lista todos os cartões com o seu status.
 | Hash: bucket = 1 bloco primário (f = 30 registros em `aluno`, 145 em `inscricao`) mais cadeia de blocos de overflow pelo `next` da slotted page; bucket $i$ no bloco $2 + i$, sem diretório; meta no bloco 1 | $k$ blocos contíguos por bucket ($k$ = 2, 4 ou sob medida); overflow por registro em blocos comuns (E&N Fig. 16.10); tabela de endereços no cabeçalho (E&N Fig. 16.9); endereçamento aberto; hashing dinâmico | O enunciado §3.5.1 exige hashing externo estático. É a estrutura do SKS (p. 659–660) e a de menos blocos em todo arquivo hash da matriz: busca em `aluno.dre` = 1 bloco (4 blocos contíguos: 2,12); sondagem em `inscricao.dre` ≈ 1,01 bloco (com 4 contíguos: 4,00, e 4× mais em 50 000 sondagens); em `aluno.curso` empata com os contíguos (33,8). Blocos sob medida baixam os seeks de `aluno.curso` de 34 para 9, mas leem 16 blocos a mais por sondagem; o overflow por registro lê 971. O endereço calculado não custa leitura. | D-P2-15 |
 | Hash: overflow inserido no 1º bloco da cadeia com espaço; remoção só apaga o slot; carga em massa ordenada por bucket (cadeias contíguas); controle do fator de carga por `stats()` (`load_x1000`, `max_chain`, `avg_chain`) e `reorganize()` por comando | bloco novo logo depois do primário; soltar o bloco de overflow vazio ou subir um registro do overflow (E&N p. 577–578); carga um a um ou em lotes (guia); refazer sozinho com $2N$ (SKS p. 661), dentro do insert ou no `analyze` | O skew da base é `aluno.curso` (Zipf, até 205 blocos num curso): com $N = V = 50$ cada curso fica sozinho no bucket, e a sondagem lê só os blocos dele. Ordenar a carga por bucket deixa a cadeia contígua: 2,0 seeks por sondagem contra 13,9 em lotes e 33,6 um a um, com os mesmos blocos. A reorganização fica por comando manual, no hash e no heap, porque reorganizar sozinho não faz parte do escopo: o enunciado pede o controle, que `stats()` e `reorganize()` atendem. O `scan()` do arquivo inteiro lê em ordem física (1 seek, contra até ~889 bucket a bucket, com os mesmos blocos); o agrupamento por bucket fica com o `scan_bucket` do P5. | D-P2-17 |
 | Índice hash secundário (campo UNIQUE do heap) = um `HashFile` com páginas `INDEX` cujos registros são (chave, bloco, slot) | entrada em bytes `encode_key + encode_ptr` com classe base comum (guia); vetor de entradas fixas sem slots | O SKS descreve índice e arquivo hash como a mesma estrutura, mudando só o que o bucket guarda (p. 659). A busca custa 1 bloco do índice + 1 do heap em qualquer opção; a entrada de 12 B (contra 10) dá 247 blocos no índice de `aluno.dre` (contra 216), lidos só na carga. O índice herda a cadeia, o UNIQUE e o N do hash da #48 sem código novo. O N sai do número de registros da tabela quando o índice é criado; criado com a tabela vazia e enchido registro a registro, ele fica com N = 1 e cada inserção lê a cadeia toda (custo quadrático). A bancada cria os índices depois da carga, e o `load_table` em massa e o `reorganize` refazem o índice com o N certo (LIMITAÇÃO, sem cartão: o hash estático precisa saber o n antes, SKS p. 661). | D-P2-18 |
-| Nó da B+: chave composta (chave, seq) de tamanho fixo, folhas em *slotted page* encadeadas, sem ponteiro para o pai | chave de grupo de campos (enunciado §3.4.1); ponteiro para o pai | Projeto atual do guia P3 §2: uma chave de um campo só, e a descida guarda o caminho em vez de manter ponteiros para o pai. | **cartão pendente (P3, #44)** |
+| Internos B+ compactos: contador u16, primeiro filho u32 e pares separador/filho; folhas primárias reutilizam SlottedPage/RecordCodec de P2; sem pai ou irmão interno | SlottedPage nos internos; formato próprio de registro nas folhas; ponteiros extras | Separadores têm largura fixa dentro de cada árvore; offsets calculados evitam diretório redundante. Nas folhas os registros variam, portanto reutilizamos o recipiente de P2 e seu next. | D-P3-06, D-P3-07 |
 
 ## Campos de ordenação
 
 | Escolha | Preterida(s) | Por quê | Cartão |
 | :------------ | :-------- | :----------------- | :----- |
 | Heap sem ordenação. B+ e hash primários em cada coluna de acesso: `curso.codigo`, `disciplina.curso`, `aluno.dre`, `aluno.curso`, `aluno.cr` e `inscricao.dre` (UNIQUE ou NOT UNIQUE conforme a coluna) | uma organização fixa por tabela | São as colunas de junção e de seleção do escopo. Com cada organização disponível na coluna que o algoritmo usa, as configurações a–e do enunciado §5.1 podem todas ser medidas. Cada variante representa um banco organizado de um jeito; o custo das cópias é só de carga, fora da medição. | D-P6-11 |
-| Em NOT UNIQUE, a B+ ordena por (chave, seq), com `seq` oculto e crescente | duplicatas soltas na folha | Projeto atual do guia P3 §2: toda entrada fica única e o ponteiro lógico, estável. | **cartão pendente (P3, #44)** |
+| Cada B+ primária ordena por um campo da tabela; somente a primária NOT UNIQUE acrescenta ID oculto por árvore, desde 1, u32 de 4 B big-endian | Chave composta por campos da tabela; duplicatas sem desempate; ID de 8 B ou endereço físico | A carga de consultas adotada não explora ordenação composta. O ID dá ordem total às duplicatas e aos separadores sem tornar único o campo original. É desempate interno, não a referência pública. | D-P3-02, D-P3-03, D-P3-05 |
 
 ## Funções de hash
 
@@ -82,11 +82,21 @@ lista todos os cartões com o seu status.
 | Pares do bucket-join com o mesmo $N$ (o menor $N$ padrão do par, limitado por $V(A)$) e a mesma seed | o maior $N$ padrão; $N = V(A)$ | O custo do bucket-join é $b_r + b_s$, então buckets vazios entram direto na medição. O maior $N$ enche de blocos vazios o lado que deveria ser barato. | D-P6-01 |
 | Hash join: construtor menor em blocos, partições limitadas, nova seed por nível e laço em blocos se persistir o excesso | Particionar sempre, usar fan-out máximo em todos os casos ou repetir sem limite | O teto reserva uma página de entrada. A recursão termina mesmo quando a mesma chave se repete. O HASH primário compatível permite reaproveitar a divisão física. | D-P5-01, D-P5-02, D-P5-08 |
 
-## Ordem das árvores
+## Ordem das árvores e construção de P3
 
 | Escolha | Preterida(s) | Por quê | Cartão |
-| :------------ | :-------- | :----------------- | :----- |
-| Fan-out $n = \lfloor (B - 8) / (k_s + 8 + 4) \rfloor + 1$ com chave de tamanho fixo. Ocupação mínima de $\lceil n/2 \rceil$ filhos nos nós internos e 50% dos bytes nas folhas. *Split* na inserção, redistribuição ou fusão na remoção. Carga em massa com 90% de ocupação | chave de tamanho variável; redistribuição na inserção | Projeto atual do guia P3 §2. | **cartão pendente (P3, #44)** |
+| :--- | :--- | :--- | :--- |
+| Bulk loading bottom-up, somente leitura após carga | Inserção individual e manutenção com splits/redistribuição/fusão; reconstrução automática por alteração | Menos mecanismos a implementar/revisar para SELECT/JOIN sobre dados preparados. Alterações exigem reconstrução coordenada fora deste fluxo; não alegamos implementar manutenção dinâmica. | D-P3-01 |
+| Fan-out máximo F = 1 + piso((B−6)/(k+4)); k inclui 4 B de ID apenas na primária NOT UNIQUE | Cabeçalho/ponteiros maiores e ID de 8 B do guia antigo; separadores variáveis | O valor deriva dos bytes do interno aprovado, não de constante arbitrária. Em 4096 B: k = 4 → F = 512, k = 8 → F = 341 e k = 12 → F = 256. Não é capacidade das folhas nem altura medida. | D-P3-06 |
+| Carga densa com correção somente do último par abaixo do mínimo | Folga 90%; distribuição global uniforme; cauda sem mínimo | Os internos e folhas secundárias têm mínimo arredondado de metade da capacidade fixa. Nas folhas primárias variáveis usamos metade da capacidade garantida pelo maior registro permitido: assegura encaixe, mas não 50% dos bytes. Raiz e auxiliares têm regras próprias. | D-P3-11 |
+| Construir pais por releitura dos mínimos dos filhos, finalizando um nível antes do seguinte | Lista global de descritores em RAM; arquivo temporário de descritores | Reutiliza formatos conhecidos e limita estado adicional; custa releituras na preparação. Até dois pins próprios na construção; meta/internos INDEX, folhas primárias DATA e secundário inteiro INDEX. A ordenação upstream de P2 ainda materializa a entrada. | D-P3-12 |
+| RID público físico: bloco u32 + slot u16, 6 B, tanto UNIQUE quanto NOT UNIQUE | Referência lógica por chave/ID | Reutiliza o formato P2 e permite fetch direto de uma folha. É estável depois da carga e ao reabrir; reconstrução/movimentação pode invalidá-lo e exige refazer índices dependentes. | D-P3-04 |
+| Secundário NOT UNIQUE com uma entrada por chave e RIDs em auxiliares SlottedPage compartilhadas/encadeadas | Todas as referências na folha; página exclusiva por chave; formato misto | O mesmo percurso atende grupos pequenos e grandes sem desperdiçar uma página por chave. A entrada guarda chave + quantidade total u32 little-endian + início bloco/slot (K+10 B); a quantidade impede invadir o próximo grupo. Custa acesso às auxiliares e 4 B de slot por RID. | D-P3-08, D-P3-09 |
+| Bloco 1 BPT1: perfil/chave, raiz, altura, primeira folha e contagens; 32 B primário/40 B secundário | Tudo no catálogo; copiar esquema completo; derivar toda informação ao abrir | Reabre e confere contexto sem alterar catálogo P2. Códigos privados são traduzidos do catálogo; vazio não aloca folha. Não duplica tamanho do bloco de P1. | D-P3-10 |
+| stats usa contagens finais de D10/P1, sem I/O; secundário distingue chaves e RIDs | Recontar toda árvore em cada consulta; duplicar resumos no catálogo | Evita leituras ocultas nos estimadores. Níveis derivam da construção densa e são conferidos por percurso independente nos testes; essa regra não vale para qualquer árvore dinâmica. | D-P3-13 |
+| Igualdade NULL vazia, extremos None sem limite, faixa invertida vazia; tipos inválidos/NaN geram ValueError, RID inexistente KeyError | Tratar NULL como varredura; inventar respostas para referências inválidas | Mantém a interface existente e explicita casos de borda. Faixa completa usa first_leaf, fetch usa RID direto; limites por campo na primária NOT UNIQUE podem visitar folhas de fronteira. Cursores liberam pins em término, fechamento antecipado explícito ou erro. | D-P3-14 |
+
+As leituras foram verificadas com P1/P2 reais, seleções P4 contra referência Python e joins P4/P5 contra SQLite; isso não equivale à rodada experimental completa. No caso controlado de dois percursos primários com 30 folhas cada, SMJ mediu 60 leituras e 0 gravações, contra 62 do estimador P5 que ainda soma descidas. O ajuste dos estimadores e a proteção antecipada de Table estão pendentes com seus responsáveis; as recusas diretas de P3 já existem. expected_height permanece uma lacuna explícita e não é usado pelos caminhos atuais de consulta.
 
 ## Configurações da gerência do buffer pool
 
@@ -118,8 +128,8 @@ lista todos os cartões com o seu status.
 
 Detalhe das escolhas da P5 (sete delas decididas por delegação do integrante,
 como registram os cartões). Os testes com heap, hash e ordenação externa usam a
-pilha real; os caminhos B+ seguem validados só por contrato até a B+ da P3
-entrar no `main`.
+pilha real; os caminhos B+ também foram exercitados por testes reais de P3 com
+P4/P5. A rodada completa da bancada é medida à parte.
 
 | Escolha | Preterida(s) | Por quê | Cartão |
 | :--- | :--- | :--- | :--- |

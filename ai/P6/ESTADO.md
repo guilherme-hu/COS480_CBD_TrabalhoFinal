@@ -43,8 +43,11 @@ ser apagados.
   (organização escolhida pelo integrante em 19/11) e índice gerado `gerado/decisoes.md`.
   Em 28/11 (branch `p6/25-decisoes-relatorio`): todos os 59 cartões de P1, P2, P4, P5 e P6
   citados; a seção solta da P5 virou subseção de "Demais escolhas", com os exemplos
-  recalculados nos volumes atuais (aluno 1 664, inscricao 3 449). Falta só a P3 (#44/#63,
-  cobrada em 19/11 na #63): 3 linhas "cartão pendente" (nó da B+, (chave, seq), fan-out).
+  recalculados nos volumes atuais (aluno 1 664, inscricao 3 449). Em 29/11 a P3 publicou
+  D-P3-01 a D-P3-14 e trocou as 3 linhas "cartão pendente" no `main` (d604f40); o merge na
+  branch juntou os dois textos e corrigiu espaços perdidos nos números da P3. Índice: 73
+  cartões, 0 provisórios, nenhum sem citação. A #25 fecha com o PR #112. Quando o #120 entrar,
+  o D-P6-12 entra no índice com `python -m bench.report`.
   Lacuna própria fechada em 19/11: D-P6-11 (campos de ordenação, plano físico da #5).
 - #16, #17 experimentos de justificativa (#19 já tem a lista; falta medir com a pilha real); #18 revisores independentes;
   #20–#23 rodada final e análise; #24–#27 relatório e fechamento.
