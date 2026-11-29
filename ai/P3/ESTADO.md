@@ -147,3 +147,11 @@
 - Suíte ampla executada durante esta etapa:772 passaram,3 falharam,1 ignorado,57 desmarcados (sem stress). Falhas: integração real B+ agora para em stats L05, e dois testes de relatório já limitados pelo formato histórico dos cartões P3. Rodada completa incluindo estresse foi interrompida sem resultado conclusivo; não declarar suíte verde.
 - Main remoto avançou para d1e450c, com P5; incorporar à branch antes do PR e validar novamente os consumidores. Não considerar raw/listas de testes como prova de que seleção/junção B+ já funcionam.
 - Após integrar main/P5:86 testes P3 + integração P5 passaram (inclui estresses selecionados). Os testes P5 desse conjunto não provam acesso B+ pelo monitor. rawv2 executado isoladamente reproduz fid fechado; versão atual preserva objeto/2 registros/pins0. Evidência em stress.md.
+
+## Validação na base atual e bloqueios técnicos — 28/11/2026
+
+- PR#113 em rascunho; nenhuma issue encerrada. Código completo desta etapa em4371fc4, evidências2fbaff0, D12 isolada emc2684c4; main/P5 incorporado por2c01c0c.
+- Rodada atual sem estresse global:880 passaram,3 falharam,1 ignorado,59 desmarcados em184,17s. Falhas: acesso real B+ ainda depende stats; parser dos títulos antigos P3 impede dois testes do relatório. Não são testes enfraquecidos ou ocultados.
+- Bloqueios de execução confirmados: stats impede Catalog.analyze/carga física; read_ordered usa range(None,None), não scan; igualdade/faixas/fetch públicos ainda L05. Auxiliares e metadados não precisam outro layout para essas APIs.
+- Alinhamentos separados: fetch_cost P4 ainda presume altura em BTREE apesar do RID físico; custos SMJ devem acompanhar percurso final. Bancada ainda pede incremental/fill0.9/outros B; relatório ainda usa escolhas do guia antigo. Não implementar manutenção dinâmica para satisfazer critérios obsoletos.
+- Próxima prioridade: estatísticas e APIs de leitura existentes, sem interface geral nova. O PR atual não libera a matriz B+.
