@@ -1,0 +1,12 @@
+key,exp_id,variant,area_data,LRU.reads,LRU.seeks,MRU.reads,MRU.seeks,chosen
+flood,join.large_large.a.nl_join,block,3445,94787,54,7180,54,
+hash_join,join.large_large.a.hash_join,grace,128,10259,8410,10258,8408,MRU
+hash_join,join.large_large.b_s_btree.hash_join,grace,128,10748,8660,10747,8658,MRU
+nl_join.block,join.large_large.a.nl_join,block,128,94787,54,93422,54,MRU
+nl_join.indexed,join.large_large.b_s_btree.nl_join,indexed,128,54451,50327,55840,51511,LRU
+select.index,select.range_cr_0.5.b_btree,primary-btree,128,859,1,859,1,MRU
+select.index,select.range_cr_0.5.c_secondary_sorted,secondary-btree,128,1730,4,1730,4,MRU
+select.index,select.range_cr_0.5.c_secondary_unsorted,secondary-btree,128,23190,22119,22715,21709,MRU
+select.scan,select.range_cr_0.5.a_scan,scan,128,1664,1,1664,1,LRU
+sort_merge_join,join.large_large.a.sort_merge_join,sort-both,128,15342,13584,15270,13499,MRU
+sort_merge_join,join.large_large.b_s_btree.sort_merge_join,sort-one,128,7266,3103,7265,3101,MRU

@@ -124,6 +124,7 @@ ser apagados.
 | §6 um fator por vez (bloco, toss, prefetch, WORK) | `bench/matrix.py` (`factor_experiments`) | `test_each_factor_row_changes_only_its_factor`, `test_factor_rows_reuse_main_matrix_queries` |
 | §7.2.2.a opções de projeto justificadas com as preteridas | `docs/relatorio/02_opcoes_de_projeto.md`, `bench/report.py` (`decision_cards`, `decisions_section`) | `test_every_decision_card_is_justified_in_the_design_chapter`, `test_malformed_cards_raise_instead_of_vanishing` |
 | §6 matriz ponta a ponta com a pilha real, base reaberta com outra política, `--resume` | `tests/integration/test_bench_e2e.py` (D-P6-14) | `test_whole_matrix_is_valid_with_the_real_stack`, `test_every_join_variant_runs`, `test_reopen_the_base_with_another_policy_without_regenerating`, `test_resume_does_not_duplicate` |
+| §6.2 política de substituição mais apropriada por operação | `bench/matrix.py` (`policy_experiments`, `POLICY_BY_OPERATION`), `bench/policy.py`, `results/policy/` (D-P6-15) | `test_policy_experiments_cover_every_operation_with_both_policies`, `test_choose_fewest_reads_then_seeks_then_lru`, `test_matrix_rows_take_the_policy_of_their_operation`, `test_run_refuses_a_matrix_without_the_policy_measured_on_this_base` |
 | §6.1.1 ocupação antes/depois da manutenção (+10%/−10%) | `bench/maintenance.py`, `results/occupancy.csv` (D-P6-12) | `test_occupancy_csv_before_and_after_on_every_maintenance_copy`, `test_maintain_really_deletes_and_inserts`, `test_same_seed_same_maintenance_and_other_seed_changes_it`, `test_btree_rows_are_bulk_only_with_measured_height` |
 
 ## Desvios ou dúvidas sobre o contrato
@@ -138,8 +139,8 @@ ser apagados.
 ## Armadilhas conhecidas / bugs abertos
 - Tempos de execução muito curtos (ms) tendem a nunca estabilizar em 5% e vão
   até 10 repetições; avaliar na #20 (P6 §6.4 opção 3).
-- `POLICY_BY_ALGORITHM` está LRU em tudo até a #16. O P1 implementa só LRU e
-  MRU (D-P1-08, PR #2): a #16 compara só as duas.
+- Política por operação medida (#16, D-P6-15, provisória): `bench/policy_choice.json`. A matriz
+  recusa rodar sem ela medida na mesma base (`--default-policy` só em base de desenvolvimento).
 - Limitação a citar no relatório (revisão do PR #33): a validação compara
   `(count, soma dos hash_value da PK lógica)`. Um join com as PKs certas e outra
   coluna errada passa. Segue o P6 §5; não é bug, mas vai como limitação.
