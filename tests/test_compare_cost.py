@@ -39,8 +39,6 @@ def test_each_reason_rule():
         # Faixa com estimativa uniforme por min/max errando.
         row('faixa', 300, 150, kind='select', sel_type='range_nonunique', algorithm='select_range',
             path='SECONDARY'),
-        # B+ com altura diferente da esperada.
-        row('altura', 9, 6, info_json=json.dumps({'height': 4, 'expected_height': 3})),
         # Skew: fallback para nested-loop no hash join.
         row('skew', 5000, 1000, writes=900, est_writes=900, info_json=json.dumps({'skew_fallback': 2})),
     ]
@@ -48,7 +46,6 @@ def test_each_reason_rule():
     assert 'reaproveitamento do buffer' in lines['buffer']['reason']
     assert 'temporárias' in lines['temp']['reason']
     assert 'não uniforme' in lines['faixa']['reason']
-    assert 'altura da B+ 4' in lines['altura']['reason']
     assert 'skew' in lines['skew']['reason']
     assert unexplained == []
 
@@ -102,15 +99,16 @@ def test_rules_need_their_condition():
     rows = [
         # Leu menos sem hits: não é reaproveitamento do buffer.
         row('sem_hits', 500, 1000, bp__DATA__hits=0, bp__DATA__misses=500),
-        # Altura igual à esperada não explica nada.
-        row('altura_ok', 9, 6, info_json=json.dumps({'height': 3, 'expected_height': 3})),
+        # D-P6-13: altura da B+ no info não explica nada, nem diferente da "esperada"
+        # (os estimadores já usam a altura medida da árvore montada em massa).
+        row('altura', 9, 6, info_json=json.dumps({'height': 4, 'expected_height': 3})),
         # Faixa pelo SCAN: custo b_r, a distribuição não importa.
         row('faixa_scan', 4000, 1962, kind='select', sel_type='range_nonunique', path='SCAN'),
         # Recursão sem fallback de skew (ex.: WORK = 16) é prevista pela fórmula.
         row('recursao', 3000, 2000, info_json=json.dumps({'levels': 1})),
     ]
     _, unexplained = by_id(rows)
-    assert unexplained == ['sem_hits', 'altura_ok', 'faixa_scan', 'recursao']
+    assert unexplained == ['sem_hits', 'altura', 'faixa_scan', 'recursao']
 
 
 def test_invalid_or_unmeasured_rows_are_pending_not_compared():

@@ -304,3 +304,11 @@ Ferramenta: Claude Code, modelo Claude Opus 5.5.
     física real em escala 0,002 nos 3 blocos: 26 variantes cada. Matriz inteira sobre ela:
     1 562 de 1 596 medições `ok` e `valid`, 2 `N/A` esperadas (faixa em hash) e 32 `error` de
     `sort_ptrs` na função de custo, o defeito que o PR #111 corrige.
+
+11. Pedidos do usuário (29/11): "checa os PRs abertos, revisa e mergeia" e "resolva as
+    pendencias apos isso e veja o que falta pra mim". Ferramenta: Claude Code (Claude Opus 5.5).
+
+    Resultado: PR #119 (P3) revisado e mesclado (suíte 1 022 passaram e 1 pulado com o `main`);
+    #117 ficou de fora por ser rascunho. O #119 retirou `expected_height`; debatida e escolhida
+    a D-P6-13 (A: tirar a regra de altura do `compare_cost`). Guia P6, capítulo 2 e teste
+    ajustados. Próxima: #115 (só 4 KiB).
