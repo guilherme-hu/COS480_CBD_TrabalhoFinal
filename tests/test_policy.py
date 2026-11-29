@@ -31,7 +31,8 @@ def test_flood_case_uses_data_just_below_the_inner_relation():
     flood = [e for e in policy_experiments(WORKLOAD, BLOCKS) if '.flood.' in e.exp_id]
     assert len(flood) == 2
     # Interno do BNL = o lado com mais blocos (D-P4-01): inscricao, 3449 -> DATA = 3445.
-    assert {e.areas[PageType.DATA] for e in flood} == {3449 - matrix.FLOOD_MARGIN}
+    assert matrix.FLOOD_MARGIN == 4                                  # P4 §6.2: b_inner − 4
+    assert {e.areas[PageType.DATA] for e in flood} == {3449 - 4}
     assert {e.areas[PageType.WORK] for e in flood} == {matrix.BASE_AREAS[PageType.WORK]}
     assert {e.algorithm for e in flood} == {'nl_join'} and {e.config for e in flood} == {'a'}
 
@@ -120,3 +121,58 @@ def test_write_produces_the_file_the_matrix_reads(tmp_path):
     pol.write(choice, table, totals, tmp_path / 'c.json', tmp_path / 't.csv', 'abc')
     assert load_policy_choice(tmp_path / 'c.json')['hash_join'] is Policy.MRU
     assert (tmp_path / 't.csv').read_text().splitlines()[0].endswith('chosen')
+
+
+def test_flood_inner_follows_the_operator_on_a_tie():
+    # D-P4-01: com b_r = b_s o externo é r, então o interno (e a base do DATA) é s.
+    flood = [e for e in policy_experiments(WORKLOAD, {'aluno__heap': 100, 'inscricao__heap': 100})
+             if '.flood.' in e.exp_id]
+    assert {e.areas[PageType.DATA] for e in flood} == {96}
+    uneven = [e for e in policy_experiments(WORKLOAD, {'aluno__heap': 500, 'inscricao__heap': 80})
+              if '.flood.' in e.exp_id]
+    assert {e.areas[PageType.DATA] for e in uneven} == {496}       # interno = aluno (maior)
+
+
+def test_choose_sums_every_row_of_a_key():
+    # Revisão #18: sobrescrever em vez de somar passava. Só a última linha daria MRU; a soma dá LRU.
+    rows = _all_keys({}) + [_row('LRU', 'z.hj', 1), _row('MRU', 'z.hj', 100),
+                            _row('LRU', 'zz.hj', 50), _row('MRU', 'zz.hj', 5)]
+    choice, _, totals = pol.choose(rows)
+    assert choice['hash_join'] is Policy.LRU
+    assert totals['hash_join']['LRU'][0] == 10 + 1 + 50
+    assert 'flood' not in totals
+
+
+def test_reads_decide_before_seeks():
+    rows = [r for r in _all_keys({}) if r['algorithm'] != 'hash_join']
+    rows += [_row('LRU', 'h', 10, seeks=1), _row('MRU', 'h', 5, seeks=9)]
+    assert pol.choose(rows)[0]['hash_join'] is Policy.MRU
+
+
+def test_factor_rows_inherit_the_policy_of_their_operation(monkeypatch):
+    monkeypatch.setattr(matrix, 'POLICY_BY_OPERATION', {k: Policy.MRU for k in POLICY_KEYS})
+    assert {e.policy for e in matrix.factor_experiments(WORKLOAD)} == {Policy.MRU}
+
+
+def test_run_refuses_a_matrix_without_the_policy_measured_on_this_base(tmp_path, monkeypatch):
+    import sys
+    from bench import run as runmod
+    data = tmp_path / 'data'
+    data.mkdir()
+    (data / 'workload.json').write_text('[]')
+    choice = tmp_path / 'choice.json'
+    monkeypatch.setattr(matrix, 'POLICY_CHOICE', choice)
+    for content in (None, {'choice': {}, 'dataset': 'outra'}):
+        if content is not None:
+            choice.write_text(json.dumps(content))
+        monkeypatch.setattr(sys, 'argv', ['run', '--data', str(data), '--output', str(tmp_path / 'r.csv')])
+        with pytest.raises(SystemExit) as stop:
+            runmod.main()
+        assert stop.value.code == 2
+    # Com a escolha medida nesta mesma base, a rodada segue (aqui sem consultas: só linhas error).
+    choice.write_text(json.dumps({'choice': {}, 'dataset': runmod.dataset_id(data / 'workload.json')}))
+    monkeypatch.setattr(sys, 'argv', ['run', '--data', str(data), '--only', 'selects',
+                                      '--output', str(tmp_path / 'ok.csv'),
+                                      '--summary', str(tmp_path / 'summary.csv')])
+    runmod.main()
+    assert (tmp_path / 'ok.csv').exists()

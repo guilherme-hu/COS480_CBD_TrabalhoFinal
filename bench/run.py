@@ -422,8 +422,8 @@ def report_invalid(invalid):
 
 
 def main():
-    from bench.matrix import (BASE_BLOCK_SIZE, factor_experiments, join_experiments, policy_experiments,
-                              select_experiments)
+    from bench.matrix import (BASE_BLOCK_SIZE, POLICY_CHOICE, factor_experiments, join_experiments,
+                              policy_choice_dataset, policy_experiments, select_experiments)
     parser = argparse.ArgumentParser(description='Roda a matriz de experimentos e grava o CSV bruto.')
     parser.add_argument('--data', type=FsPath, default=FsPath('data/prepared'),
                         help='Pasta de bench.build (workload.json e db_<B>k/ da carga física)')
@@ -437,8 +437,18 @@ def main():
     parser.add_argument('--summary', type=FsPath, default=None,
                         help='Onde gravar as medianas dos CSVs da pasta do --output desta mesma base '
                              '(padrão results/summary.csv; policy: results/policy/summary.csv)')
+    parser.add_argument('--default-policy', action='store_true',
+                        help='Roda a matriz sem a escolha de política medida nesta base (tudo LRU); '
+                             'só para testes e bases de desenvolvimento')
     args = parser.parse_args()
     workload = json.loads((args.data / 'workload.json').read_text())
+    # D-P6-15 / revisão #18: a política de cada operação tem de vir do experimento de política
+    # rodado NESTA base; senão a matriz rodaria toda em LRU sem aviso.
+    chosen_on = policy_choice_dataset()
+    if (args.only != 'policy' and not args.default_policy
+            and chosen_on != dataset_id(args.data / 'workload.json')):
+        parser.error(f'{POLICY_CHOICE} ausente ou medido em outra base ({chosen_on}): rode '
+                     '`--only policy` e `python -m bench.policy` nesta base, ou use --default-policy')
     exps = []
     if args.only in ('joins', 'all'):
         exps += join_experiments()

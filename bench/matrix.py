@@ -87,9 +87,19 @@ def policy_key(algorithm, config, path=''):
 
 
 def load_policy_choice(path=POLICY_CHOICE):
-    """{chave de POLICY_KEYS: Policy}; LRU onde o arquivo não existe ou não tem a chave."""
+    """{chave de POLICY_KEYS: Policy}; LRU onde o arquivo não existe ou não tem a chave.
+
+    A matriz só usa o padrão LRU em testes e na escala minúscula: `bench.run` recusa uma
+    rodada sem a escolha medida na mesma base (`policy_choice_dataset`).
+    """
     chosen = json.loads(path.read_text())['choice'] if path.exists() else {}
     return {key: Policy(chosen.get(key, Policy.LRU.value)) for key in POLICY_KEYS}
+
+
+def policy_choice_dataset(path=None):
+    """Base (`dataset` de bench.run) em que a escolha foi medida; None sem o arquivo."""
+    path = path or POLICY_CHOICE
+    return json.loads(path.read_text()).get('dataset') if path.exists() else None
 
 
 POLICY_BY_OPERATION = load_policy_choice()
@@ -320,8 +330,9 @@ def policy_experiments(workload, blocks):
             for config in POLICY_JOIN_CONFIGS for alg in JOIN_ALGORITHMS]
     base += [selects[f'select.range_cr_0.5.{label}'] for label in POLICY_SELECT_PATHS]
     bnl = joins['join.large_large.a.nl_join']
-    # D-P4-01: o externo do BNL é o lado com menos blocos; o interno, o outro.
-    inner = max((bnl.args['r'].variant, bnl.args['s'].variant), key=lambda v: blocks[v])
+    # D-P4-01: o externo do BNL é r se b_r <= b_s (empate incluído); o interno, o outro.
+    r, s = bnl.args['r'].variant, bnl.args['s'].variant
+    inner = s if blocks[r] <= blocks[s] else r
     flood_areas = {**bnl.areas, PageType.DATA: blocks[inner] - FLOOD_MARGIN}
     out = []
     for policy in POLICY_LEVELS:
