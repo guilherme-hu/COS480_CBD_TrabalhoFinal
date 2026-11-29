@@ -1,5 +1,18 @@
 # Estado da parte P6 — atualizado em 29/11
 
+**29/11 (branch `p6/15-integracao`, #15, empilhada no #124):** `tests/integration/test_bench_e2e.py`
+roda a matriz inteira (237 experimentos) com a pilha real em escala 0,01, M = 8, B = 4096
+(D-P6-14, escolha do integrante: em 0,002 o hash join nunca particiona). Resultado: todas as
+linhas `ok`/`valid`, só as 2 N/A de faixa em hash; ≥ 3 repetições com contadores idênticos;
+nenhuma "cost_fn alterou contadores"; as 9 variantes de join presentes. Também: reabrir a base
+com MRU sem regenerar (arquivos da base intactos), gerador determinístico (`workload.json`
+idêntico) e `--resume` sem duplicar (CSV completo e CSV cortado no meio de uma linha; validado
+por mutação). ~21 s. Cobre também os critérios 2 e 4 da #36 (fumaça e cost_fn). Revisores
+independentes (qualidade e aderência): 3 achados confirmados por mutação (M e política
+conferidos só no metadado; determinismo só no `workload.json`) e corrigidos: M lido de
+`bp.capacity(WORK)`, política provada por flooding (BNL com DATA = 16: LRU 122 leituras =
+17 + 3·35, MRU 105) e hash de todos os campos num subprocesso com outro `PYTHONHASHSEED`.
+
 **29/11 (branch `p6/114-bplus-bulk-only`, #114):** o que faltava da #114
 depois do #120. `load_physical` recusa, antes de criar qualquer arquivo, um plano com
 `bulk = False` em variante com B+ primária ou índice B+
@@ -7,7 +20,7 @@ depois do #120. `load_physical` recusa, antes de criar qualquer arquivo, um plan
 `NotApplicable` no meio da carga). Carga física real em 4096 B com espiões em
 `Table`/`BTreeFile`/`BTreeIndex.insert/delete` e em `load_table(bulk=False)`: nenhum chamado
 (`test_physical_load_with_real_btree_never_inserts_incrementally`). O plano não passa mais
-`{'fill': .9}` às B+, que a P3 ignorava (carga densa, D-P3-11). #121, #122 (fecha #115) e #123 (P5) já no `main`. Suíte: 1 158 passaram, 1 pulado.
+`{'fill': .9}` às B+, que a P3 ignorava (carga densa, D-P3-11). #121, #122 (fecha #115) e #123 (P5) já no `main`. Suíte: 1 036 passaram, 1 pulado (o 1 158 relatado antes contava cópias duplicadas " 2" de testes da P4 no diretório local, não versionadas).
 
 **29/11 (branch `p6/14-carga-fisica`, #14):** com a B+ da P3 no `main` (#113), a carga física
 parava em `aluno__bt_dre_inc` (B+ só leitura, D-P3-01). D-P6-12 (escolha do integrante): a
@@ -69,7 +82,7 @@ ser apagados.
 - Nada pela metade.
 
 ## Falta
-- #14 carga física real, #15 integração ponta a ponta: dependem de P2–P5 no `main`
+- #14 (PR #120) e #15 (branch `p6/15-integracao`) resolvidas em 29/11; histórico: dependiam de P2–P5 no `main`
   (a camada 4 do P1 já entrou em 19/11).
 - #25 (consolidar as decisões no relatório): capítulo 2 escrito por item do enunciado §7.2.2.a
   (organização escolhida pelo integrante em 19/11) e índice gerado `gerado/decisoes.md`.
@@ -110,6 +123,7 @@ ser apagados.
 | §7.2.2.b gráficos com medido ao lado do estimado | `bench/plots.py` | `test_one_command_writes_every_figure`, `test_join_series_takes_the_13_configs_and_marks_na` |
 | §6 um fator por vez (bloco, toss, prefetch, WORK) | `bench/matrix.py` (`factor_experiments`) | `test_each_factor_row_changes_only_its_factor`, `test_factor_rows_reuse_main_matrix_queries` |
 | §7.2.2.a opções de projeto justificadas com as preteridas | `docs/relatorio/02_opcoes_de_projeto.md`, `bench/report.py` (`decision_cards`, `decisions_section`) | `test_every_decision_card_is_justified_in_the_design_chapter`, `test_malformed_cards_raise_instead_of_vanishing` |
+| §6 matriz ponta a ponta com a pilha real, base reaberta com outra política, `--resume` | `tests/integration/test_bench_e2e.py` (D-P6-14) | `test_whole_matrix_is_valid_with_the_real_stack`, `test_every_join_variant_runs`, `test_reopen_the_base_with_another_policy_without_regenerating`, `test_resume_does_not_duplicate` |
 | §6.1.1 ocupação antes/depois da manutenção | — (#17) | — |
 
 ## Desvios ou dúvidas sobre o contrato

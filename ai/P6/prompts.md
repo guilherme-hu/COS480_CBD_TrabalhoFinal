@@ -323,4 +323,16 @@ Ferramenta: Claude Code, modelo Claude Opus 5.5.
     #122 (sobre o #121): revisados, suíte com os dois sobre o `main` 1 023 passaram; mesclados
     por outra sessão às 18:10–18:14. #114: guarda contra `bulk = False` em variante com B+, teste
     da carga física real sem inserção incremental (espiões) e retirada do `fill` .9 das B+ do
-    plano. Suíte sobre o `main` com #123: 1 158 passaram, 1 pulado.
+    plano. Suíte sobre o `main` com #123: 1 036 passaram, 1 pulado (o 1 158 do PR #124 contava cópias " 2" não versionadas de testes da P4).
+
+13. Pedidos do usuário (29/11): "ok" (push/PR da #114) e "pode ir na 15"; escolha "0,01 e M = 8".
+    Ferramenta: Claude Code (Claude Opus 5.5).
+
+    Resultado: PR #124 aberto (#114). O comentário na #17 foi barrado pelo classificador de
+    permissões e ficou para o integrante. Na #15, medida a matriz inteira com a pilha real em 4
+    configurações (0,002/M=8: 3,3 s sem GRACE; 0,002/M=4: 18 sort-merges N/A; 0,01/M=8: 17,6 s com
+    todas as variantes; 0,02/M=8: 64 s). Debate e D-P6-14. `tests/integration/test_bench_e2e.py`
+    com 5 testes (matriz válida, variantes, outra política, determinismo, --resume), 21 s;
+    --resume validado por mutação (ignorar `previous` duplica e o teste falha). README e guia §8.
+    Revisores independentes (qualidade dos testes; aderência): 3 achados confirmados por mutação
+    e corrigidos, 2 descartados com motivo (`ai/P6/review.md`); as 3 mutações agora derrubam os testes.

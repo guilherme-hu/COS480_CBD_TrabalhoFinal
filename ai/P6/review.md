@@ -426,3 +426,57 @@ Não verificável: as citações de livros (`refs/` não está no repositório).
   (`test_load_physical_refuses_incremental_btree_before_creating_anything`) falhou com
   `NotApplicable: aluno__bt_dre: tabela com B+ é só leitura depois da carga`.
 - **Correção:** o plano inteiro é conferido antes de criar qualquer arquivo; `ValueError`.
+
+## Contagem da suíte inflada no PR #124 — 29/11 (autorrevisão)
+
+### Número de testes relatado com arquivos não versionados (baixo)
+- Onde: descrição do PR #124 e `ESTADO.md`/`prompts.md` da #114: "1 158 passaram".
+- Errado: a suíte rodou no diretório local, que tem 6 cópias não versionadas de testes da P4
+  (`tests/test_access 2.py` etc., duplicatas do Finder). O pytest coletou essas cópias. Na
+  árvore versionada são 1 036.
+- **Como foi achado:** a mesma suíte numa worktree limpa (#15) deu 1 041 com 5 testes novos;
+  `git status --untracked-files=all` mostrou as cópias.
+- **Correção:** números corrigidos nos registros; a partir daqui a suíte roda numa worktree
+  limpa. A descrição do PR #124 precisa da correção (escrita no GitHub, com o ok do integrante).
+
+## Revisores independentes do teste de integração (#15) — 29/11
+
+Dois revisores (qualidade dos testes; aderência à issue e ao guia), contexto limpo, só leitura.
+Registrados antes da correção (AGENTS §8.3).
+
+### "M = 8 de fato" conferia só o metadado (alto) — confirmado por mutação
+- Onde: `tests/integration/test_bench_e2e.py`, `assert {r['area_work'] ...} == {'8'}`.
+- Errado: `area_work` vem de `base_row(exp)`, isto é, de `exp.areas`, não do buffer aberto.
+- **Como foi achado:** revisor de qualidade; mutação em `bench/run.py:buffer_config` forçando
+  WORK ≥ 16: os 5 testes passaram (com aluno = 17 blocos o GRACE ainda roda com M = 16).
+- **Correção:** o teste registra `bp.capacity(WORK)` do engine realmente aberto para cada
+  experimento e confere 8 (16/64/256 no fator WORK).
+
+### "Outra política" conferia só o metadado (alto) — confirmado por mutação
+- Onde: `test_reopen_the_base_with_another_policy_without_regenerating`.
+- Errado: `row['policy']` vem de `exp.policy`. A mutação "`buffer_config` ignora a política e
+  usa LRU" passou em todos os testes; nada prova que o engine reaberto usou MRU.
+- **Correção:** caso com efeito observável: BNL com a área DATA menor que a relação interna
+  (flooding, P6 §4.4). LRU relê todos os blocos internos a cada bloco externo; MRU reaproveita
+  parte deles. O teste cobra `io.reads` de MRU < LRU, os dois `valid`.
+
+### Determinismo comparava só `workload.json` (médio) — confirmado por mutação
+- Errado: o checksum de `output_signature` cobre só a chave lógica; a mutação "nome do aluno
+  com sufixo `random.random()`" passou. Também não pegaria `hash()` do Python com
+  `PYTHONHASHSEED` diferente.
+- **Correção:** SHA-256 de todos os registros de todas as tabelas, gerados num subprocesso com
+  outro `PYTHONHASHSEED`, igual ao do processo do teste e ao conteúdo do `ref.sqlite` carregado.
+
+### Menores (aderência)
+- Tempos inconsistentes no cartão D-P6-14 (17,6 s / ~18 s / +21 s): o teste leva ~21 s, sendo
+  17,6 s da matriz e o resto preparação e carga. Unificado.
+- Opção B do cartão: "o sort-merge recusa M < 6" é impreciso; quem recusa é o sort-merge que
+  ordena os dois lados (`M ≥ 3·ordenações`, `cbd/exec/sort_merge.py`): as 18 N/A medidas são
+  todas `sort-both`.
+- A #15 pedia B = 2048: superado por D-P1-01 / #115; registrado no cartão.
+- README: o bloco novo separava "Para a base final" da frase que o explica; movido.
+- `curso` tem 1 registro em 0,01: joins com `curso` são só fumaça; registrado no cartão.
+- Descartado: "aluno tem 18 blocos, não 17" — `stats()` real dá 17 blocos de dados (o arquivo
+  tem 20 páginas por causa das páginas de cabeçalho e de espaço livre).
+- Descartado: assert de `block_size` ser metadado — só existe uma pasta `db_4k`, e o
+  `EngineCache` abre o engine pelo `exp.block_size`, então um B diferente falharia ao abrir.
