@@ -197,7 +197,7 @@ def test_table_delete_removes_index_entry_before_the_slot(engine):
 def test_table_insert_rolls_back_on_duplicate_key(engine):
     e = engine()
     e.catalog.create_table(S, SPEC)
-    e.catalog.create_index(IndexSpec("t", "cr", IndexKind.BTREE, False))    # aceita antes ...
+    e.catalog.create_index(IndexSpec("t", "cr", IndexKind.HASH, False))     # aceita antes ... (HASH: B+ não aceita insert, #116)
     e.catalog.create_index(IndexSpec("t", "id", IndexKind.HASH, True))      # ... de este recusar
     t = e.catalog.table("t")
     a, b = rows(2)
@@ -557,7 +557,7 @@ def test_k_orphan_index_and_param_rows_ignored(engine):
 def test_k_null_keys_skip_the_index_on_insert_and_delete(engine):
     e = engine()
     e.catalog.create_table(S, SPEC)
-    e.catalog.create_index(IndexSpec("t", "nasc", IndexKind.BTREE, False))
+    e.catalog.create_index(IndexSpec("t", "nasc", IndexKind.HASH, False))      # HASH: B+ não aceita insert (#116)
     t = e.catalog.table("t")
     r5 = rows(5)[4]                                                  # nasc NULL
     assert r5[2] is None
@@ -570,8 +570,8 @@ def test_k_null_keys_skip_the_index_on_insert_and_delete(engine):
 def test_k_rollback_undoes_every_accepting_index(engine):
     e = engine()
     e.catalog.create_table(S, SPEC)
-    e.catalog.create_index(IndexSpec("t", "cr", IndexKind.BTREE, False))
-    e.catalog.create_index(IndexSpec("t", "nome", IndexKind.BTREE, False))
+    e.catalog.create_index(IndexSpec("t", "cr", IndexKind.HASH, False))
+    e.catalog.create_index(IndexSpec("t", "nome", IndexKind.HASH, False))
     e.catalog.create_index(IndexSpec("t", "id", IndexKind.HASH, True))
     t = e.catalog.table("t")
     a, b = rows(2)
