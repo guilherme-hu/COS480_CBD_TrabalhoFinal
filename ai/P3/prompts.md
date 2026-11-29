@@ -119,3 +119,9 @@
 - **Pedido:** Gabriel autorizou commit documental D12 com ID no título e descrição, implementar decisões9–12, conservar lacunas não decididas e preparar PR. Confirmou recusa direta de manutenção P3, sem implementar insert/delete dinâmicos nem interface geral/Table. Depois autorizou PR em rascunho, issues P6 de bulk-only e bloco4096 B e auditoria dos bloqueios após o PR.
 - **Atuação:** commit D12 isolado; metadados/entradas, persistência e bulk bottom-up por níveis, scan e leitor auxiliar; testes reais e estresse; rawv2 antes de refinar, v1 intacto. Recusa NotApplicable de manutenção direta. P2/P4/P5/P6 sem mudanças de código.
 - **Limites:** L05 consultas/stats públicos e altura esperada ainda lacunas. Não encerrar issues que pedem split/delete como se implementadas; alinhar backlog. Trabalho de Notion isolado não deve gerar logs de projeto.
+
+## 28/11/2026 — Codex — registrar D-P3-13 e conferir consumidores
+
+- **Pedido:** Gabriel aprovou as estatísticas e pediu registro de D13 no repo e nos mapas; perguntou se os complementos alteram dependências de P4/P5 e se convém renomear a branch com PR aberto.
+- **Atuação:** conferir leitores reais das sete chaves existentes e ausência de consumo dos complementos, registrar contrato lógico P3 no cartão/plano e evidências/fontes. Descrever papel de diagnóstico/relatório dos extras, sem afirmar que a bancada já gera gráficos com eles.
+- **Limite:** documentação apenas; stats e integração continuam sem implementação. Não renomear branch, editar contratos/arquitetura compartilhada/código de colegas, publicar comentários/issues, fazer stage/commit/push nesta etapa. Campos adicionais não devem virar bloqueio novo para P4/P5.

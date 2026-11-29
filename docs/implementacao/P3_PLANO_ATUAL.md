@@ -1,6 +1,6 @@
 # P3 — Especificação atual para implementação incremental
 
-Atualizada em 28/11/2026. Destinatário: agente que implementará P3 com Gabriel. **Especificação e estado parcial, baseados nas escolhas aprovadas D-P3-01 a D-P3-12. Construção persistente implementada; consultas públicas/estatísticas e integração ainda incompletas.** Substitui o roteiro anterior deste arquivo. O guia histórico `P3_arvore_bplus.md` não é fonte técnica atual.
+Atualizada em 28/11/2026. Destinatário: agente que implementará P3 com Gabriel. **Especificação e estado parcial, baseados nas escolhas aprovadas D-P3-01 a D-P3-13. Construção persistente implementada; consultas públicas/estatísticas e integração ainda incompletas.** Substitui o roteiro anterior deste arquivo. O guia histórico `P3_arvore_bplus.md` não é fonte técnica atual.
 
 ## 1. Como usar esta especificação
 
@@ -220,11 +220,30 @@ A organização dos helpers privados não é outra API pública. Não criar um m
 - `cbd/exec/access.py::fetch_cost` ainda cobra altura da árvore para qualquer BTREE; alinhar o estimador de P4 ao fetch físico direto de D-P3-04. Comentário Ptr em contracts.py também prevê chave/seq. O repasse de Ptr em execução já é opaco.
 - P6 ainda prepara variante incremental e outros fatores históricos; sua presença no código não altera D-P3-01. A integração da bancada não é entregue por stubs.
 
-## 7. Estatísticas: contrato existente versus lacunas
+## 7. Estatísticas públicas — D-P3-13 aprovada, implementação pendente
 
-L05 ainda aberta: a arquitetura existente pede ao menos `blocks`, `records`, `overflow_blocks`, `levels`, `leaf_blocks`, `buckets`, `meta_blocks`. Catalog.analyze usa leaf_blocks para a B+ primária e calcula registros/blocos de dados e tamanho médio pelo codecP2. Não redefinir isso para usar capacidade máxima teórica.
+Retornar um novo `dict[str, int]` a partir da meta D10 já carregada e de `fm.n_blocks(fid)`, sem pin, leitura/gravação, incremento de requests ou chamada a Catalog.analyze. Exigir arquivo aberto/válido e carga finalizada. Não expor contagens de tentativa parcial como resumo pronto; usar as verificações locais de coerência com D10/D12. Código público de stats ainda é stub; não chamar a integração de entregue.
 
-Contabilizar páginas de referências do secundário como auxiliares, não folhas. D10 define vazio com altura0/sem folhas, contagens físicas e sua persistência/validação básica. A correspondência final desses contadores às chaves públicas de stats continua L05. Não retornar zeros fictícios para satisfazer consumidores antes da implementação.
+| Chave | Origem / semântica |
+| :--- | :--- |
+| blocks | fm.n_blocks do próprio arquivo: meta+folhas+internos+auxiliares, sem bloco0 nem arquivo de dados externo |
+| records | n_leaf_entries: registros nos dois primários, chaves distintas no secundário |
+| levels | height, incluindo folhas; vazio0 |
+| leaf_blocks | n_leaf_pages |
+| overflow_blocks | n_aux_pages no secundário;0 nos primários; não criar outro contador |
+| buckets | 0 nos três perfis |
+| meta_blocks | 1 nos três perfis, inclusive vazio |
+| internal_blocks | n_internal_pages; complemento P3 |
+| references | n_references no secundário,0 nos primários; complemento P3 |
+| level_i_blocks | Nós em cada nível existente i=1…height, raiz1/folhasheight; complemento P3. Vazio não tem estas chaves |
+
+Para níveis: começar no número REAL de folhas, repetir `(filhos+F−1)//F` até1 e inverter a sequência. D11/D12 enchem por F e corrigem só a cauda sem mudar a quantidade de páginas; conferir altura e soma interna com meta. Não usar esta recorrência para outra política de carga nem inferir folhas a partir de capacidade máxima de registros variáveis. Não persistir novo vetor/bloco/campo para stats.
+
+As sete chaves mínimas já são consumidas conforme a arquitetura §6.3. internal_blocks/references/level_i_blocks são informações adicionais de conferência e relatório, **não dependências novas dos algoritmos P4/P5**: o código atual não as consulta. A bancada pode registrá-las no dicionário, mas não alegar que seus gráficos já as usam. Documentar as extensões em P3; preservar contratos, assinaturas e código dos colegas.
+
+Catalog.analyze continua calculando n, tamanho médio, bfr e valores distintos pelos registros; para B+ primária seus blocos de dados são leaf_blocks. Não incluir internos/meta no bfr nem refazer a análise na função stats. I/O por operação continua exclusivamente com P1. references pode diferir do total da tabela por exclusão de NULL do secundário.
+
+Testes a implementar: vazio/raiz-folha/multinível nos três perfis, contagens por ponteiros/slots independentes da recorrência, coerência de todos os totais, três chaves/100 RIDs e NULL excluído, reabertura, nenhum pin retido. Snapshot antes/depois de stats deve ter zero I/O/requests mesmo com buffer limpo. O percurso de auditoria fica nos testes de corretude P3, fora das medições P6. Provar Catalog.load_table→analyze e reabertura; isso não implementa search/range/fetch públicos.
 
 ## 8. Lacunas controladas — estado de fechamento das decisões
 
@@ -234,7 +253,7 @@ Contabilizar páginas de referências do secundário como auxiliares, não folha
 | L02 — Bloco1 e abertura — FECHADA como decisão | D-P3-10: BPT1,32/40 B, códigos privados, vazio sem folha e validação básica; §4.5 | Implementar e testar create/open/bytes; não alegar garantia de carga/publicação ou stats finais (L04/L05) |
 | L03 — Preenchimento/ocupação — FECHADA como decisão | D11/§4.6: encaixe denso e correção só do último par; mínimos exatos fixos e conservador por esquema nas primárias; raiz e auxiliares com regras próprias | Implementar/testar regra aprovada; construção/recursos aprovados em D12, API final L05 pendente |
 | L04 — Construção e memória — FECHADA como decisão | D12/§4.7: reler mínimos, percorrer níveis finais, estado local, áreas e dois pins próprios; limpeza de tentativa vazia | Implementar/testar a estratégia; não confundir com ordenação externa de ponta a ponta ou publicação transacional; L05 ainda aberta |
-| L05 — Comportamento compartilhado | Recusa de mutação/recarga/reorganize, exceções/validação de referências e limites/NULL, semântica final das estatísticas e alinhamento de consumidores | Não remover contratos unilateralmente, fazer alterações parciais ou esconder falhas com respostas vazias |
+| L05 — Comportamento compartilhado — PARCIAL | Estatísticas fechadas por D13; recusa direta já implementada. Ainda faltam escolhas finais de referências/limites/NULL e alinhamento de consumidores; implementação de stats e acessos pendente | Implementar D13 sem esperar novas decisões independentes; não remover contratos ou esconder falhas com respostas vazias |
 
 O estado de L02 pertence ao item do grupo 4 no Notion, não impede aprovar o formato dos nós/folhas. Com L01 fechada, o formato dos internos e das três folhas está decidido; metadados, preenchimento e construção continuam itens separados. Implementação e decisão têm estados separados. A lista é um checklist de dependências, não compromisso de cinco novas discussões extensas: podemos fechar convenções relacionadas juntas.
 
@@ -263,7 +282,7 @@ O estado de L02 pertence ao item do grupo 4 no Notion, não impede aprovar o for
 | Entrega | Estado | Evidência necessária |
 | :--- | :--- | :--- |
 | Formatos e construção persistente | Implementada nos limites acima | Testes de construção/reabertura, recursos e falhas; revisão independente |
-| Estatísticas públicas | Próximo bloqueio de Catalog.analyze | Mapear contadores D10 às chaves existentes da arquitetura §6.3/P2 sem confundir registros e chaves distintas |
+| Estatísticas públicas | Próximo bloqueio de Catalog.analyze | D13 aprovada: implementar resumo pelas contagens D10, sem I/O; conferir por percurso e via catálogo |
 | Acessos públicos | L05, próximo bloqueio de P4/P5 | Scan já existe; ligar igualdade/faixas/fetch aos helpers; validar limites, referências e fechamento antecipado; custos frios |
 | Integração P2/P4/P5/P6 | Não pronta | Carga via catálogo, seleção e joins reais com resultados/custos; retirar variante incremental P6 e alinhar estimador de fetch físico |
 
@@ -279,6 +298,6 @@ O estado de L02 pertence ao item do grupo 4 no Notion, não impede aprovar o for
 
 ## 10. Fontes e acompanhamento
 
-Os cartões D-P3-01…12 contêm as justificativas: enunciado vigente, SKS §§13.2.2,14.3.1,14.3.5,14.4.1,14.4.4 e E&N §§17.1.3,17.3.2,17.6.1–2, mais decisões/código de P1/P2. Arquitetura/contratos existentes definem consumidores; divergências estão explicitadas acima, não resolvidas por copiar o guia antigo.
+Os cartões D-P3-01…13 contêm as justificativas: enunciado vigente, SKS §§13.2.2,14.3.1,14.3.5,14.4.1,14.4.4 e E&N §§17.1.3,17.3.2,17.6.1–2, mais decisões/código de P1/P2. Arquitetura/contratos existentes definem consumidores; divergências estão explicitadas acima, não resolvidas por copiar o guia antigo.
 
 [Mapa de decisões no Notion](https://app.notion.com/p/4269ab021b6d81508de1d7317021236f): mesmos 23 itens/cinco grupos, com estado da decisão separado da implementação. A entrega parcial acima não aprova as lacunas; o estado executável deste documento é mais específico que o estado amplo de decisão no mapa.

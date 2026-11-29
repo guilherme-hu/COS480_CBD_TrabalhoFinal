@@ -3,7 +3,7 @@
 ## Estado executável atual — prevalece sobre o histórico abaixo
 
 - Commit D12: c2684c4, separado do código. D09–D12 implementadas quanto a formatos/persistência/construção: create/open/bulk/close primário e secundário, scan primário, leitura privada de grupos; quatro níveis, caudas e falhas com P1 real. API pública ainda parcial; não anunciar integração pronta.
-- Sem insert/delete/reorganize dinâmicos. Recusa direta NotApplicable antes de I/O; Table/P2 não alterado, conforme prioridade de Gabriel. Stats/search/range/fetch públicos e expected_height ainda L05.
+- Sem insert/delete/reorganize dinâmicos. Recusa direta NotApplicable antes de I/O; Table/P2 não alterado, conforme prioridade de Gabriel. Semântica de stats fechada por D13, código ainda pendente; search/range/fetch públicos e expected_height continuam L05.
 - Próximo bloqueio concreto: Catalog.load_table conclui a construção e falha no analyze→stats. Depois faltam os acessos de P4/P5. D12 fecha construção/memória, não essas APIs.
 - Testes atuais e PR/issues: ver fechamento desta etapa no fim. Logs antigos abaixo são históricos e não significam que create/open ainda estejam ausentes.
 
@@ -155,3 +155,12 @@
 - Bloqueios de execução confirmados: stats impede Catalog.analyze/carga física; read_ordered usa range(None,None), não scan; igualdade/faixas/fetch públicos ainda L05. Auxiliares e metadados não precisam outro layout para essas APIs.
 - Alinhamentos separados: fetch_cost P4 ainda presume altura em BTREE apesar do RID físico; custos SMJ devem acompanhar percurso final. Bancada ainda pede incremental/fill0.9/outros B; relatório ainda usa escolhas do guia antigo. Não implementar manutenção dinâmica para satisfazer critérios obsoletos.
 - Próxima prioridade: estatísticas e APIs de leitura existentes, sem interface geral nova. O PR atual não libera a matriz B+.
+
+## D-P3-13 — Estatísticas estruturais aprovadas, 28/11/2026
+
+- Sete chaves existentes mapeadas às contagens D10/P1; records primário=registros, secundário=chaves distintas; overflow_blocks secundário=n_aux_pages. Complementos internal_blocks/references/level_i_blocks para conferência/relatório, não consumidos pelos algoritmos atuais P4/P5. Sem novo layout persistente.
+- Níveis derivados de folhas reais e F pela construção D11/D12; conferir contra percurso independente nos testes, sem contar auditoria na janela experimental. stats deve ter zero I/O/requests após objeto aberto, inclusive buffer limpo.
+- L05 parcialmente fechada: a escolha de stats acabou; falta implementar/testar e provar analyze/catálogo, depois APIs de leitura. Não encerrar issue por decisão documental.
+- Branch p3/44-btree-bulk-loading e PR#113 aberto preservados. Nenhuma alteração de contratos, código P1/P2/P4/P5/P6 ou implementação de stats; documentação local sem stage/commit/push.
+- Validação documental: referências relativas e diff sem erros; exemplos de níveis0/1/1000 folhas com F341 e342 folhas com F11 conferidos em cálculo isolado. Não é teste de implementação de stats, que permanece stub. Revisão independente de compatibilidade confirmou chaves/casos consumidos e ausência de dependência dos complementos.
+- Segunda revisão independente confirmou a recorrência contra percursos reais antes/depois de reabrir, nos três perfis, incluindo auxiliares intercaladas;6 testes existentes selecionados passaram. Nenhum defeito material nas duas revisões. Não comprova stats público implementado.
