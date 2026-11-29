@@ -1,8 +1,8 @@
 # Post-mortem — P2 (Guilherme En Shih Hu)
 
 Parte P2 do SGBD didático: formato de registro, slotted page, função de hash, heap, temporário, hash estático
-primário, índice hash secundário, `Table` e `Catalog`. Issues #39, #40, #41, #43, #46, #48, #52, #83, #55 e #62,
-de 22/11 a 27/11. Ferramenta: Claude Code (Opus 5.5), em sessões interativas; uma noite em loop autônomo (#43).
+primário, índice hash secundário, `Table` e `Catalog`. Issues #39, #40, #41, #43, #46, #48, #52, #83, #55, #116 e #62,
+de 22/11 a 29/11. Ferramenta: Claude Code (Opus 5.5), em sessões interativas; uma noite em loop autônomo (#43).
 
 ## O que foi construído
 
@@ -36,7 +36,7 @@ suíte do grupo passa com 788 (27/11).
 
 ## Defeitos que a IA cometeu
 
-125 achados registrados em [`review.md`](review.md) até a revisão final da #62. A maior parte veio dos revisores
+127 achados registrados em [`review.md`](review.md): 125 até a revisão final da #62, 1 da #116 e 1 do merge das duas. A maior parte veio dos revisores
 independentes (subagentes com contexto limpo); o resto, do `/code-review` e do `/ponytail-review`, de testes que
 falharam, de medições e de autorrevisão. Os mais instrutivos:
 
@@ -58,6 +58,7 @@ falharam, de medições e de autorrevisão. Os mais instrutivos:
 | depois do `reorganize`, o estresse refazia o oráculo a partir do próprio arquivo | teste tautológico | 3 revisores da #55, por mutante | conteúdo guardado antes e comparado depois | `test_p2_stress_100k_ops_match_dict` (mata o mutante R1) |
 | `load_table` em massa com um registro grande demais no meio deixava o heap com os anteriores, o índice vazio e a tabela travada | estado inconsistente | revisor de corretude da revisão final (#62) | o `load_table` codifica e confere todos os registros antes de tocar no arquivo | `test_bulk_load_failure_leaves_the_table_empty_and_usable` |
 | `reorganize` e `analyze` forçavam a linha do catálogo com os dados ainda sujos no buffer | ordem contra a D-P2-13 | revisores de contratos e de corretude da revisão final (#62) | o `analyze` grava os arquivos antes | `test_reorganize_writes_the_files_before_the_catalog_row` |
+| `Table.delete` numa tabela com B+ primária e hash secundário tirava a chave do hash e só depois a B+ (só leitura, D-P3-01) recusava: o registro ficava sem a entrada no índice | heap/B+ e índice incoerentes | P3, ao integrar a B+ (issue #116) | `Table._require_writable()` recusa antes de tocar em qualquer estrutura; a carga incremental recusa antes de ler a entrada | `tests/test_table_btree_readonly.py` (7 de 8 falhavam antes) |
 
 Padrão dos defeitos:
 - **Estado entre camadas.** Os mais graves são de estado: o que fica no disco depois de uma falha no meio
@@ -74,7 +75,11 @@ mediram e conferiram tudo; o de corretude achou 1 defeito médio (a carga em mas
 o de testes plantou 123 mutantes, um por vez: 104 mortos, 7 equivalentes e 12 lacunas, cobertas por 10 testes novos
 (`tests/test_p2_final_review.py`). Os achados confirmados foram corrigidos com um teste que falhava antes, menos
 dois, registrados com o motivo: o `Table.delete` que não é atômico entre índices (só com um índice já corrompido) e
-os ramos BTREE do catálogo (esperam a B+ do P3).
+os ramos BTREE do catálogo (esperavam a B+ do P3). Esses ramos passaram a rodar com a B+ real em 29/11, e foi
+essa integração que revelou o defeito da #116, registrado acima. Um revisor independente (29/11) achou ainda que
+o merge da #116 com esta revisão quebrava 3 testes: eles montavam um índice hash secundário sobre a B+, e a
+revisão final passou a recusar hash secundário fora do heap (D-P2-18). O código estava certo; a montagem dos
+testes foi trocada. Suíte do grupo no merge: 1 100 passaram, 1 pulado, só essas 3 falhas.
 
 ## Refatorações e por quê
 
@@ -111,6 +116,16 @@ Os operadores reais do P4 (`select_eq`, `select_range`, `nl_join`, `external_sor
 3 tamanhos de bloco, e dão a assinatura do SQLite em todas as consultas da carga (`stress.md`). Achado da integração:
 o `external_sort_cost` supõe b blocos por passada, e o registro de tamanho variável reempacotado em outra ordem ocupa
 um bloco a mais ou a menos (B = 2048, WORK = 3: 144 gravações contra 136). Não é defeito de nenhum dos dois lados.
+
+## Manutenção do P6 sobre a P2 (D-P6-12)
+
+A B+ do grupo só se constrói por carga em massa (D-P3-01), e toda variante de `aluno` tem B+ em `curso` e `cr`.
+Por isso a manutenção do enunciado §6.1 (+10% e −10% de registros) roda em quatro cópias sem B+, só com heap e
+hash: `aluno__heap_mnt`, `aluno__hs_dre_mnt`, `inscricao__heap_mnt` e `inscricao__hs_dre_mnt`. A #116 não criou a
+recusa: ela já vinha da B+. A #116 só a antecipou, para a tabela não ficar com o índice incoerente. Para a P2, a
+manutenção mede com os dados da base o reaproveitamento de buracos pelo mapa de espaço livre (D-P2-09) e o
+crescimento das cadeias de overflow (D-P2-17). A lacuna (a B+ sem o "depois" da manutenção) é do P3 e está
+declarada na D-P6-12.
 
 ## Estimado × medido
 
