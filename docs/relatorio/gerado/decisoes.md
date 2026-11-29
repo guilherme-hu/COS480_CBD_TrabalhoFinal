@@ -1,6 +1,6 @@
 ## Índice dos cartões de decisão
 
-Gerado de `docs/decisoes/`: 80 cartões, 1 provisório. A última coluna diz em que item da seção anterior o cartão é justificado.
+Gerado de `docs/decisoes/`: 81 cartões, 2 provisórios. A última coluna diz em que item da seção anterior o cartão é justificado.
 
 | Cartão | Decisão | Status | Item |
 | :--- | :--- | :--- | :--- |
@@ -84,3 +84,4 @@ Gerado de `docs/decisoes/`: 80 cartões, 1 provisório. A última coluna diz em 
 | D-P6-13 | Altura da B+ no estimado × medido | decidida | Ordem das árvores e construção de P3; Demais escolhas |
 | D-P6-14 | Escala e memória do teste de integração ponta a ponta | decidida | Demais escolhas |
 | D-P6-15 | Política de substituição por operação | provisória | Demais escolhas |
+| D-P6-16 | Janela da regra de parada das repetições | provisória | Demais escolhas |

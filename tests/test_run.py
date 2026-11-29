@@ -10,6 +10,8 @@ from types import SimpleNamespace
 import pytest
 
 from bench.generator import Dataset
+from dataclasses import replace
+
 from bench.matrix import Experiment, Side, join_experiments
 import bench.run as runmod
 from bench.run import (COLUMNS, CsvLog, EngineCache, PinLeak, measure, read_rows, report_invalid,
@@ -432,7 +434,8 @@ def test_resume_retries_error_but_not_na(tmp_path, monkeypatch):
     eng, exp = FakeEngine(), select_exp()
     sig = output_signature(dict(kind='select', r_table='aluno'), ALUNOS[:3])
     log = CsvLog(tmp_path / 'raw.csv')
-    log.write({'exp_id': exp.exp_id, 'rep': 1, 'status': 'error', 'note': 'IndexError: antes da correção'})
+    # Linha como measure() grava (base_row traz a configuração, que o --resume confere).
+    log.write(dict(runmod.base_row(exp, 1), status='error', note='IndexError: antes da correção'))
     log.close()
     log = CsvLog(tmp_path / 'raw.csv')
     run([exp], SimpleNamespace(get=lambda e: eng), log, {exp.query_id: sig},
@@ -506,3 +509,59 @@ def test_real_operator_accepts_matrix_args(op, all_experiments):
         cost_args = {k: v for k, v in args.items() if k not in runmod.OPERATOR_ONLY_ARGS}
         inspect.signature(operator).bind('eng', **args, info={})
         inspect.signature(cost_fn).bind('eng', **cost_args)
+
+
+# ---------------------------------------------------------------- revisão independente (#18)
+
+def test_malformed_output_becomes_error_row_not_pinleak():
+    # A exceção nasce no consumidor (registro que não é tupla); o gerador segura um pin.
+    eng = FakeEngine()
+
+    def op(eng_, **k):
+        eng.pins += 1
+        try:
+            yield 42
+        finally:
+            eng.pins -= 1
+    row = measure(eng, select_exp(), functions={'select_range': op,
+                                               'select_range_cost': lambda *a, **k: Cost(reads=1)})
+    assert row['status'] == 'error' and eng.pins == 0
+
+
+def test_resume_refuses_rows_measured_with_another_configuration():
+    exp = select_exp()
+    old = [dict(runmod.base_row(exp, i), dataset='d', status='ok', valid='True', time_s='1.0')
+           for i in (1, 2, 3)]
+    log = SimpleNamespace(write=lambda row: pytest.fail('não deveria medir'))
+    for changed in (dict(policy=Policy.MRU), dict(toss=True), dict(prefetch=8),
+                    dict(areas={**exp.areas, runmod.PageType.DATA: 16})):
+        with pytest.raises(ValueError, match='outra configuração'):
+            run([replace(exp, **changed)], None, log, {exp.query_id: (0, 0)}, previous=old, dataset='d')
+    # A mesma configuração segue: 3 repetições estáveis, nada a medir.
+    run([exp], None, log, {exp.query_id: (0, 0)}, previous=old, dataset='d')
+
+
+def test_stability_window_is_the_last_three_repetitions(tmp_path, monkeypatch):
+    # D-P6-16: um tempo fora da curva no começo não prende o experimento em 10 repetições.
+    rows = _run_with_times(tmp_path, monkeypatch, [2.0, 1.0, 1.0, 1.0] + [1.0] * 6, [select_exp()])
+    assert len(rows) == 4
+
+
+def test_spread_of_exactly_five_percent_is_not_stable(tmp_path, monkeypatch):
+    rows = _run_with_times(tmp_path, monkeypatch, [1.0, 1.05, 1.0, 1.0, 1.0] + [1.0] * 5, [select_exp()])
+    # 1,05/1 − 1 = 0,05 não é < 5%: as janelas (1; 1,05; 1) e (1,05; 1; 1) são instáveis, e
+    # só a 5ª repetição fecha uma janela estável (1; 1; 1).
+    assert len(rows) == 5
+
+
+def test_summary_uses_only_the_last_attempt_and_the_median(tmp_path):
+    raw = tmp_path / 'raw'
+    log = CsvLog(raw / 'a.csv')
+    log.write(_ok_row('e1', 1, 10))
+    log.write(dict(_ok_row('e1', 2, 10), valid=False))         # tentativa 1 terminou mal
+    for rep, t in zip((3, 4, 5), (1.0, 1.0, 10.0)):
+        log.write(_ok_row('e1', rep, 20, t=t))                  # tentativa 2
+    log.close()
+    summarize([raw / 'a.csv'], tmp_path / 's.csv')
+    row = read_rows(tmp_path / 's.csv')[0]
+    assert (row['n_reps'], float(row['io.reads']), float(row['time_s'])) == ('3', 20.0, 1.0)

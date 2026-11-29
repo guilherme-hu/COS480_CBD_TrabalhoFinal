@@ -60,7 +60,7 @@ continua.
 ## Repetições
 
 Cada experimento roda no mínimo 3 e no máximo 10 vezes, até a variação do tempo
-ficar abaixo de 5% (`max/min − 1`). Os contadores de blocos e do buffer têm de
+nas 3 últimas repetições ficar abaixo de 5% (`max/min − 1`, D-P6-16). Os contadores de blocos e do buffer têm de
 ser **idênticos** entre as repetições: com a mesma base e o cache frio, a
 contagem é determinística, e qualquer diferença indica um defeito (no
 esvaziamento do buffer, na política ou na leitura antecipada). Uma repetição
