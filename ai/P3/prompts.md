@@ -1,5 +1,22 @@
 # Pedidos e uso de IA — P3
 
+## 29/11/2026 — Codex: conclusão51/56/57
+
+Gabriel atualizou as três issues para o escopo bulk-only e autorizou criar branch
+do main atualizado e executar os critérios: auditoria dos três perfis, custos
+frios, estresse e comparação reproduzível raw×corrigido. Registrar somente ganhos
+comprovados. Inclui retirar expected_height sem consumidores e seu teste de
+lacuna, conforme51; não criar uma previsão genérica artificial.
+
+Branch p3/51-validacao-bulk-custos-estresse sobre03ef9ef. Não reutilizar a branch
+experimental integrada nem publicar suas mesclagens. Sem autorização nova de push,
+PR, fechamento de issues ou alteração de código P1/P2/P4/P5/P6. Nenhuma atualização
+privada de Notion nesta sessão. Snapshots/raw intocados.
+
+Testes de estrutura0/1/1600, custos com preparação fora da janela, estresse12000
+por perfil e100 ciclos rawv2×atual. Nenhum layout alterado. Guia §14 e registros
+técnicos atualizados; revisores independentes somente leitura.
+
 ## 28/11/2026 — Codex
 
 - **Pedido de Gabriel:** conferir suas issues, criar uma branch para o trabalho de P3 e registrar em `docs/decisoes/P3.md` a escolha de construir B+ exclusivamente por bulk loading. Usar resumo inicial e cartões no padrão do grupo; separar premissas de P1/P2 e detalhes ainda pendentes. Não abrir PR somente para a documentação; branch também destinada à implementação posterior.

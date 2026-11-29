@@ -1,6 +1,41 @@
 # Estado da parte P3 — atualizado em 29/11/2026
 
-## Estado executável atual — prevalece sobre o histórico abaixo
+## Estado executável atual — validação51/56/57 em29/11/2026
+
+- Branch `p3/51-validacao-bulk-custos-estresse`, criada de origin/main03ef9ef.
+  PR113 e proteção P2/PR118 já integrados. Nenhuma escrita no main.
+- Gabriel atualizou51/56/57 e autorizou executar os critérios. expected_height
+  e helper/teste de stub retirados após busca de consumidores. Chave JSON
+  homônima de compare_cost é independente e permanece.
+- Auditoria em tests/test_btree_validation.py descobre folhas por next e altura
+  por filhos, sem usar meta.height como oráculo; confere mínimos/ordem,
+  separadores, alcance e profundidade uniforme.0/1/1600 nos três perfis,
+  reabertura e secundário com entrada desordenada/limpeza/retry:11 testes passaram.
+- Custos56: zero escritas nas consultas profundas; secundário com1000 RIDs:
+  1 folha+3 auxiliares=4 leituras; fetch do heap à parte=1. Guia §14 explicita
+  janela fria e custos esperados por cenário, sem mudar estimadores dos colegas.
+- Estresse57:12000 registros por perfil, B4096/2frames por área, seed29005157.
+  Alturas4/4/3, folhas1785/1805/111, internos91/97/7. Registros completos, RIDs,
+  buscas/faixas/estrutura antes/depois de reabrir; grupo de5000 RIDs.
+- Comparação rawv2×atual: mesmos3000 registros e100 ciclos de abertura rejeitada.
+  Bruta falha no primeiro; atual completa100; pins0. Snapshots intocados/hash
+  conferido e importações isoladas. Melhoria de corretude, não ganho de tempo.
+- validation+reads+partial:39 passaram. Revisores independentes de testes, I/O
+  e contratos sem achado concreto; executaram39,4 e33 testes sobrepostos.
+- Baseline sem UTF-8 teve8 falhas/930 acertos por leitura de docs em cp1252.
+  Repetição com `python -X utf8` (incluindo11 casos novos, antes da retirada
+  do stub):949 passaram/1 ignorado/63 desmarcados em148,01s. Sem alterar testes
+  dos colegas; não esconder a execução inicial.
+- Rodada final UTF-8:948 passaram/1 ignorado/63 desmarcados em199,40s. Conjunto
+  P3+monitor+proteçãoP2 com stress próprio:136 passaram em35,38s. Há sobreposição;
+  não somar. Sem estresse global dos demais módulos.
+- Arquitetura geral §6 ainda contém assinatura histórica expected_height,
+  sem consumidor real; retirar referência exige alinhamento documental em PR
+  separado segundo AGENTS. Guia §14 explicita a retirada aprovada na issue51.
+- Restam bancada final/estimadores dos consumidores e fechamento63/post-mortem.
+  Alterações locais sem commit/push/PR; nenhuma issue fechada por esta execução.
+
+## Estado anterior à validação51/56/57 — histórico preservado
 
 - D01–D14 aprovadas. Construção/persistência dos três perfis, stats, scan, search/range/fetch públicos implementados na branch. D13 documental89b778d e implementaçãoed24a8d já enviados; D14/leituras nesta entrega. Sem merge no main.
 - Catálogo cria/carrega/analyze/cria índice/fecha/reabre; consultas reais P4/P5 passam contra SQLite, incluindo B+ primária e secundária. expected_height continua lacuna explícita; Table/P2 não foi alterada.

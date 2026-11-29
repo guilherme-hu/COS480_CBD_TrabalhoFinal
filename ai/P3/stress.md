@@ -1,6 +1,74 @@
 # P3 — Evidências parciais de estresse e revisão
 
-28/11/2026. Não é fechamento final da parte nem comparação de remoções/fusões: a implementação é bulk-only.
+## Estado atual — evidências de #57, 29/11/2026
+
+Critérios atualizados por Gabriel: estresse bulk-only e comparação reproduzível
+de corretude. Os registros históricos abaixo preservam a evolução; pendências
+antigas de consultas/stats já foram resolvidas.
+
+### Reprodução
+
+Na raiz do repositório, Python3.11/UTF-8:
+
+```powershell
+python -X utf8 -m pytest -q -s tests/test_btree_validation.py -m stress
+```
+
+Rodada de29/11: **4 passaram** (11 não selecionados),12,12s. Após acrescentar
+faixas inclusivas/exclusivas ao estresse, validation+reads+partial: **39 passaram**
+em17,53s. Tempos são duração dos testes, não desempenho comparado das árvores.
+
+Rodada final P3+monitor+proteçãoP2 incluindo estes estresses: **136 passaram** em
+35,38s. Suíte sem stress: **948 passaram,1 ignorado,63 desmarcados** em199,40s.
+Conjuntos sobrepostos; não foi executado estresse global dos demais módulos.
+
+### Cargas maiores nos três perfis
+
+Seed29005157;12000 registros por perfil; CHAR200/INT/VARCHAR700, payload aleatório
+0…700 B; B4096 e2 frames por área. NOT UNIQUE:5000 registros de chave0 e demais
+distribuídos em2100 valores. Oráculo embaralha/ordena no teste; produto recebe
+iterador ordenado. O secundário aponta para heap real.
+
+| Perfil | Registros/RIDs | Folhas | Internos | Altura |
+| --- | ---: | ---: | ---: | ---: |
+| Primária UNIQUE | 12000 | 1785 | 91 | 4 |
+| Primária NOT UNIQUE | 12000 | 1805 | 97 | 4 |
+| Secundária NOT UNIQUE | 12000 RIDs | 111 | 7 | 3 |
+
+Verificações antes/depois de reabrir: registros completos, ordem, multiplicidades,
+RID/fetch, buscas presentes/ausentes, faixas abertas/fechadas e grupo de5000 RIDs
+atravessando auxiliares. Auditoria descobre folhas por next e internos por filhos,
+sem tomar meta.height como oráculo: profundidade uniforme, alcance único, ordem,
+separadores/mínimos, ocupação D11 e páginas por nível. Pins finais0. As estruturas
+de oráculo não pertencem ao operador nem constituem medição da memória dele.
+
+### Código bruto v2 × atual — abertura compartilhada
+
+Mesmo esquema INT/VARCHAR100 e3000 registros, B4096/2frames por área. Até100 ciclos:
+abertura com perfil incompatível, verificação do objeto válido, scan, fechamento
+e reabertura correta. Teste carrega node/core/filev2 isoladamente, restaura módulos
+e confere hashes dos snapshots; nenhum raw é alterado.
+
+| Versão | Ciclos completos de100 | Resultado | Pins finais |
+| --- | ---: | --- | ---: |
+| rawv2 | 0 | Primeira abertura incompatível fecha fid do objeto válido | 0 |
+| Atual | 100 | Objeto preservado;3000 registros íntegros em cada ciclo | 0 |
+
+`test_raw_v2_vs_current_rejected_open_stress` exige explicitamente ambos os
+resultados. Demonstra melhoria de corretude/robustez; não ganho de tempo, altura
+ou ocupação. O defeito/correção já estavam registrados em review.md.
+
+### Limites
+
+- Não é rodada final da bancada nem estresse global dos demais módulos.
+- Sem inserts/deletes posteriores, fusão ou manutenção dinâmica.
+- Não prova crash recovery/concorrência arbitrária; não injeta falha em cada fase
+  de publicação. Testes existentes de falha/limpeza permanecem.
+- #63 ainda precisa consolidar o post-mortem a partir destas evidências.
+
+## Histórico de28/11/2026
+
+Não é fechamento final da parte nem comparação de remoções/fusões: a implementação é bulk-only.
 
 ## Construção e grupos — versão atual
 

@@ -1,7 +1,7 @@
 """B+ primária bulk-only (P3), persistência/carga/scan/stats D-P3-01…14.
 
 Usa P1 e os formatos P2. Consultas públicas seguem D14 e os contratos existentes.
-Manutenção individual é recusada; estimativa de altura continua pendente.
+Manutenção individual é recusada; height/stats informam a altura construída.
 """
 from cbd.contracts import DuplicateKey, Org
 from cbd.files.btree_core import _read_only, _SlottedWriter, _TreeStorage

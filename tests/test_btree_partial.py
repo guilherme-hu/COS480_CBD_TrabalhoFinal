@@ -8,7 +8,7 @@ import inspect
 import pytest
 
 from cbd.contracts import Field, FType, PageType, RID, Schema
-from cbd.files.btree_core import _descend, _fetch_primary, expected_height
+from cbd.files.btree_core import _descend, _fetch_primary
 from cbd.files.btree_file import BTreeFile
 from cbd.files.btree_index import BTreeIndex
 from cbd.files.btree_node import _InternalPage, _PrimaryEntries
@@ -154,14 +154,6 @@ def test_linked_nonunique_leaves_keep_duplicate_order_and_physical_rids(bp):
     assert bp.fm.io.reads == 2
     assert bp.pinned() == 0
     assert [_fetch_primary(bp, fid, PageType.INDEX, ptr, entries) for ptr in pointers] == rows
-
-
-def test_unfinished_public_apis_remain_explicit_l05_gaps():
-    # create/open/bulk_load agora são reais, ver test_btree_build. As antigas
-    # asserções de stub dessas operações foram substituídas por provas de execução.
-    # APIs de leitura substituídas por testes de comportamento em test_btree_reads.
-    with pytest.raises(NotImplementedError, match='L05'):
-        expected_height(10, 10, .9)
 
 
 def test_existing_public_call_shapes_are_preserved():

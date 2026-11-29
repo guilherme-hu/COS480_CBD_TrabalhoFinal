@@ -1,6 +1,6 @@
 # P3 — Árvore B+: guia de implementação
 
-Atualizada em 29/11/2026. Destinatário: agente que implementará P3 com Gabriel. **Especificação baseada em D-P3-01 a D-P3-14. Construção persistente, estatísticas e leituras públicas implementadas/testadas na branch. Integração real P4/P5 testada; merge, estimadores, bancada e relatório ainda pendentes.** Substitui o roteiro anterior deste arquivo. O [guia histórico](../historico/P3_arvore_bplus.md) foi arquivado e não é fonte técnica atual.
+Atualizada em 29/11/2026. Destinatário: agente que implementará P3 com Gabriel. **Especificação baseada em D-P3-01 a D-P3-14. PR113 e proteção P2/PR118 já integrados ao main. Esta branch conclui validações das issues51/56/57; §14 registra o estado vigente e prevalece sobre descrições históricas de entregas parciais abaixo. Estimadores dos consumidores, bancada final e fechamento63 continuam separados.** O [guia histórico](../historico/P3_arvore_bplus.md) não é fonte técnica atual.
 
 ## 1. Como usar esta especificação
 
@@ -253,7 +253,7 @@ Testes implementados em test_btree_stats.py: vazio/raiz-folha/multinível nos tr
 | L02 — Bloco1 e abertura — FECHADA como decisão | D-P3-10: BPT1,32/40 B, códigos privados, vazio sem folha e validação básica; §4.5 | Implementar e testar create/open/bytes; não alegar garantia de carga/publicação ou stats finais (L04/L05) |
 | L03 — Preenchimento/ocupação — FECHADA como decisão | D11/§4.6: encaixe denso e correção só do último par; mínimos exatos fixos e conservador por esquema nas primárias; raiz e auxiliares com regras próprias | Implementar/testar regra aprovada; construção/recursos aprovados em D12, API final L05 pendente |
 | L04 — Construção e memória — FECHADA como decisão | D12/§4.7: reler mínimos, percorrer níveis finais, estado local, áreas e dois pins próprios; limpeza de tentativa vazia | Implementar/testar a estratégia; não confundir com ordenação externa de ponta a ponta ou publicação transacional; L05 ainda aberta |
-| L05 — Comportamento compartilhado — PARCIAL | Stats D13 e leituras D14 implementadas. Pendem expected_height e alinhamento de consumidores/recusa antecipada na Table; itens14/21/22 do mapa serão conferidos separadamente | Não remover contratos, inventar expected_height nem alterar Table/P2 sem alinhamento; manter recusas explícitas |
+| L05 — Comportamento compartilhado — IMPLEMENTADO no escopo aprovado | Stats D13/leituras D14 e proteção antecipada Table/Catalog (P2/PR118) implementadas. Issue51 retira o esqueleto sem consumidores expected_height; validação estrutural não é previsão genérica por registros | Manter recusas explícitas. Alinhar custos com consumidores e bancada; não prometer atomicidade geral ou estimativa inexistente |
 
 O estado de L02 pertence ao item do grupo 4 no Notion, não impede aprovar o formato dos nós/folhas. Com L01 fechada, o formato dos internos e das três folhas está decidido; metadados, preenchimento e construção continuam itens separados. Implementação e decisão têm estados separados. A lista é um checklist de dependências, não compromisso de cinco novas discussões extensas: podemos fechar convenções relacionadas juntas.
 
@@ -269,7 +269,7 @@ O estado de L02 pertence ao item do grupo 4 no Notion, não impede aprovar o for
 | `BTreeFile` | create/open/bulk_load/scan/height/close; geração de IDs, UNIQUE recusa duplicatas; entrada fora de ordem recusada; recarga não apaga árvore pronta | search/range/fetch e stats implementados D13/D14; estimativa/alinhamento seguem pendentes |
 | `BTreeIndex` | create/open/bulk_load/close; grupos por chave, auxiliares compartilhadas/encadeadas; leitor privado de grupo com parada exata | search/range e stats implementados D13/D14; integração da bancada ainda pendente |
 | Manutenção direta P3 | insert/delete/reorganize da primária e insert/delete do secundário recusam com NotApplicable antes de I/O (D01, confirmação de Gabriel nesta etapa) | Não alterar Table/P2 nesta entrega nem criar interface geral de capacidades; não há garantia de recusa antecipada na tabela composta |
-| `expected_height` | Assinatura preservada com lacuna explícita | Definir semântica da estimativa para folhas variáveis e consumidores; ainda L05 |
+| Altura da construção | height/stats informam altura persistida; testes51 conferem por filhos e cadeia de folhas, independentemente da altura declarada | expected_height removido como esqueleto sem consumidores, por escopo aprovado da issue51; sem previsão genérica por n_records/fill |
 
 **Evidência:** `tests/test_btree_node.py`, `test_btree_partial.py`, `test_btree_build.py`: formatos literais, P1/P2 reais, scans/reabertura, árvore de quatro níveis com cauda interna corrigida, folhas primárias variáveis, IDs/RIDs, grupo iniciado no meio e atravessando auxiliares, contagens/ordem, pico de dois pins, limpeza/retry e objeto invalidado se limpeza falhar, manutenção recusada sem I/O. Estresse próprio usa seed120926, doze cargas variáveis e secundário em vários níveis com blocos pequenos. Blocos pequenos são casos de teste, não fatores da bancada oficial4096 B.
 
@@ -306,14 +306,14 @@ Os cartões D-P3-01…14 contêm as justificativas: enunciado vigente, SKS §§1
 
 Implementados search/range/fetch nos contratos existentes, com convenções do cartão D14. selected_entries recebe limites codificados apenas do campo; acrescenta sentinela de ID só na descida NOT UNIQUE, compara campo nas folhas e devolve cópia de entrada/RID. Não materializar respostas nem grupos completos. Sem lo, usar first_leaf; faixa inválida/vazio não pede página. Secundário decodifica valor e percorre exatamente count referências desde start, fechando explicitamente cursor auxiliar e cursor folha em finally. fetch primário valida intervalo das folhas contíguas e slot; não descender pela raiz. Não aceitar meta/interno como RID de registro. Erros de codec propagam antes de qualquer leitura.
 
-Provas: igualdade/faixas dos três perfis; extremos/NULL/tipos/NaN; duplicatas10000/100; VARCHAR acentuado; fetch e reabertura; zero pins após abandono/erro; custos frios; P4 seleções e P5 joins reais. expected_height e recusa antecipada na Table continuam lacunas próprias, sem impedir estas consultas.
+Provas: igualdade/faixas dos três perfis; extremos/NULL/tipos/NaN; duplicatas10000/100; VARCHAR acentuado; fetch e reabertura; zero pins após abandono/erro; custos frios; P4 seleções e P5 joins reais. Table/Catalog já têm proteção antecipada por P2/PR118; não há pendência de implementar expected_height (§14).
 
 
 ## 12. Próximos passos após esta entrega
 
 1. Item14 conferido: limites e erros já definidos por D06/D07/D09/D10/D14; test_btree_input_limits.py acrescenta fronteiras/excesso e efeitos colaterais. Nenhuma alteração de produção ou decisão adicional necessária.
-2. Política dos itens21/22 acordada: recusa antecipada em Table/catálogo. Implementação com P2 na issue#116, após merge do PR113 conforme combinado por Gabriel. P3 mantém recusas diretas; não alterar Table nesta entrega.
-3. Revisar/mesclar PR113 e conferir critérios atualizados das issues P3; alinhar expected_height e estimadores de leitura com P4/P5.
+2. Política dos itens21/22 implementada por P2 no PR118 e integrada ao main; issue116 fechada. P3 mantém recusas diretas; não alterar Table nesta entrega.
+3. PR113 integrado ao main. Concluir validação51/56/57 conforme §14 e alinhar estimadores de leitura com P4/P5.
 4. Acompanhar P6 nas issues#114 (bulk-only) e#115 (4096 B), depois executar a bancada oficial e atualizar relatório. Issues antigas de manutenção precisam adequação explícita, não fechamento como recurso implementado.
 
 
@@ -324,3 +324,89 @@ Os limites existentes são: registro P2 até B−14 na primária UNIQUE e B−18
 Testes públicos em test_btree_input_limits.py conferem fronteira exata/+1, rejeição maior, criação recusada sem arquivo/I/O, carga com falha após registro anterior seguida de limpeza/retry e preservação de dados de origem do índice. Tipos/NaN e contexto de abertura permanecem em test_btree_reads/build. Código de produção não precisou alteração.
 
 O capítulo2 do relatório foi alinhado aos cartões D01–D14 e o índice gerado atualizado. Removidas as hipóteses antigas de ID8/fill90%/split-fusão; preservadas as escolhas dos colegas e os ajustes pendentes de P6 em#114/#115. Não apresentar essa sincronização documental como rodada experimental concluída.
+
+## 14. Validação final51/56/57 — especificação vigente
+
+Gabriel atualizou os critérios das três issues e autorizou sua execução. A branch
+`p3/51-validacao-bulk-custos-estresse` parte do main03ef9ef, com PR113/118.
+Não há novo formato, manutenção dinâmica ou mudança de contratos.
+
+### 14.1 Construção e altura (#51)
+
+Retirar `expected_height(n_entries, fanout, fill)` e `_pending`, usados apenas
+pelo teste de esqueleto; nenhum consumidor de produção os chama. O campo JSON
+opcional `expected_height` de compare_cost é independente dessa função e fica
+intacto. height/stats continuam informando altura real, sem I/O adicional.
+Não estimar folhas a partir de n_records: registros variáveis não têm essa relação
+fixa. Também não introduzir fill configurável.
+
+Em `tests/test_btree_validation.py`, auditar a cadeia de folhas e depois os filhos
+dos internos. Reconhecer folhas pelo conjunto descoberto por next, não por
+meta.height; verificar profundidade uniforme, alcance único, ordem de folhas,
+separadores iguais ao mínimo do filho direito e mínimos D11. Só depois comparar
+com metadados/stats e com o número de páginas por nível da carga densa.
+Casos0/1/1600 nos três perfis, antes/depois de reabrir, mais limpeza/retry de
+entrada desordenada no secundário e testes primários já existentes.
+
+### 14.2 Custos (#56)
+
+Janela começa com objetos abertos: primeiro flush/clear, depois zerar contadores.
+A abertura/bloco1, construção e auditoria estão fora. A medição usa P1 real,
+sem inspeção auxiliar durante a janela. Cada cenário confere zero escritas e pins.
+
+| Cenário controlado | Leituras esperadas | Medidas | Prova |
+| --- | --- | ---: | --- |
+| Primária UNIQUE altura4, busca presente | 3 internos +1 folha =4 | 4 | test_btree_reads::test_primary_deep_cold_costs |
+| Primária NOT UNIQUE mesmo caso | 3 internos +3 folhas de fronteira/resposta =6 | 6 | Mesmo teste; não afirmar custo6 para toda busca |
+| Fetch primário por RID | 1 folha | 1 | Mesmo teste, sem descida |
+| Faixa seis respostas, uma por folha | UNIQUE3+6=9; NOT UNIQUE3+8=11 | 9 / 11 | Mesmo teste; duas fronteiras no segundo perfil |
+| Percurso completo442 folhas | 442 | 442 | Mesmo teste, first_leaf dispensa internos |
+| Secundário multinível com grupo pequeno | 2 internos +1 folha +1 auxiliar =4 | 4 | test_secondary_multilevel_public_ranges_reopen |
+| Secundário de uma chave/1000 RIDs | 1 folha +3 auxiliares =4 | 4 | test_secondary_index_cost_separate_from_primary_fetch |
+| Recuperar um registro do heap por RID | 1 página DATA separadamente | 1 | Mesmo teste, janela própria |
+
+Auxiliar: header10, RID6+slot4 ->408 por bloco4096;1000 RIDs exigem3 páginas.
+As fórmulas são para esses percursos/cache frio, não médias de toda carga.
+Busca secundária devolve RIDs; buscar registros na organização primária é custo
+adicional. Estimadores P4/P5/P6 não são alterados por estes testes.
+
+### 14.3 Estresse e comparação (#57)
+
+`test_large_seeded_bulk_queries_and_reopen`: seed29005157,12000 registros por
+perfil, CHAR200/INT/VARCHAR700, B4096 e dois frames por área. Entrada embaralhada
+e ordenada pelo oráculo; cenário NOT UNIQUE com5000 repetições de uma chave.
+Conferir estrutura/minimos, registros completos, RIDs, buscas presentes/ausentes,
+faixas abertas/fechadas e reabertura. No secundário usar heap real, conferir cada
+RID por fetch e grupos longos atravessando auxiliares. As listas/dicionários de
+oráculo pertencem aos testes, não ao operador ou a uma medição de memória P3.
+
+`test_raw_v2_vs_current_rejected_open_stress`: carregar snapshotsv2 sem editá-los,
+verificar hashes e restaurar módulos de Python. Mesma carga de3000 registros e
+até100 ciclos de abertura incompatível seguida de scan/fechamento/reabertura.
+A versão bruta perde o objeto válido no primeiro ciclo; a atual preserva todos.
+O ganho demonstrado é de corretude, sem alegar melhora de altura/ocupação/tempo.
+Não é crash recovery nem estresse global de todos os módulos.
+
+### 14.4 Resultado e mapa de aceite
+
+29/11/2026, UTF-8: suíte sem stress948 passaram/1 ignorado/63 desmarcados;
+conjunto P3+monitor+proteção P2, incluindo stress próprio:136 passaram.
+Não somar rodadas. Revisores independentes de testes, I/O e contratos não
+encontraram defeitos concretos. Sem estresse global de outros módulos.
+
+| Issue | Critério | Evidência |
+| --- | --- | --- |
+| 51 | Três perfis0/1/multinível, altura e estrutura | test_three_profiles_empty_single_and_multilevel; audit; stats existentes |
+| 51 | Fora de ordem, limpeza/retry | test_secondary_unsorted_restores_empty_and_retry_preserves_data; test_failed_load_restores_empty_and_can_retry |
+| 51 | Ocupação e caudas | audit; testes de caudas primária/secundária/interna em test_btree_build |
+| 51 | Retirar stub sem consumidores; guia/estado | core/partial atualizados, busca de imports e revisão de contratos; §14/ESTADO |
+| 56 | Busca/fetch/faixa/scan e janela | Tabela14.2; test_btree_reads; measured |
+| 56 | Secundário separado dos dados; zero escritas/pins | test_secondary_index_cost_separate_from_primary_fetch; test_secondary_multilevel_public_ranges_reopen |
+| 57 | Seed, carga maior, três perfis, oráculo e reabertura | test_large_seeded_bulk_queries_and_reopen; audit |
+| 57 | Raw preservado e comparação reproduzível | test_raw_v2_vs_current_rejected_open_stress; hashes; ai/P3/stress.md |
+| 57 | Comandos, números e limites sem ganho inventado | ai/P3/stress.md |
+
+As evidências estão na branch; fechamento das issues acompanha revisão/merge.
+Arquitetura geral §6 ainda lista a assinatura histórica expected_height. Não há
+consumidor quebrado; seu alinhamento documental deve ir em PR separado conforme
+AGENTS, sem alterar contratos usados pelos colegas neste diff.
