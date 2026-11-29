@@ -336,3 +336,17 @@ Ferramenta: Claude Code, modelo Claude Opus 5.5.
     --resume validado por mutação (ignorar `previous` duplica e o teste falha). README e guia §8.
     Revisores independentes (qualidade dos testes; aderência): 3 achados confirmados por mutação
     e corrigidos, 2 descartados com motivo (`ai/P6/review.md`); as 3 mutações agora derrubam os testes.
+
+14. Pedido do usuário (29/11): "revisa os PRs abertos se precisar corrige e depois mergeia" e, em
+    seguida, "Fecha o que falta" (#16, #17, #18, #20, #21, #26, #27; a #36 já estava coberta).
+    Ferramenta: Claude Code (Claude Opus 5.5). O integrante delegou as decisões ao agente: as
+    escolhas novas entram como `provisória` e voltam a ele no fim (AGENTS §3.2, item 9).
+
+    Resultado (#17): `bench/maintenance.py`, que roda a manutenção numa cópia temporária de
+    `db_4k/` (a base medida nunca muda). São +10% de inserções e −10% de remoções, intercaladas,
+    via `Table`, com `random.Random(6017)`, e `stats()` antes e depois de cada estrutura das 4
+    cópias `*_mnt`. As B+ entram só com a ocupação depois da carga em massa. Em escala 1, 14 s:
+    os heaps não crescem (reusam os slots liberados) e o hash de `inscricao` vai de 39 para 96
+    blocos de overflow. A primeira versão está em `raw/maintenance_v1.py`, já com o filtro das
+    linhas B+ duplicadas, feito antes de salvar.
+

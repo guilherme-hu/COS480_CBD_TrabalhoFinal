@@ -480,3 +480,52 @@ Registrados antes da correção (AGENTS §8.3).
   tem 20 páginas por causa das páginas de cabeçalho e de espaço livre).
 - Descartado: assert de `block_size` ser metadado — só existe uma pasta `db_4k`, e o
   `EngineCache` abre o engine pelo `exp.block_size`, então um B diferente falharia ao abrir.
+
+## Testes da manutenção (#17) — 29/11 (autorrevisão, primeira execução)
+
+Três falhas na primeira execução de `tests/test_maintenance.py`, todas no teste escrito pelo
+agente e nenhuma em `bench/maintenance.py`:
+- **`search` devolve `(Ptr, registro)`, não o registro (baixo, erro do agente).** O teste fazia
+  `r[dre]` sobre a tupla e comparava um RID com um inteiro. Correção:
+  `[rec[dre] for _, rec in ...]`.
+- **`inscricao__heap_mnt` não tem índice (baixo, erro do agente).** O teste exigia `index:dre`
+  em todo heap de manutenção. Mas `inscricao.dre` é NOT UNIQUE, então o índice seria B+, e as
+  cópias de manutenção não têm B+ (D-P6-12). O teste passou a exigir `{data, index:dre}` só em
+  `aluno__heap_mnt`.
+- **Seeds diferentes deram o mesmo `occupancy.csv` (médio, premissa errada do agente).** Contar
+  blocos e registros não mostra *quais* registros saíram. Em escala 0,002 duas seeds deram as
+  mesmas contagens. O teste agora compara os conjuntos de `dre` removidos e inseridos numa cópia
+  nova da base: a mesma seed dá os mesmos conjuntos, e outra seed remove outros registros.
+
+
+## Revisores independentes da manutenção (#17, #18) — 29/11
+
+Foram quatro revisores, com contexto limpo e só leitura, um por foco: corretude, aderência, I/O
+e memória, e qualidade dos testes. O revisor de testes fez 25 mutações e 13 sobreviveram. Aqui
+ficam os achados de `bench/maintenance.py`; os de `run.py` e da política estão na seção da #18.
+
+### Testes não conferiam o índice nem a intercalação (alto, qualidade dos testes)
+- **Mutações que sobreviviam:** `table.delete/insert` trocado por `table.data.delete/insert`,
+  com os índices sem manutenção e as linhas `index:*` do CSV erradas; `rng.shuffle` removido;
+  `eng.cold()` removido; e o filtro das linhas B+ duplicadas desligado.
+- **Correção:** quatro testes novos, um para cada caso. O índice hash em `dre` tem de perder as
+  chaves removidas e ganhar as novas. A ordem real das chamadas tem de alternar. Com
+  `fraction = 0`, a janela medida tem 0 leituras. O par (variante, estrutura) não pode repetir.
+  As quatro mutações agora derrubam a suíte, conferido uma a uma.
+
+### I/O da carga repetido em cada linha de estrutura (baixo, I/O)
+- **Errado:** `io.reads`/`io.writes` da carga inteira saíam na linha `data` e na de cada índice.
+  Uma soma da coluna contaria a mesma carga várias vezes.
+- **Correção:** o I/O sai só na linha `data`, e o teste confere que as outras linhas vêm vazias.
+
+### PK (dre, turma) repetida nas inscrições novas (médio, corretude)
+- **Errado:** a docstring dizia que a repetição tinha "chance desprezível". Pela densidade da
+  matriz aluno × turma, seriam ~50 PKs repetidas em escala 1 e metade das inserções em 0,002.
+- **Correção:** a turma é sorteada até a PK não existir na base nem entre as novas, com até 100
+  tentativas por aluno; se todas repetem, sorteia outro aluno. O teste usa 3 alunos e 2 turmas,
+  um caso que repetia antes da correção. O `occupancy.csv` de escala 1 não mudou.
+
+### Limitação declarada (aderência)
+- A §6.1.1 pede "antes e depois" de cada estrutura auxiliar. As B+ (primárias e secundárias) só
+  têm o "depois da carga", porque são só leitura (D-P3-01, #116). Isso já estava na D-P6-12 e
+  agora também vai para o capítulo de resultados.
