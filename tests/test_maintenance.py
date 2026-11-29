@@ -127,3 +127,59 @@ def test_new_records_never_collide_with_unique_keys():
     assert {r[cpf] for r in fresh}.isdisjoint(r[cpf] for r in existing)
     with pytest.raises(ValueError):
         mnt.new_records('curso', existing, 1, rng)
+
+
+def test_maintenance_keeps_the_secondary_index_in_step(loaded, tmp_path):
+    # Revisão #18: trocar Table.delete/insert por data.delete/insert passava em tudo. O índice
+    # hash em dre de aluno__heap_mnt tem de perder as chaves removidas e ganhar as novas.
+    from cbd.engine import Engine
+    copy = tmp_path / 'db_4k'
+    shutil.copytree(loaded / 'db_4k', copy)
+    with Engine(StorageConfig(str(copy), 4096), BufferConfig(areas=dict(BASE_AREAS))) as eng:
+        table = eng.catalog.table('aluno__heap_mnt')
+        dre = SCHEMAS['aluno'].idx('dre')
+        before = {rec[dre] for _, rec in table.data.scan()}
+        mnt.maintain(eng, 'aluno__heap_mnt', random.Random(3))
+        after = {rec[dre] for _, rec in table.data.scan()}
+        idx = table.indexes['dre']
+        assert idx.stats()['records'] == len(after)
+        assert list(idx.search(min(before - after))) == []
+        assert len(list(idx.search(max(after)))) == 1
+        assert eng.bp.pinned() == 0
+
+
+def test_inserts_and_deletes_are_interleaved(loaded, tmp_path, monkeypatch):
+    # D-P6-12 promete operações intercaladas: sem o shuffle, todas as remoções viriam antes.
+    from cbd.engine import Engine
+    from cbd.files.table import Table
+    order = []
+    real_insert, real_delete = Table.insert, Table.delete
+    monkeypatch.setattr(Table, 'insert', lambda self, rec: (order.append('ins'), real_insert(self, rec))[1])
+    monkeypatch.setattr(Table, 'delete', lambda self, ptr: (order.append('del'), real_delete(self, ptr))[1])
+    copy = tmp_path / 'db_4k'
+    shutil.copytree(loaded / 'db_4k', copy)
+    with Engine(StorageConfig(str(copy), 4096), BufferConfig(areas=dict(BASE_AREAS))) as eng:
+        mnt.maintain(eng, 'aluno__heap_mnt', random.Random(5))
+    k = order.count('del')
+    assert k == order.count('ins') > 1
+    assert order != ['del'] * k + ['ins'] * k and order != ['ins'] * k + ['del'] * k
+
+
+def test_measured_io_excludes_the_preparation_scan(loaded, tmp_path):
+    # O scan que lista os Ptrs é preparação: com fração 0 não há operação, então a janela
+    # medida (depois de cold) tem de ter zero leituras e zero gravações.
+    from cbd.engine import Engine
+    copy = tmp_path / 'db_4k'
+    shutil.copytree(loaded / 'db_4k', copy)
+    with Engine(StorageConfig(str(copy), 4096), BufferConfig(areas=dict(BASE_AREAS))) as eng:
+        rows = mnt.maintain(eng, 'aluno__heap_mnt', random.Random(1), fraction=0)
+    after = next(r for r in rows if r['phase'] == 'after' and r['structure'] == 'data')
+    assert (after['io.reads'], after['io.writes']) == (0, 0)
+
+
+def test_btree_index_rows_come_only_from_heap_variants(loaded, tmp_path):
+    rows = mnt.run(loaded, tmp_path / 'occupancy.csv')
+    btree = [r for r in rows if r['phase'] == 'bulk_only']
+    assert all(r['org'] == 'HEAP' for r in btree if r['structure'].startswith('index:'))
+    pairs = [(r['variant'], r['structure']) for r in btree]
+    assert len(pairs) == len(set(pairs))
