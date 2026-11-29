@@ -34,7 +34,13 @@ Os níveis de cada fator e o número de linhas estão na tabela gerada a seguir
 ("Fator único"). O tamanho de bloco não é um fator: toda a bancada usa 4096 bytes
 (D-P1-01, D-P6-02).
 
-> **A preencher (#16):** política escolhida por operação.
+A política de cada operação (D-P6-15) foi medida em escala 1 com LRU e com MRU
+(`python -m bench.run --only policy` e `python -m bench.policy`; números no
+capítulo de resultados): MRU no nested-loop em blocos, no sort-merge, no hash join
+e nas seleções por índice; LRU no nested-loop indexado e na seleção por varredura
+(empate, resolvido para LRU). Nas configurações b–e o nested-loop da P4 usa o lado
+com caminho de busca e vira o nested-loop **indexado** (D-P4-01); o nested-loop em
+blocos do enunciado é medido na configuração a, em que nenhum lado tem índice.
 
 ## Protocolo de uma medição
 

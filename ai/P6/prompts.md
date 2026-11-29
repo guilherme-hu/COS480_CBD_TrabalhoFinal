@@ -350,3 +350,12 @@ Ferramenta: Claude Code, modelo Claude Opus 5.5.
     blocos de overflow. A primeira versão está em `raw/maintenance_v1.py`, já com o filtro das
     linhas B+ duplicadas, feito antes de salvar.
 
+    Resultado (#16): experimento de política em escala 1 (`results/policy/`): 22 medições,
+    os 3 joins grandes nas configs a e b, a faixa de 50% por 4 caminhos, LRU e MRU, e o BNL com
+    *flooding*. `bench/policy.py` aplica a regra (menos leituras; empate → seeks → LRU) e grava
+    `bench/policy_choice.json`, que a matriz carrega. Escolhas: MRU no BNL, no sort-merge, no
+    hash join e na seleção por índice; LRU no INL e no scan (empate). No *flooding*, o MRU lê
+    7 180 blocos contra 94 787 do LRU. D-P6-15 (provisória). Os revisores da #18 acharam 3 pontos
+    aqui (desempate do interno, escolha sem aviso quando falta o arquivo, testes fracos),
+    corrigidos antes do PR.
+
