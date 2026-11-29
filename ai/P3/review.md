@@ -1,5 +1,13 @@
 # Revisões — P3
 
+## 29/11/2026 — Revisão do post-mortem
+
+Revisor independente somente leitura conferiu o rascunho contra prompts/review/
+stress e testes: sem imprecisão factual material. Ajustes aplicados: identificar
+os perfis na sequência de alturas4/4/3, separar números das palavras e descrever
+corev4 como leituras após stats (corev3). Sem correção de produto ou nova execução
+de testes. Documento continua sujeito à revisão de Gabriel e integração final.
+
 ## 29/11/2026 — Validação51/56/57
 
 - Sem novo defeito funcional encontrado no produto. Revisores independentes de

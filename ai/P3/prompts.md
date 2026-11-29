@@ -1,5 +1,15 @@
 # Pedidos e uso de IA — P3
 
+## 29/11/2026 — Codex: post-mortem conciso de P3
+
+Gabriel autorizou escrever um post-mortem curto, compreensível e explicado na
+conversa, para avançar no fechamento63. Documento baseado em prompts/raw/review/
+stress/testes existentes; não inventar defeitos, opiniões pessoais ou ganhos de
+desempenho. Criado rascunho em p3/63-fechamento sobre9d0223b; revisão independente
+somente leitura confirmou evidências e pediu pequenas correções de clareza.
+Sem código novo, commit, push ou publicação. Registro restrito ao trabalho técnico
+do post-mortem; organização privada no Notion não é registrada no repositório.
+
 ## 29/11/2026 — Codex: conclusão51/56/57
 
 Gabriel atualizou as três issues para o escopo bulk-only e autorizou criar branch

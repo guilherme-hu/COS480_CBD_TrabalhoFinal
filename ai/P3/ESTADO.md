@@ -1,5 +1,22 @@
 # Estado da parte P3 — atualizado em 29/11/2026
 
+## Fechamento63 — estado vigente
+
+- Branch `p3/63-fechamento`, baseada em9d0223b (PR119 aberto), separada da branch
+  já enviada de validação. PR113/118 mesclados;51/56/57 aguardam PR119.
+- `ai/P3/post_mortem.md` criado como rascunho conciso para Gabriel: três pedidos
+  com links raw, defeito de descritor, lacunas de cobertura, comparação0/100
+  ciclos e custos físicos controlados. Sem resultados experimentais finais.
+- Revisão independente documental confirmou fatos/números; ajustes de clareza e
+  cronologia dos snapshots aplicados. Não houve mudança de código nem nova suíte.
+- Resumo das decisões, tabela de requisitos, material de estudo e evidências
+  já existem. Não reabrir implementação das issues concluídas.
+- Falta: leitura/revisão de Gabriel, commit/integração deste fechamento, integrar
+  PR119 e conferir camadas/testes no main final. Arquitetura ainda contém referência
+  histórica a expected_height; proposta de ajuste documental separado preparada.
+- P1 consolidará o post-mortem no documento do grupo. Estimadores dos colegas e
+  bancada final continuam acompanhamentos separados. Nenhum commit/push nesta etapa.
+
 ## Estado executável atual — validação51/56/57 em29/11/2026
 
 - Branch `p3/51-validacao-bulk-custos-estresse`, criada de origin/main03ef9ef.
