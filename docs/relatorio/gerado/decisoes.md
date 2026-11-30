@@ -1,6 +1,6 @@
 ## Índice dos cartões de decisão
 
-Gerado de `docs/decisoes/`: 82 cartões, 0 provisórios. A última coluna diz em que item da seção anterior o cartão é justificado.
+Gerado de `docs/decisoes/`: 87 cartões, 0 provisórios. A última coluna diz em que item da seção anterior o cartão é justificado.
 
 | Cartão | Decisão | Status | Item |
 | :--- | :--- | :--- | :--- |
@@ -10,7 +10,7 @@ Gerado de `docs/decisoes/`: 82 cartões, 0 provisórios. A última coluna diz em
 | D-P1-04 | Gerência de blocos livres e coerência no `free_block` / `fm.free` | decidida (revista) | Estruturas dos arquivos e dos cabeçalhos |
 | D-P1-05 | Contadores físicos de leitura/gravação e cabeça de disco global (`_head`) | decidida (revista) | Configurações da gerência do buffer pool |
 | D-P1-06 | Tamanho do Buffer Pool e número de blocos por página | decidida | Tamanhos de bloco; Configurações da gerência do buffer pool |
-| D-P1-07 | Repartição do Buffer Pool e Áreas Fixas vs. Autoajustáveis vs. Compartilhadas | decidida | Configurações da gerência do buffer pool |
+| D-P1-07 | Repartição do Buffer Pool e Áreas Fixas vs. Autoajustáveis vs. Compartilhadas | decidida | Configurações da gerência do buffer pool; Demais escolhas |
 | D-P1-08 | Políticas de substituição de página (`LRU` vs. `MRU`) e escolha para os testes | decidida | Configurações da gerência do buffer pool |
 | D-P1-09 | Emprego de *Toss-Immediate* | decidida | Configurações da gerência do buffer pool |
 | D-P1-10 | Fixação de páginas (`pin_count`), preservação de `dirty` e reserva `reserve_work` | decidida | Configurações da gerência do buffer pool |
@@ -52,6 +52,11 @@ Gerado de `docs/decisoes/`: 82 cartões, 0 provisórios. A última coluna diz em
 | D-P4-01 | Escolha do externo no nested-loop | decidida | Demais escolhas |
 | D-P4-02 | Tamanho do lote externo do BNL | decidida | Demais escolhas |
 | D-P4-03 | Lotes por bytes e fusão final da ordenação externa | decidida | Demais escolhas |
+| D-P4-04 | Custo do fetch por RID em todas as organizações | decidida | Demais escolhas |
+| D-P4-05 | Igualdade na B+ secundária conta a página auxiliar de RIDs | decidida | Demais escolhas |
+| D-P4-06 | `sort_ptrs` também sobre B+ | decidida | Demais escolhas |
+| D-P4-07 | Reuso do buffer no fetch do índice secundário | decidida | Demais escolhas |
+| D-P4-08 | Reuso do buffer entre as buscas do INL | revista | Demais escolhas |
 | D-P5-01 | Execução direta quando o construtor cabe na memória | decidida | Funções de hash; Demais escolhas |
 | D-P5-02 | Fan-out limitado e término após três níveis | decidida | Funções de hash; Demais escolhas |
 | D-P5-03 | Limite lógico com bfr nos testes isolados | revista | Demais escolhas |

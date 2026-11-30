@@ -366,8 +366,10 @@ def test_inl_real_index_counts_and_agrees_with_block(tmp_path):
         eng.cold()
         assert Counter(nl_join(eng, r, s)) == expected
         # 1 bloco externo, 1 balde, 1 bloco de dados do interno. A segunda
-        # busca reutiliza as duas páginas. O modelo sem reuso estima 1 + 2 × 2.
-        assert estimate.reads == 5
+        # busca reutiliza as duas páginas. Antes de D-P4-08 o modelo sem reuso
+        # estimava 1 + 2 × 2 = 5; com o modelo LRU, cada página do interno é
+        # lida uma vez: 1 + 1 + 1 = 3, igual ao medido.
+        assert estimate.reads == 3
         assert eng.snapshot()["io.reads"] == 3
         assert eng.bp.pinned() == 0
 
@@ -380,3 +382,39 @@ def test_inl_real_index_counts_and_agrees_with_block(tmp_path):
         scan_side = JoinSide(s.table, s.column, Path.SCAN)
         assert Counter(nl_join(eng, r, scan_side, outer="r")) == expected
         assert eng.bp.pinned() == 0
+
+
+def _inl_stub(capacity):
+    # D-P4-08 isolado: o planejamento e os conjuntos de páginas são dados fixos.
+    from types import SimpleNamespace as NS
+    from cbd.contracts import PageType
+    table = NS(data=NS(stats=lambda: {}))
+    plan = NS(right=NS(table=table, column="k", path=None))
+    eng = NS(bp=NS(capacity=lambda ptype: capacity[ptype]))
+    return eng, plan
+
+
+@pytest.mark.parametrize("data_capacity,expected", [
+    (12, 2 * 1 + 10),   # 10 folhas + 2 do externo = 12 = capacidade: cabe; leituras = min(100, 10)
+    (11, 2 * 1 + 100),  # uma a menos: não cabe; cache frio, 100 × 1
+])
+def test_inl_area_bound_counts_outer_pages_and_capacity_edge(monkeypatch, data_capacity, expected):
+    from cbd.contracts import PageType
+    from cbd.exec import nested_loop
+    # INDEX: 1 acesso por busca a 1 página (cabe). DATA: 1 acesso a 10 folhas.
+    parts = [(100, 1, PageType.INDEX), (100, 10, PageType.DATA)]
+    monkeypatch.setattr(nested_loop, "_eq_parts", lambda *args: parts)
+    eng, plan = _inl_stub(capacity={PageType.INDEX: 64, PageType.DATA: data_capacity})
+    reads, _ = nested_loop._inl_inner_reads(eng, plan, 100, per_lookup=99, outer_blocks=2, max_repeats=100)
+    # INDEX cabe: 1 leitura (não 100). DATA conforme o caso.
+    assert reads == 1 + (expected - 2)
+
+
+def test_inl_area_bound_uses_accesses_when_fewer_than_pages(monkeypatch):
+    from cbd.contracts import PageType
+    from cbd.exec import nested_loop
+    # 3 buscas × 1 acesso a um conjunto de 50 páginas que cabe: lê 3, não 50.
+    parts = [(3, 50, PageType.DATA)]
+    monkeypatch.setattr(nested_loop, "_eq_parts", lambda *args: parts)
+    eng, plan = _inl_stub(capacity={PageType.DATA: 128})
+    assert nested_loop._inl_inner_reads(eng, plan, 3, per_lookup=1, outer_blocks=1, max_repeats=3)[0] == 3
