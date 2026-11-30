@@ -179,9 +179,10 @@ def _lru_misses(n, pages, frames):
     return first + (n - first) * (1 - frames / pages)
 
 
-def _data_pages(table):
+def _data_pages(table, data=None):
     """Páginas do arquivo de dados que um fetch por RID pode ler."""
-    data = table.data.stats()
+    if data is None:
+        data = table.data.stats()
     if table.data.spec.org is Org.BTREE:
         return data["leaf_blocks"]        # internos ficam na área INDEX
     return data["blocks"] - data["meta_blocks"]
@@ -202,34 +203,54 @@ def _fetch_reads(eng, table, accesses):
     return _lru_misses(reads, pages, frames), f"LRU: {pages} páginas, {frames} quadros"
 
 
-def _eq_parts(table, column, path):
-    """Teto de acessos por busca de igualdade, por conjunto de páginas.
+def _eq_parts(table, column, path, probes=1, repeats=1):
+    """Limita os pedidos de página do INL usando as estatísticas da carga.
 
-    D-P4-08: devolve [(acessos por busca, páginas do conjunto, área)] para o
-    INL. São tetos, não médias: na B+ NOT UNIQUE, a busca pode ler uma folha a
-    mais quando o grupo cruza folhas e para confirmar o fim do grupo; no hash,
-    vale a cadeia mais longa. Só estatísticas, nenhum I/O.
+    Retorna (pedidos totais, páginas do conjunto, área) para cada conjunto
+    disjunto. Probes limita o total de buscas e repeats, as buscas da mesma
+    chave. O cálculo não executa buscas nem lê páginas.
     """
-    stats = table.stats()
-    unique = table.schema.get(column).unique
-    distinct = max(1, stats.distinct.get(column, 0))
-    matches = min(1, stats.n_records) if unique else stats.n_records / distinct
     data = table.data.stats()
     if path is Path.PRIMARY:
         if table.data.spec.org is Org.HASH:
             longest = 1 + data.get("max_chain", data["overflow_blocks"])
-            return [(longest, data["blocks"] - data["meta_blocks"], PageType.DATA)]
-        leaves = 1 if unique else _result_leaves(matches, stats.bfr) + 1
+            return [(probes * longest, data["blocks"] - data["meta_blocks"], PageType.DATA)]
+        leaf_pages = data["leaf_blocks"]
+        if table.data.spec.unique:
+            # Uma busca sem resultado pode passar para a folha seguinte.
+            leaf_requests = probes * min(2, leaf_pages)
+        else:
+            # Cada folha entre as duas pontas contém exclusivamente a chave
+            # buscada. Some essas folhas até repeats vezes, mais duas pontas
+            # por busca (incluindo buscas sem resultado).
+            leaf_requests = min(probes * leaf_pages, repeats * leaf_pages + 2 * probes)
         upper = max(0, _depth(data) - 1)
-        return [(upper, data.get("internal_blocks", upper), PageType.INDEX),
-                (leaves, data["leaf_blocks"], PageType.DATA)]
-    index = table.indexes[column].stats()
-    if table.indexes[column].spec.kind is IndexKind.HASH:
+        internal_pages = data["blocks"] - data["meta_blocks"] - leaf_pages
+        return [(probes * upper, internal_pages, PageType.INDEX),
+                (leaf_requests, leaf_pages, PageType.DATA)]
+
+    secondary = table.indexes[column]
+    index = secondary.stats()
+    # D-P4-08: stats do arquivo refletem insert/delete. A distribuição
+    # do último analyze pode estar defasada mesmo com a mesma cardinalidade.
+    records = data["records"]
+    matches = min(1, records) if secondary.spec.unique else records
+    index_pages = index["blocks"] - index["meta_blocks"]
+    if secondary.spec.kind is IndexKind.HASH:
         index_reads = 1 + index.get("max_chain", index["overflow_blocks"])
+        parts = [(probes * index_reads, index_pages, PageType.INDEX)]
     else:
-        index_reads = select_eq_cost(None, table, column, object(), path).reads - matches * fetch_cost(table)
-    return [(index_reads, index["blocks"] - index["meta_blocks"], PageType.INDEX),
-            (matches * fetch_cost(table), _data_pages(table), PageType.DATA)]
+        aux_pages = index["overflow_blocks"]
+        tree_reads = max(0, _depth(index) - 1) + min(2, index["leaf_blocks"])
+        # Um grupo pode começar no meio de uma auxiliar. As demais
+        # auxiliares do grupo começam com essa chave, até repeats vezes.
+        aux_reads = min(probes * min(aux_pages, matches), repeats * aux_pages + probes)
+        parts = [(probes * tree_reads, index_pages - aux_pages, PageType.INDEX),
+                 (aux_reads, aux_pages, PageType.INDEX)]
+
+    fetches = min(probes * matches, repeats * records)
+    parts.append((fetches * fetch_cost(table), _data_pages(table, data), PageType.DATA))
+    return parts
 
 
 def _result_leaves(matches, bfr):
@@ -287,9 +308,11 @@ def select_eq_cost(eng, table, column, value, path):
             return Cost(reads, seeks=reads,
                         formula=f"Hash: min(max({chain:g}, {leaves}), cadeia máxima {largest_chain})")
         depth = _depth(data_stats)
-        leaves = 1 if unique else _result_leaves(matches, stats.bfr)
-        return Cost(depth - 1 + leaves, seeks=depth,
-                    formula=f"A{'2' if unique else '3'}: {depth} - 1 + {leaves}")
+        # D-P4-08: a estimativa média de A3 inclui uma folha de fronteira.
+        leaves = 1 if unique else _result_leaves(matches, stats.bfr) + 1
+        leaves = min(leaves, data_stats.get("leaf_blocks", leaves))
+        return Cost(max(0, depth - 1) + leaves, seeks=depth,
+                    formula=f"A{'2' if unique else '3'}: {max(0, depth - 1)} + {leaves}")
 
     index_stats = table.indexes[column].stats()
     if variant == "secondary-hash":

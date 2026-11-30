@@ -384,13 +384,12 @@ def test_inl_real_index_counts_and_agrees_with_block(tmp_path):
         assert eng.bp.pinned() == 0
 
 
-def _inl_stub(parts, outer_blocks, capacity):
+def _inl_stub(capacity):
     # D-P4-08 isolado: o planejamento e os conjuntos de páginas são dados fixos.
     from types import SimpleNamespace as NS
     from cbd.contracts import PageType
     table = NS(data=NS(stats=lambda: {}))
-    plan = NS(right=NS(table=table, column="k", path=None),
-              left_stats=NS(n_blocks=outer_blocks))
+    plan = NS(right=NS(table=table, column="k", path=None))
     eng = NS(bp=NS(capacity=lambda ptype: capacity[ptype]))
     return eng, plan
 
@@ -403,10 +402,10 @@ def test_inl_area_bound_counts_outer_pages_and_capacity_edge(monkeypatch, data_c
     from cbd.contracts import PageType
     from cbd.exec import nested_loop
     # INDEX: 1 acesso por busca a 1 página (cabe). DATA: 1 acesso a 10 folhas.
-    parts = [(1, 1, PageType.INDEX), (1, 10, PageType.DATA)]
+    parts = [(100, 1, PageType.INDEX), (100, 10, PageType.DATA)]
     monkeypatch.setattr(nested_loop, "_eq_parts", lambda *args: parts)
-    eng, plan = _inl_stub(parts, outer_blocks=2, capacity={PageType.INDEX: 64, PageType.DATA: data_capacity})
-    reads, _ = nested_loop._inl_inner_reads(eng, plan, 100, per_lookup=99)
+    eng, plan = _inl_stub(capacity={PageType.INDEX: 64, PageType.DATA: data_capacity})
+    reads, _ = nested_loop._inl_inner_reads(eng, plan, 100, per_lookup=99, outer_blocks=2, max_repeats=100)
     # INDEX cabe: 1 leitura (não 100). DATA conforme o caso.
     assert reads == 1 + (expected - 2)
 
@@ -415,7 +414,7 @@ def test_inl_area_bound_uses_accesses_when_fewer_than_pages(monkeypatch):
     from cbd.contracts import PageType
     from cbd.exec import nested_loop
     # 3 buscas × 1 acesso a um conjunto de 50 páginas que cabe: lê 3, não 50.
-    parts = [(1, 50, PageType.DATA)]
+    parts = [(3, 50, PageType.DATA)]
     monkeypatch.setattr(nested_loop, "_eq_parts", lambda *args: parts)
-    eng, plan = _inl_stub(parts, outer_blocks=1, capacity={PageType.DATA: 128})
-    assert nested_loop._inl_inner_reads(eng, plan, 3, per_lookup=1)[0] == 3
+    eng, plan = _inl_stub(capacity={PageType.DATA: 128})
+    assert nested_loop._inl_inner_reads(eng, plan, 3, per_lookup=1, outer_blocks=1, max_repeats=3)[0] == 3

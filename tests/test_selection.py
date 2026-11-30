@@ -244,7 +244,7 @@ def test_select_costs_use_documented_block_models():
     assert select_eq_cost(None, table(Org.HEAP), "dre", 2, Path.SCAN).reads == 1.5
     assert select_eq_cost(None, table(Org.BTREE, "dre"), "dre", 2, Path.PRIMARY).reads == 3
     assert select_eq_cost(None, table(Org.HASH, "dre"), "dre", 2, Path.PRIMARY).reads == 1.5
-    assert select_eq_cost(None, table(Org.BTREE, "cr"), "cr", 7.0, Path.PRIMARY).reads == 3
+    assert select_eq_cost(None, table(Org.BTREE, "cr"), "cr", 7.0, Path.PRIMARY).reads == 4
     hashed = table(Org.HEAP, index=("dre", IndexKind.HASH))
     assert select_eq_cost(None, hashed, "dre", 2, Path.SECONDARY).reads == 2.5
     by_cr = table(Org.HEAP, index=("cr", IndexKind.BTREE))
@@ -286,22 +286,25 @@ def test_select_real_heap(tmp_path):
 def _stats_table(org, *, data, index=None, unique=False, n=600, distinct=6, bfr=10.0):
     # Só estatísticas: _eq_parts e _fetch_reads não leem blocos.
     schema = Schema("t", (Field("k", FType.INT, unique=unique), Field("v", FType.INT)))
-    t = SimpleNamespace(schema=schema, data=SimpleNamespace(spec=OrgSpec(org, "k"), stats=lambda: data),
+    physical = {"records": n, **data}
+    t = SimpleNamespace(schema=schema, data=SimpleNamespace(spec=OrgSpec(org, "k", unique), stats=lambda: physical),
                         stats=lambda: TableStats(n, 60, bfr, 8, {"k": distinct}, {"k": 0}, {"k": 9}),
                         indexes={})
     if index is not None:
         kind, stats = index
-        t.indexes["k"] = SimpleNamespace(spec=SimpleNamespace(kind=kind), stats=lambda: stats)
+        t.indexes["k"] = SimpleNamespace(spec=SimpleNamespace(kind=kind, unique=unique), stats=lambda: stats)
     return t
 
 
 def test_eq_parts_btree_primary_not_unique_is_an_upper_bound():
     from cbd.contracts import PageType
     from cbd.exec.selection import _eq_parts
-    data = {"levels": 3, "internal_blocks": 4, "leaf_blocks": 60, "blocks": 65, "meta_blocks": 1}
+    data = {"levels": 3, "leaf_blocks": 60, "blocks": 65, "meta_blocks": 1}
     t = _stats_table(Org.BTREE, data=data)
-    # 600/6 = 100 registros por chave, bfr 10: 10 folhas + 1 (cruza/confirma o fim).
-    assert _eq_parts(t, "k", Path.PRIMARY) == [(2, 4, PageType.INDEX), (11, 60, PageType.DATA)]
+    # Uma chave pode ocupar as 60 folhas. Em seis buscas distintas, as folhas
+    # fora das pontas contam uma vez, mais duas pontas para cada busca.
+    assert _eq_parts(t, "k", Path.PRIMARY) == [(2, 4, PageType.INDEX), (60, 60, PageType.DATA)]
+    assert _eq_parts(t, "k", Path.PRIMARY, 6, 1)[1] == (72, 60, PageType.DATA)
 
 
 def test_eq_parts_hash_primary_uses_longest_chain_and_skips_meta():
@@ -312,17 +315,18 @@ def test_eq_parts_hash_primary_uses_longest_chain_and_skips_meta():
     assert _eq_parts(t, "k", Path.PRIMARY) == [(5, 30, PageType.DATA)]
 
 
-@pytest.mark.parametrize("aux,expected_index", [(5, 2 + 2), (0, 2)])
-def test_eq_parts_secondary_btree_aux_pages_and_areas(aux, expected_index):
+@pytest.mark.parametrize("aux", [5, 0])
+def test_eq_parts_secondary_btree_aux_pages_and_areas(aux):
     from cbd.contracts import PageType
     from cbd.exec.selection import _eq_parts
     # Dados numa B+: o fetch alcança só as 40 folhas, não os 49 blocos − meta.
     data = {"levels": 2, "internal_blocks": 8, "leaf_blocks": 40, "blocks": 50, "meta_blocks": 1}
     index = {"levels": 2, "leaf_blocks": 3, "overflow_blocks": aux, "blocks": 6 + aux, "meta_blocks": 1}
     t = _stats_table(Org.BTREE, data=data, index=(IndexKind.BTREE, index), distinct=3, n=30)
-    # 2 níveis + ⌈aux/3⌉ auxiliares (5 → 2; 0 → nenhuma). 10 ponteiros por chave.
+    # 1 interno + até 2 folhas de índice. O maior grupo pode alcançar todas
+    # as auxiliares e buscar todos os 30 registros.
     assert _eq_parts(t, "k", Path.SECONDARY) == [
-        (expected_index, 5 + aux, PageType.INDEX), (10, 40, PageType.DATA)]
+        (3, 5, PageType.INDEX), (aux, aux, PageType.INDEX), (30, 40, PageType.DATA)]
 
 
 def test_fetch_reads_uses_leaf_pages_of_a_btree_file():
@@ -341,4 +345,6 @@ def test_eq_parts_secondary_hash_uses_longest_index_chain():
     # Cadeia média 1 + 10/20 = 1,5; a maior cadeia tem 1 + 3 = 4 páginas.
     index = {"blocks": 31, "meta_blocks": 1, "overflow_blocks": 10, "buckets": 20, "max_chain": 3}
     t = _stats_table(Org.HEAP, data=data, index=(IndexKind.HASH, index), distinct=60, n=600)
-    assert _eq_parts(t, "k", Path.SECONDARY) == [(4, 30, PageType.INDEX), (10, 20, PageType.DATA)]
+    assert _eq_parts(t, "k", Path.SECONDARY) == [(4, 30, PageType.INDEX), (600, 20, PageType.DATA)]
+    # Com três chaves distintas, cada RID do interno aparece no máximo uma vez.
+    assert _eq_parts(t, "k", Path.SECONDARY, 3, 1)[1] == (600, 20, PageType.DATA)
