@@ -14,7 +14,9 @@ A bancada de teste inteira (camada 1):
 - **Análise.** Estimado × medido com motivo por regra, figuras e relatório técnico gerado (capítulos
   em Markdown, tabelas e índice de cartões gerados, PDF).
 - **Rodada final.** Escala 1, 891 medições em 33,5 min: 235 linhas válidas e 2 N/A esperadas, sem
-  nenhuma diferença estimado × medido sem motivo.
+  nenhuma diferença estimado × medido sem motivo. Refeita em 30/11 depois do #134 e do #136 (#70):
+  879 medições em 34,9 min, as mesmas 235 válidas e 2 N/A. As novas estimativas do INL (D-P4-08)
+  deixaram 7 diferenças sem motivo, explicadas por uma regra nova do `compare_cost`.
 
 ## Prompts-chave e o código bruto devolvido
 
