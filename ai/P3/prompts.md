@@ -1,5 +1,46 @@
 # Pedidos e uso de IA — P3
 
+## 29/11/2026 — Codex: distinguir exclusão deliberada de pendência no relatório
+
+Gabriel esclareceu que o relatório único do grupo será consolidado depois e
+pediu que os documentos atuais registrem §§3.4.3/7.1 como itens considerados
+na escolha estática, sem apresentá-los como esquecimento ou backlog de P3.
+Reforçada essa classificação em D01/guia/capítulo2. A pasta docs/relatorio já
+contém fontes do relatório coletivo, não um PDF final nem relatório separado P3.
+Mantida a distinção entre justificativa técnica e dispensa expressa no PDF.
+
+## 29/11/2026 — Codex: justificar split/redistribuição/fusão fora da manutenção oferecida
+
+Gabriel pediu identificar a decisão que exclui manutenção e tornar explícita a
+justificativa nos artefatos entregues, após objeção de P6 sobre §§3.4.3/7.1.
+Conferidos PDF e D01/D11/D12; reforçada a distinção entre escolha de construção
+e limitação posterior de leitura. Seção de aplicabilidade criada no relatório,
+com referências no cartão/guia/post-mortem. Não escrever instruções para ignorar
+o enunciado nem afirmar uma dispensa não expressa nele. Sem alteração de código,
+requisitos originais, decisões novas ou aceite atribuído ao professor.
+
+## 29/11/2026 — Codex: ampliar o post-mortem com o histórico real
+
+Gabriel pediu um documento mais detalhado para a entrega final, usando P1/Vivian
+como referência, mantendo clareza e sem criar falhas para igualar uma contagem.
+A versão curta está preservada em46ee64d. Conferidos review/stress/prompts,
+testes e trechos históricos do relatório; ampliada a tabela com categorias
+explícitas para código, planejamento, testes, documentação e execução.
+Decisões legítimas e limites de escopo não foram classificados como bugs.
+Revisor independente somente leitura conferiu a seleção de episódios e foi
+chamado a revisar a redação ampliada. Sem nova suíte, alteração de código ou raw,
+commit, push ou publicação de PR.
+
+## 29/11/2026 — Codex: post-mortem conciso de P3
+
+Gabriel autorizou escrever um post-mortem curto, compreensível e explicado na
+conversa, para avançar no fechamento63. Documento baseado em prompts/raw/review/
+stress/testes existentes; não inventar defeitos, opiniões pessoais ou ganhos de
+desempenho. Criado rascunho em p3/63-fechamento sobre9d0223b; revisão independente
+somente leitura confirmou evidências e pediu pequenas correções de clareza.
+Sem código novo, commit, push ou publicação. Registro restrito ao trabalho técnico
+do post-mortem; organização privada no Notion não é registrada no repositório.
+
 ## 29/11/2026 — Codex: conclusão51/56/57
 
 Gabriel atualizou as três issues para o escopo bulk-only e autorizou criar branch
@@ -164,3 +205,7 @@ Gabriel autorizou corrigir a integração documental de P3 com o relatório, con
 ## 29/11/2026 — Guia ativo e histórico
 
 Gabriel pediu separar o guia antigo desatualizado e padronizar o nome do guia vigente com os módulos P1/P2. Guia antigo movido sem alterar conteúdo para docs/historico/P3_arvore_bplus.md; plano vigente assume docs/implementacao/P3_arvore_bplus.md. Ajustados título, navegação e referências ativas; logs históricos/raw preservados.29 testes direcionados passaram,1 ignorado; links locais conferidos. Sem commit.
+
+## 30/11/2026 — Codex — ajustes da revisão do PR #135
+
+Gabriel autorizou corrigir as pendências apontadas por Vivian/P6 na branch de fechamento: regenerar o relatório, validar os testes e atualizar o PR para encerrar a #63. Conferir a revisão original, preservar as decisões aprovadas e informar o resultado. Não fazer merge do PR nem alterar código de colegas.

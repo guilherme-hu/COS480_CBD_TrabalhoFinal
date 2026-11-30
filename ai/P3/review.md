@@ -1,5 +1,49 @@
 # Revisões — P3
 
+## 29/11/2026 — Aplicabilidade de manutenção no enunciado
+
+- Conferidos diretamente no PDF os §§3/3.4.3–4/6.1.1/7.1: Insert/Delete são
+  recomendados; bulk é escolha de construção; não há dispensa expressa de toda
+  manutenção por escolher bulk. Revisor independente confirmou essa distinção.
+- D01 já continha a restrição de leitura posterior, mas seu status histórico
+  ainda dizia não implementada. Atualizar status e reunir no relatório a
+  justificativa, a cobertura de invariantes e a limitação de mecanismos dinâmicos.
+- Precisão: D11 redistribui o último par durante a construção. Excluir
+  redistribuição por atualizações não significa não haver esse ajuste inicial.
+- Encontrado antes da correção: resumo D11 e tabela do relatório usam “Folga90%”
+  para a alternativa de ocupação90%. Corrigir para ocupação-alvo de90%, conforme
+  o significado já conferido no histórico. Nenhuma mudança de parâmetros/código.
+
+## 29/11/2026 — Ampliação do post-mortem após revisão de Gabriel
+
+- Revisão da redação ampliada encontrou duas imprecisões antes da correção:
+  PM09 dizia “folga de90%”, mas a fonte descreve90% de ocupação (aproximadamente
+  10% de folga). PM08 indicava teste sintético do parser como se, sozinho,
+  comprovasse inclusão dos cartões reais de P3. Corrigir a expressão e distinguir
+  teste das regras do parser da conferência efetiva dos cartões no índice.
+  Para aderência literal ao relatório antigo, citar fórmula com parcela de8 B,
+  em vez de atribuir somente àquele trecho a identificação exata desse campo.
+
+- A versão curta selecionava apenas dois exemplos e não apresentava o histórico
+  completo das falhas documentadas. Gabriel pediu ampliar no padrão de P1.
+- Auditoria independente do histórico confirmou episódios adicionais em testes,
+  expectativas e documentação. Mantido um bug funcional reproduzido de abertura;
+  não declarar todas as linhas como defeitos de execução nem inflar descobertas.
+- Agrupados bytes/nó cheio e cobertura multinível para evitar duplicar episódios;
+  resumos documentais desatualizados aparecem como uma ocorrência recorrente.
+- Referências conferidas nos testes existentes e no relatório histórico eaa2411.
+  Snapshot bruto preservado; custos e testes são evidências anteriores, não nova
+  execução. Alinhamentos de consumidores/documentos compartilhados identificados
+  separadamente das falhas do código P3.
+
+## 29/11/2026 — Revisão do post-mortem
+
+Revisor independente somente leitura conferiu o rascunho contra prompts/review/
+stress e testes: sem imprecisão factual material. Ajustes aplicados: identificar
+os perfis na sequência de alturas4/4/3, separar números das palavras e descrever
+corev4 como leituras após stats (corev3). Sem correção de produto ou nova execução
+de testes. Documento continua sujeito à revisão de Gabriel e integração final.
+
 ## 29/11/2026 — Validação51/56/57
 
 - Sem novo defeito funcional encontrado no produto. Revisores independentes de
@@ -120,3 +164,11 @@
 - Revisão independente sem defeito material de formatos/fan-out/cartões. Duas imprecisões documentais confirmadas antes da correção: abandono pressupõe fechamento explícito do cursor; nos testes novos, seleções usam referência Python e joins usam SQLite. Ajustar o texto do relatório, sem alterar as provas nem alegar oráculo diferente.
 - Revisão de testes de item14:4 casos passaram, sem bug funcional confirmado. Lacuna de cobertura: faltam fronteiras exatas/+1 de chave secundária e separador nos dois perfis. Acrescentar esses casos; não enfraquecer os casos de excesso maior já existentes.
 - Resultado da revisão final: sete testes de limites passaram; fronteiras/+1 e preservação dos dados fonte conferidos pelo revisor. Ajustes documentais aplicados. test_report teve16 acertos/1 ignorado; rodada ampla sem stress teve928 acertos/1 ignorado/59 desmarcados. Os três casos finais de fronteira foram adicionados depois da coleta ampla e passaram na rodada direcionada. Sem testes enfraquecidos nem mudança de produção.
+
+## 30/11/2026 — Revisão P1 do PR #135: índice gerado divergente
+
+- **Achado confirmado antes da correção:** a revisão de Vivian no head 898777a apontou que a linha D-P3-01 de `docs/relatorio/gerado/decisoes.md` omite duas seções que ainda citam o cartão no capítulo 2. Reproduzido com `python -X utf8 -m pytest -q tests/test_report.py::test_generated_parts_are_up_to_date`: 1 falha em decisoes.md. A resolução manual do conflito deixou o artefato diferente da saída do gerador.
+- **Correção planejada:** executar `python -X utf8 -m bench.report`, preservar as citações do capítulo e conferir o diff. Não editar o gerado à mão nem enfraquecer o teste. Ajustar também o vínculo do PR de Refs #63 para Closes #63, conforme a revisão. Sem mudança de código da B+.
+- **Resultado:** índice regenerado pelo comando oficial; apenas D-P3-01 mudou no artefato. Testes de relatório: 19 passaram/1 ignorado. Revisor independente confirmou as quatro citações e o resultado do gerador, sem defeito material. Testes e conteúdo-fonte preservados.
+- **Limite da rodada ampla:** `python -X utf8 -m pytest -q` foi iniciado e interrompido durante o estresse global (inclui cenários P2 de 100 mil operações), sem resultado final. Não declarar a suíte completa aprovada; a validação ampla prossegue com `-m "not stress"`. Nenhum teste ou parâmetro de estresse foi alterado.
+- **Validação ampla concluída (Python 3.11.9):** `python -X utf8 -m pytest -q -m "not stress"`: 1019 passaram, 1 ignorado e 67 desmarcados em 374,96 s. Rodada na branch do PR, não no main após merge.
