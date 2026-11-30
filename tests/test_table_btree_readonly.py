@@ -1,7 +1,9 @@
 """#116: tabela com B+ (primária ou secundária) é só leitura depois da carga (D-P3-01).
 
 Table e Catalog recusam insert/delete/reorganize e a carga incremental ANTES de tocar em qualquer
-estrutura: sem a recusa antecipada, o hash secundário perdia a entrada e a B+ recusava depois (caso da issue).
+estrutura: sem a recusa antecipada, o hash secundário perdia a entrada e a B+ recusava depois. A issue montava
+isso com B+ primária + hash secundário, que o catálogo recusa (hash secundário só sobre heap, D-P2-18); o mesmo
+risco vale em heap + hash UNIQUE + B+ secundária (test_secundario_btree_em_qualquer_ordem[HEAP]).
 Precisa da B+ do P3 (PR #113): sem ela, o arquivo é pulado.
 """
 import pytest
@@ -39,14 +41,13 @@ def _refuses_without_io(eng, t, ptr):
     assert _state(t) == before
 
 
-def test_caso_da_issue_btree_primaria_com_hash_secundario(eng):
+def test_btree_primaria_com_btree_secundario(eng):
     t = eng.catalog.create_table(S, OrgSpec(Org.BTREE, "id", True))
-    eng.catalog.create_index(IndexSpec("t", "g", IndexKind.HASH, True))
+    eng.catalog.create_index(IndexSpec("t", "g", IndexKind.BTREE, False))   # sobre B+ só há B+ secundária
     eng.catalog.load_table("t", ROWS)
     ptr, _ = next(t.data.search(1))
     _refuses_without_io(eng, t, ptr)
     assert sorted(r for _, r in t.data.scan()) == ROWS
-    assert list(t.indexes["g"].search(10)) == [ptr]          # a referência de g=10 continua lá
 
 
 @pytest.mark.parametrize("org", [Org.HEAP, Org.HASH])
@@ -55,12 +56,16 @@ def test_secundario_btree_em_qualquer_ordem(eng, org, btree_first):
     spec = OrgSpec(org) if org is Org.HEAP else OrgSpec(org, "id", True, {"buckets": 3})
     t = eng.catalog.create_table(S, spec)
     eng.catalog.load_table("t", ROWS)
-    specs = [IndexSpec("t", "g", IndexKind.BTREE, False), IndexSpec("t", "id", IndexKind.HASH, True)]
+    specs = [IndexSpec("t", "g", IndexKind.BTREE, False)]
+    if org is Org.HEAP:                          # hash secundário só sobre heap (D-P2-18)
+        specs.append(IndexSpec("t", "id", IndexKind.HASH, True))
     for s in specs if btree_first else specs[::-1]:
         eng.catalog.create_index(s)              # criar índice a partir dos dados continua valendo
     ptr = next(p for p, r in t.data.scan() if r == (1, 10))
     _refuses_without_io(eng, t, ptr)
-    assert list(t.indexes["g"].search(10)) == [ptr] and list(t.indexes["id"].search(1)) == [ptr]
+    assert list(t.indexes["g"].search(10)) == [ptr]
+    if org is Org.HEAP:
+        assert list(t.indexes["id"].search(1)) == [ptr]      # o hash não perdeu a entrada
 
 
 @pytest.mark.parametrize("recs", [[(3, 30)], []])
