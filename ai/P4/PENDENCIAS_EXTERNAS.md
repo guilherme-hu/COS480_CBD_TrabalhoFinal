@@ -1,18 +1,24 @@
 # Pendências externas — P4
 
-Conferido em 29/11/2026 com `origin/main` em `6830d68`, na branch
-`p4/59-btree-pendencias`. **Todas as dependências externas da P4 estão
-fechadas.** O histórico do quadro de 26/11 está no fim deste arquivo.
+Atualizado em 30/11/2026 para o PR #136 sobre a main 5467024. As
+dependências de implementação da P4 estão entregues. O código e a
+documentação do fechamento da P4 estão reunidos no PR.
 
-| P4 | Dependência | Situação em 29/11 | Evidência |
+| Entrega P4 | Dependência | Situação | Evidência |
 | :--- | :--- | :--- | :--- |
-| #54 · Adaptador B+ | P3 #49 e #53 (fechadas) | Resolvida | `test_access_with_real_btree` roda e passa; `test_p4_real_btree_paths_and_cursor_cleanup` do P3 cobre `read_ordered` e `lookup` em B+ primária e secundária |
-| #58 · Consumo no sort-merge | P5 #66 (fechada, PR #123) | Resolvida | O sort-merge da P5 divide `mem` entre os sorts e fecha os cursores; `test_external_sort_interleaves_two_real_work_streams` passa |
-| #59 · B+ e faixa por índice | P3 #49 e #53 | Resolvida nesta branch | `test_p4_real_btree_selections_cost_and_sort_ptrs`: igualdade primária 2 = 2, secundária 4 = 4, faixa de 50% dentro de ±10%; com `sort_ptrs`, menos da metade das leituras. Decisões D-P4-04 a D-P4-07 |
-| #59 · Argumentos dos estimadores | P6 #36 (fechada) | Resolvida | `bench/run.py` separa `OPERATOR_ONLY_ARGS = {'sort_ptrs'}` |
-| #60 · Casos B+ e cobertura da matriz | P3 e P6 | Resolvida nesta branch | Matriz completa na base pequena com carga física e B+ real (`--default-policy`): 149 experimentos da P4, 831 execuções válidas contra o SQLite, nested-loop em a–e, nenhum INL acima do estimado e nenhum experimento fora de ±15% depois de D-P4-08 |
-| #60 · Política oficial | P6 #16 (fechada) | Resolvida | `bench/policy_choice.json`: MRU no nested-loop em blocos, LRU no indexado, MRU nas seleções por índice |
-| #67 · Aceite do grupo | P1 #72 | Só falta o aceite pelo PR desta branch | O #72 (post-mortem do grupo) depende da P4, não o contrário |
+| #54 · Adaptador B+ | P3 #49 e #53 | Entregue | B+ real em `test_access_with_real_btree` e `test_p4_real_btree_paths_and_cursor_cleanup` |
+| #58 · Ordenação consumida pela P5 | P5 #66 | Entregue | Sort-merge usa o operador e divide WORK. `test_external_sort_interleaves_two_real_work_streams` cobre os cursores e a reserva. |
+| #59 · B+ real e parâmetros da bancada | P3 #49/#53 e P6 #36 | Entregue | A2/A4, faixa A5/A6, `sort_ptrs` e caminhos N/A verificados. A bancada passa `sort_ptrs` só ao operador. |
+| #60 · Política e integração | P6 #16 | Entregue | A configuração da P6 escolhe MRU para BNL e seleções por índice, e LRU para INL. O INL foi verificado contra SQLite em escala 0,002 e no estresse de chave concentrada. |
+| #64 · Estresse P4 | #58 e #60 | Aceite técnico conferido | Cenários com M = 3, 150 blocos por lado e skew, seed explícita, saída SQLite e zero pins. [Resultados](stress.md) e [BNL ingênuo executável](raw/nested_loop_unbounded_baseline.py). |
+
+## Ações do grupo
+
+| Responsável | O que falta |
+| :--- | :--- |
+| Revisores e mantenedores | Aprovar e integrar o PR #136 na main para concluir as issues da P4. |
+| P6 | Regerar `results/raw/final.csv` e os resultados derivados com o código integrado. As estimativas de seleção e INL e as medições com `sort_ptrs` precisam corresponder à versão final. |
+| P1 | Consolidar o estresse de sistema (#70) e incorporar o [post-mortem da P4](post_mortem.md) no post-mortem do grupo (#72). |
 
 ## Histórico (quadro de 26/11/2026)
 

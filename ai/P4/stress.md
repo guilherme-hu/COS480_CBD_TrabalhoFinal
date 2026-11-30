@@ -56,6 +56,49 @@ INL lê mais que o estimado. Contraexemplos do revisor para o teto do INL
 (B+ NOT UNIQUE e hash de buckets desiguais, DATA de 3 a 128) estão em
 `test_inl_cost_is_an_upper_bound`.
 
+## Validação do fechamento em 30/11/2026
+
+| Caso físico a frio | Estimativa de leituras | Leituras medidas | Condição |
+| :--- | ---: | ---: | :--- |
+| INL com B+ primária em chave concentrada | 129 antes, 253 depois | 253 | 2.999 linhas de 3.000 na chave externa, DATA de 3 e 512 |
+| INL com hash secundário após mutações | Teto físico por área | 42 | Quatro buscas da chave repetida, 120 resultados por busca, DATA de 3 e catálogo defasado |
+| Faixa de 50%, B+ secundária sobre heap | 869,5 | 844 LRU, 760 MRU | DATA de 128, sem ordenar RIDs |
+| Faixa de 50%, B+ secundária sobre B+ primária | 869,5 | 833 LRU, 767 MRU | DATA de 128, sem ordenar RIDs |
+
+Com DATA de 3, os quatro cenários da faixa de 50% (heap/B+ × LRU/MRU)
+leram de 1.428 a 1.452 páginas DATA sem ordenar e de 249 a 250 com
+`sort_ptrs`. São 1.522 registros em arquivos de 250 páginas. O teste
+mede DATA à parte para distinguir fetches dos acessos ao índice.
+
+O diagnóstico de integração com a matriz atual fez uma execução por
+experimento da P4 em escala 0,002 e B = 4.096, com a configuração de
+políticas da bancada. Foram 137 casos válidos contra SQLite e dois
+N/A esperados de faixa por hash primário. Nenhum dos 36 INL leu mais
+que o teto ou ficou fora de 15% nesse cenário. Os totais históricos de
+repetições de 29/11 divergem entre os registros. A rodada de 30/11 é a
+referência desta revisão. A escala completa deve ser medida pela P6.
+
+Na base pequena, a faixa de 1% retornou 1 aluno e a de 50% retornou 50.
+As leituras abaixo usam LRU na varredura e MRU nos caminhos por índice.
+
+| Caminho da faixa em cr | 1% estimadas / medidas | 50% estimadas / medidas |
+| :--- | ---: | ---: |
+| Varredura heap | 4 / 4 | 4 / 4 |
+| B+ primária | 2 / 2 | 4 / 2 |
+| B+ secundária sobre heap, sem ordenar | 2,10 / 3 | 5,56 / 6 |
+| B+ secundária sobre heap, com RIDs ordenados | 2,10 / 3 | 5,56 / 6 |
+| Hash primário | N/A | N/A |
+
+O volume de quatro blocos do heap cabe em DATA. Ordenar os RIDs
+conserva a contagem nesse caso, e os ganhos com pressão de memória
+aparecem no teste de 250 páginas.
+
+Em arquivos maiores que DATA, o teto pode ficar bem acima do medido.
+A revisão independente observou 250.007 estimadas e 257 medidas na
+B+ primária para um heap externo de 1.000 chaves distintas sem índice
+UNIQUE. Essas chaves eram distintas na carga, mas o heap permite
+mutações e não garante unicidade. A P4 preserva o teto usado pelo P2.
+
 ## Registro histórico de 18/11/2026
 
 As dimensões, assinaturas e observações desta seção são da versão anterior

@@ -56,7 +56,7 @@ Gerado de `docs/decisoes/`: 87 cartões, 0 provisórios. A última coluna diz em
 | D-P4-05 | Igualdade na B+ secundária conta a página auxiliar de RIDs | decidida | Demais escolhas |
 | D-P4-06 | `sort_ptrs` também sobre B+ | decidida | Demais escolhas |
 | D-P4-07 | Reuso do buffer no fetch do índice secundário | decidida | Demais escolhas |
-| D-P4-08 | Reuso do buffer entre as buscas do INL | decidida | Demais escolhas |
+| D-P4-08 | Reuso do buffer entre as buscas do INL | revista | Demais escolhas |
 | D-P5-01 | Execução direta quando o construtor cabe na memória | decidida | Funções de hash; Demais escolhas |
 | D-P5-02 | Fan-out limitado e término após três níveis | decidida | Funções de hash; Demais escolhas |
 | D-P5-03 | Limite lógico com bfr nos testes isolados | revista | Demais escolhas |

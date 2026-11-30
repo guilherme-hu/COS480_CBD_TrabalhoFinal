@@ -37,6 +37,8 @@ de nested-loop também foi executado no estresse e permanece preservado.
 | `sort_ptrs` desligado sobre B+ por supor ponteiro lógico (29/11). | Contrato entre camadas | Medição: 833 com e sem ordenação | D-P4-06 | `test_btree_rids_are_sorted_like_heap` |
 | INL e fetch secundário sem reuso no buffer; primeira correção quebrava o teto (29/11). | Modelo de custo | Matriz da bancada (2.007 × 12) e teste do P2 (50 × 46,9) | D-P4-07 e D-P4-08, teto por área | `test_inl_cost_is_an_upper_bound` e testes unitários de `_inl_inner_reads` |
 | Custo médio usado como teto no INL com interno NOT UNIQUE (29/11, já existia). | Modelo de custo | Revisor independente: 410 × 461 (B+) e 2.602 × 2.854 (hash) | Folha a mais e cadeia máxima no teto | `test_inl_cost_is_an_upper_bound` |
+| O teto ainda usava médias de chaves e dados de catálogo defasáveis (30/11). | Modelo de custo | B+ primária com chave concentrada: 129 × 253. Estatísticas mantidas após deleções e inserções esconderam o grupo maior. | D-P4-08 usa contagens físicas, limites por área e unicidade efetiva. | `test_inl_cost_bounds_a_skewed_key` e `test_inl_cost_bounds_changes_after_analyze` |
+| A3 deixava de cobrar o efeito de fronteira. | Modelo de custo | B+ NOT UNIQUE a frio: 3 estimadas e 5 medidas para 24 registros. | Adicionar uma folha ao custo médio e limitar pelo total de folhas. | `test_select_eq_primary_btree_non_unique_cost_includes_group_boundary` |
 
 Mais detalhes, incluindo lacunas encontradas por mutação, em [review.md](review.md).
 
@@ -80,11 +82,16 @@ e as contagens completas estão em [stress.md](stress.md).
 | Igualdade em `dre`, B+ primária e secundária (29/11) | 2 e 4 | 3.000 alunos, B=2048 | 2 e 4 |
 | Faixa de 50% em `cr` pela B+ secundária (29/11) | 869,5 (modelo LRU) | heap e B+ como arquivo de dados | 844 e 833; com `sort_ptrs`, 262 e 261 |
 | Matriz completa, base pequena com B+ real (29/11) | 149 experimentos | 800 execuções válidas contra o SQLite | nenhum fora de ±15%; nenhum INL acima do estimado |
+| INL com B+ primária e chave concentrada (30/11) | 129 antes, 253 depois | 2.999 linhas retornadas e zero pins | 253 leituras com 3 e 512 quadros DATA |
+| Matriz P4 em escala 0,002, uma execução por caso (30/11) | 139 casos, 36 INL | 137 válidos contra SQLite e 2 N/A esperados | 36 INL dentro do teto, com desvio de até 15% nessa base |
 
 O número de passadas é observável sem disco real. Uma diferença física
 também pode vir do buffer, como reuso de páginas ou temporários descartados
 antes da gravação, ou da ocupação dos blocos após ordenar registros variáveis.
-Os casos B+ foram medidos em 29/11; a rodada completa em escala é da P6.
+As medições de 30/11 representam a revisão do teto. O
+[relatório de estresse](stress.md) inclui um caso maior em que a
+garantia é conservadora e reporta o resultado sob MRU. A rodada final
+em escala é da P6.
 Ver [pendências externas](PENDENCIAS_EXTERNAS.md).
 
 ## Decisões que mudaríamos hoje

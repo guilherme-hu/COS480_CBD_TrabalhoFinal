@@ -90,7 +90,7 @@ def lookup(side, value):                  # None ou gerador
     return (d.fetch(p) for p in side.table.indexes[side.column].search(value))
 
 def fetch_cost(table) -> float:           # blocos de um DataFile.fetch (geral §5.4)
-    return table.data.height if table.data.spec.org is Org.BTREE else 1
+    return 1                            # D-P4-04: RID físico, inclusive na B+
 ```
 
 `read_ordered` e `lookup` **não podem** ser funções geradoras: um gerador nunca devolve `None`. Elas devolvem `None` ou um gerador criado dentro.
@@ -109,9 +109,16 @@ def fetch_cost(table) -> float:           # blocos de um DataFile.fetch (geral �
 
 - `PRIMARY` em HEAP → `NotApplicable` (heap não tem chave de organização).
 - **Faixa em campo UNIQUE:** opcional no enunciado novo, fora do escopo. O `select_range` é genérico na coluna, mas a bancada não mede esse caso.
-- **Igualdade em NOT UNIQUE** não é um teste de seleção da matriz, mas o INL precisa dela: faz `lookup` no lado detalhe (`inscricao.dre`, `aluno.curso`) e usa `select_eq_cost` como custo de cada busca.
+- **Igualdade em NOT UNIQUE:** o INL faz `lookup` no lado detalhe
+  (`inscricao.dre`, `aluno.curso`). D-P4-08 usa um teto físico para as
+  leituras e a fórmula média de `select_eq_cost` no fallback.
 - `NotApplicable` vira "N/A" no CSV da bancada; não trate como erro.
-- **`sort_ptrs=True`** (só `SECONDARY`, só quando o `Ptr` é `RID`): dentro de `reserve_work(k)`, junte ponteiros em lotes de até `k · (B // data.ptr_size)`, ordene por `(block, slot)` e faça o `fetch` em ordem. Heap e hash da P2 usam seis bytes por RID. Agrupar RIDs por bloco pode evitar leituras repetidas dentro do lote. A fórmula de Cárdenas estima blocos distintos, mas lotes separados podem reler páginas. É a variante "bitmap/RID sort" dos livros (SKS 15.3.2). Para `Ptr` lógico da B+, preserve a ordem do índice.
+- **`sort_ptrs=True`** (só `SECONDARY` com RID físico): dentro de
+  `reserve_work(k)`, junte até `k · (B // data.ptr_size)` ponteiros por
+  lote, ordene por `(block, slot)` e faça o `fetch` em ordem. Heap, hash
+  e B+ usam RID físico (D-P4-06). Agrupar por bloco evita releituras
+  dentro de um lote. Lotes separados podem reencontrar a mesma página.
+  É a variante de ordenação de RIDs do SKS §15.3.2.
 - Preencha `info`: `{"variant": "scan|scan-stop|primary-hash|primary-btree|secondary-hash|secondary-btree|…", "matches": n}`.
 
 ### 4.2 Fórmulas de custo (`select_eq_cost`, `select_range_cost`)
@@ -127,15 +134,20 @@ Registros esperados:
 | :--- | :--- |
 | A1 scan | `b_r` (igualdade UNIQUE: `b_r / 2` em média) |
 | A2 B+ primário, igualdade na chave UNIQUE | `h` |
-| A3 B+ primário, igualdade NOT UNIQUE | `h − 1 + ⌈n / f_r⌉` |
+| A3 B+ primário, igualdade NOT UNIQUE | `h − 1 + min(folhas do arquivo, ⌈n / f_r⌉ + 1)` com uma folha para o efeito de fronteira no custo médio |
 | Hash primário, igualdade | `1 + overflow_blocks / buckets` (UNIQUE); para NOT UNIQUE, somar `⌈n / f_r⌉ − 1` quando positivo e limitar pelo máximo de `1 + overflow_blocks` blocos em uma cadeia |
 | A4 secundário, igualdade (B+) | `h_i + (blocos da posting) + n · fetch_cost` |
 | A4 secundário, igualdade (Hash) | `1 + overflow/buckets + n · fetch_cost` |
 | A5 B+ primário, faixa | `h − 1 + ⌈n / f_r⌉` |
 | A6 secundário, faixa | `h_i − 1 + (folhas do índice na faixa) + (blocos estimados de listas de ponteiros) + n · fetch_cost` |
-| A6 com `sort_ptrs` | idem, trocando `n · fetch_cost` por `b_r · (1 − (1 − 1/b_r)^n)` (Cardenas) |
+| A6 com `sort_ptrs` | a bancada reporta o estimado convencional e mede o I/O efetivo com a ordenação habilitada (#36) |
 
-Seeks (`Cost.seeks`): scan = 1; descida de árvore = 1 por nível; cada `fetch` aleatório = 1. Preencha `Cost.formula` com o texto e os números (ex.: `"A3: h-1+ceil(n/f) = 3-1+ceil(100/25) = 6"`). O P6 joga isso direto no relatório.
+Em A4/A6, com o buffer disponível, o termo de fetch usa a aproximação
+de reuso de D-P4-07. Sem acesso ao buffer, usa um bloco por RID.
+
+Seeks (`Cost.seeks`): scan = 1, descida de árvore = 1 por nível e cada
+`fetch` aleatório = 1 antes de considerar reuso. `Cost.formula` registra
+o cálculo e os números usados no relatório.
 
 ### 4.3 Parâmetro de seletividade
 
@@ -252,7 +264,17 @@ O `lookup` cria um gerador por registro externo, e cada um faz pin/unpin. Feche-
 | Variante | Leituras (SKS 15.5) |
 | :--- | :--- |
 | block | `⌈b_ext / (M − 2)⌉ · b_int + b_ext`; seeks `2⌈b_ext / (M − 2)⌉` |
-| indexed | `b_ext + n_ext · c`, com `c` = custo de uma busca de igualdade no interno pelo caminho dele (use `select_eq_cost(..., path)` do interno, com `n` = registros por chave = `n_int / V(col, int)`) |
+| indexed | `b_ext` mais o teto dos pedidos em INDEX e DATA (D-P4-08). Sem buffer ou estatísticas físicas, `b_ext + n_ext · c`, com `c` = custo médio de uma busca de igualdade no interno |
+
+O teto de leituras do INL em cache frio usa contagens físicas de páginas e
+registros, que refletem inserções e deleções. Quando todo o conjunto de
+páginas de uma área cabe no buffer, limita-se a soma dos pedidos ao número
+de páginas. Em DATA, a verificação de capacidade inclui a entrada externa.
+No hash, o limite por busca usa a maior cadeia. Em B+ e no fetch secundário,
+o limite abrange a chave mais frequente. Uma restrição UNIQUE efetiva no
+externo permite contar cada chave uma vez. Os seeks continuam uma estimativa
+média. Veja o cartão D-P4-08 para o cálculo separando folhas, nós internos
+e páginas auxiliares.
 
 No BNL implementado, o número de lotes estimado considera também o teto
 da arquitetura em registros. Seja `L = floor((M−2) × n_ext / b_ext)`
@@ -270,14 +292,14 @@ O custo usa a **mesma** regra de escolha do externo que o operador (§6.1). Extr
 | Teste | Verifica |
 | :--- | :--- |
 | `test_select_matrix` | para HEAP, BTREE (U e NU) e HASH (U e NU) × SCAN/PRIMARY/SECONDARY × eq/faixa: resultado = filtro Python sobre os dados; combinações inválidas → `NotApplicable` |
-| `test_select_costs` | cache frio, área `DATA` grande: o medido (`io.reads`) bate com `*_cost` em ±1 bloco para A1, A2, A3, A5 e hash eq |
-| `test_sort_ptrs` | `SECONDARY` NOT UNIQUE com 50% de seletividade: com `sort_ptrs` as leituras ≤ `b_r`; sem ele, ≈ `n` |
+| `test_select_costs` | cache frio: diferença de até um bloco em A1, A2, A3, A5 e hash eq nos casos controlados. Na A5 com faixa de 50% e empates, margem de 5% para a seletividade estimada. |
+| `test_sort_ptrs` | Na faixa de 50%, leituras DATA ≤ `b_r` com `sort_ptrs`. Sem ordenação e com poucos quadros DATA, as leituras de dados se aproximam de `n`. Para A6 com 128 quadros, o teste de aproximação usa ±10% em LRU e ±15% em MRU. |
 | `test_external_sort_small_M` | `M = 3`, 50 blocos: saída ordenada, igual a `sorted()`, `passes` = fórmula; `bp.pinned() == 0` |
 | `test_external_sort_in_memory` | `b < M`: 0 gravações, nenhum temporário criado |
 | `test_external_sort_dups_nulls` | chaves repetidas e `None` (vão para o fim) |
 | `test_bnl_exact_cost` | área `DATA` = 2 frames (nada fica em cache), cache frio: `io.reads == ⌈b_r/(M−2)⌉·b_s + b_r` |
 | `test_bnl_flooding` | `DATA` = `b_s − 1` frames: LRU → misses ≈ fórmula; MRU → bem menos. Guarde os números para o relatório |
-| `test_inl` | resultado igual ao BNL; leituras ≈ `b_r + n_r·c` |
+| `test_inl` | resultado igual ao BNL, teto a frio também sob concentração e após mutações, proximidade entre estimado e medido quando o conjunto cabe |
 | `test_outer_choice` | `outer="auto"` escolhe o menor; resultado na orientação `r + s` mesmo invertido |
 | `test_memory_bound` | monkeypatch para contar o maior `len(chunk)`: nunca passa de `k·bfr` |
 

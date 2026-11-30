@@ -164,3 +164,14 @@ Sessão conduzida por Enzo (P5), a pedido de Raphael (P4).
 - Decisões tomadas por delegação, a confirmar com Raphael: D-P4-04 (fetch de um bloco), D-P4-05 (página auxiliar na igualdade secundária), D-P4-06 (`sort_ptrs` sobre B+), D-P4-07 (modelo LRU no fetch secundário) e D-P4-08 (modelo LRU entre as buscas do INL).
 - Matriz completa da bancada na base pequena com carga física e `--default-policy`: resultados conferidos com o SQLite.
 - D-P4-08 mudou duas vezes na sessão: o modelo LRU por conjunto quebrava o teto exigido pelo teste do P2; a versão com teto por área passou, e o revisor de I/O mostrou que o custo médio de busca NOT UNIQUE (que já existia) também furava o teto. Dois revisores independentes (corretude e I/O; testes) rodaram; achados em `review.md`, todas as mutações não equivalentes que eles listaram passaram a ser detectadas.
+
+## 30/11/2026 — Fechamento da P4 no PR #136 (Codex, GPT-6)
+
+> Faça tudo que depende de nós, e enfim faça um ultimo comentario em meu nome no pr para aprovarem, destacando oq esta pendente ainda de outras pessoas
+> a ideia é fechar agora tudo que depende de nós
+
+O pedido seguiu a recomendação de manter o PR, assumir as decisões
+D-P4-04 a D-P4-07 pela P4 e revisar D-P4-08. A revisão reproduziu a
+subestimativa com B+ concentrada e com estatísticas de catálogo defasadas.
+Os testes de seleção passaram a cobrir as políticas LRU e MRU, as
+fronteiras de A3/A5 e o efeito de ordenar RIDs sob pressão de memória.

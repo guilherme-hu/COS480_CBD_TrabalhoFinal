@@ -313,3 +313,49 @@ em 101 valores (`uniform(0, 10)` com uma casa), área DATA de 128 quadros.
   auxiliar com `aux = 5, distinct = 3` e `aux = 0`); `areas[DATA] = 128` e
   `M = 64` afirmados no teste físico; valores exatos no teste sem buffer. A
   revisão dos critérios da #59 vai na descrição do PR.
+
+## Revisão da P4 em 30/11/2026
+
+- **Teto do INL abaixo da leitura real com chave concentrada.** Em
+  `cbd/exec/selection.py`, `_eq_parts` usava `n/V` para dimensionar as folhas
+  e os fetches. Em B+ primária física, com 2.999 de 3.000 registros na chave
+  consultada, a estimativa de 129 blocos ficou abaixo dos 253 medidos, tanto
+  com 3 quanto com 512 quadros DATA. A junção retornou as linhas esperadas e
+  liberou os pins. **Correção prevista:** limites conservadores por grupo e
+  pelo total da junção, com regressão também nos índices secundários.
+- **Tolerância de A6 dependia da política.** Em
+  `tests/integration/test_p4_physical.py`, o cenário de 50% usava LRU. A mesma
+  faixa com MRU, escolhida pela P6 para seleções por índice, mediu 760 e
+  767 leituras contra 869,5 estimadas. **Correção prevista:** registrar o
+  modelo como aproximação e verificar as duas políticas. Na A5, preservar
+  ±1 bloco em uma faixa de cardinalidade conhecida e manter o teste com
+  empates na faixa de 50%.
+- **Estatísticas desatualizadas depois de mutações.** Os revisores do
+  fechamento reproduziram o problema usando `Table.delete` e
+  `Table.insert` sem `analyze`: 120 linhas em 10 páginas continuaram com
+  a mesma contagem, mas as 120 chaves distintas viraram uma. O limite
+  baseado no catálogo estimou 3 leituras e o INL mediu 12. A correção usa
+  as contagens físicas atuais e só limita a repetição por chave quando
+  existe uma restrição UNIQUE aplicada pela organização ou por um índice.
+- **Igualdade na B+ primária NOT UNIQUE (A3) subestimava a fronteira do
+  grupo.** O revisor mediu 4 a 5 leituras em chaves com 24 linhas em duas
+  folhas, contra 3 estimadas. A sentinela da busca pode começar na folha
+  anterior e a parada pode visitar a seguinte. O modelo médio passa a
+  contar uma folha de fronteira adicional, limitada ao total de folhas,
+  e a regressão física confere ±1 bloco.
+- **Total de nós internos da B+ depende de uma chave opcional.** O
+  revisor reproduziu 124 estimadas e 466 medidas ao expor apenas as
+  chaves do contrato. A altura limita a descida, enquanto o total de
+  páginas internas é `blocks - meta_blocks - leaf_blocks`.
+- **Nome de chave no heap não garante unicidade.** Uma especificação de
+  heap com chave e flag UNIQUE aceita duplicatas, pois a organização
+  não aplica a restrição. A revisão mediu 1.002 leituras contra 212
+  estimadas. A prova de unicidade passa a exigir hash/B+ primária ou
+  um índice secundário UNIQUE.
+
+Os revisores também confirmaram a consequência de usar um teto baseado
+em restrições reais. Em um heap externo de 1.000 linhas e sem índice
+UNIQUE, a estimativa para B+ primária interna foi 250.007 contra 257
+leituras medidas. A medição avalia a carga daquela execução. O teto
+considera as repetições permitidas pelo caminho físico. Esse trade-off
+está em D-P4-08 e no registro de estresse.
