@@ -35,7 +35,7 @@ Gerado de `docs/decisoes/`: 82 cartões, 0 provisórios. A última coluna diz em
 | D-P2-17 | Hash: overflow, skew e controle do fator de carga | decidida | Estruturas dos arquivos e dos cabeçalhos |
 | D-P2-18 | Índice hash secundário: o que cada entrada guarda e como é feito | decidida | Estruturas dos arquivos e dos cabeçalhos |
 | D-P2-19 | Prefetch: onde o heap e o hash leem blocos antecipadamente | decidida | Configurações da gerência do buffer pool |
-| D-P3-01 | Bulk loading (§3.4.4) e uso somente para leitura | decidida | Escopo da B+ e aplicabilidade da manutenção; Ordem das árvores e construção de P3 |
+| D-P3-01 | Bulk loading (§3.4.4) e uso somente para leitura | decidida | Escopo da B+ e aplicabilidade da manutenção; Campos de ordenação; Ordem das árvores e construção de P3; Demais escolhas |
 | D-P3-02 | Chave de ordenação por um único campo da tabela | decidida | Campos de ordenação |
 | D-P3-03 | Desempate interno na organização primária NOT UNIQUE | decidida | Campos de ordenação |
 | D-P3-04 | Referência física de registro na primária UNIQUE e NOT UNIQUE | decidida | Ordem das árvores e construção de P3 |

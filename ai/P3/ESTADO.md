@@ -1,4 +1,12 @@
-# Estado da parte P3 — atualizado em 29/11/2026
+# Estado da parte P3 — atualizado em 30/11/2026
+
+## 30/11/2026 — Ajustes da revisão do PR #135
+
+- Revisão P1 do head 898777a conferida; falha do índice gerado reproduzida antes da correção.
+- Executado `python -X utf8 -m bench.report`: somente a linha D-P3-01 do índice mudou, incluindo as quatro seções que efetivamente a citam. Capítulo, decisões e código preservados.
+- Testes do relatório: 19 passaram e 1 ignorado (PDF opcional). Revisão independente confirmou o índice e as citações; verificações de camadas/hash e `git diff --check` limpas.
+- Suíte ampla na branch, sem estresse: 1019 passaram, 1 ignorado e 67 desmarcados em 374,96 s (Python 3.11.9). Rodada global com estresse interrompida sem resultado final; não alegar validação completa do estresse nem do main após merge.
+- Corpo do PR atualizado para `Closes #63`. A revisão de Vivian continua registrada; novo commit não equivale a aprovação nem a merge.
 
 ## Esclarecimento do escopo estático — estado vigente
 

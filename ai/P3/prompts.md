@@ -205,3 +205,7 @@ Gabriel autorizou corrigir a integração documental de P3 com o relatório, con
 ## 29/11/2026 — Guia ativo e histórico
 
 Gabriel pediu separar o guia antigo desatualizado e padronizar o nome do guia vigente com os módulos P1/P2. Guia antigo movido sem alterar conteúdo para docs/historico/P3_arvore_bplus.md; plano vigente assume docs/implementacao/P3_arvore_bplus.md. Ajustados título, navegação e referências ativas; logs históricos/raw preservados.29 testes direcionados passaram,1 ignorado; links locais conferidos. Sem commit.
+
+## 30/11/2026 — Codex — ajustes da revisão do PR #135
+
+Gabriel autorizou corrigir as pendências apontadas por Vivian/P6 na branch de fechamento: regenerar o relatório, validar os testes e atualizar o PR para encerrar a #63. Conferir a revisão original, preservar as decisões aprovadas e informar o resultado. Não fazer merge do PR nem alterar código de colegas.
