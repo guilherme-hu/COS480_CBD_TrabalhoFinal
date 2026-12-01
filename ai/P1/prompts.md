@@ -181,3 +181,11 @@
 - **Resultado:**
   - **#137 (P6):** rodada final refeita depois do #134 e do #136. Conferido: `final.csv` com 879 medições (429 seleções, 450 joins), 877 `valid`, 2 N/A, dataset único; `compare_cost` regenerado idêntico; a regra nova do teto do INL bate com `selection.py` (`1 + max_chain`) e marca as 9 linhas descritas; suíte completa 1 135 passed, 1 skipped; `grep` limpos. Ponto baixo comentado: a regra aceita qualquer medido ≤ teto. Aprovado e mesclado (`1f5a661`).
   - **#70:** branch rebaseada no `main` novo (conflitos só em `02_opcoes_de_projeto.md` e `gerado/decisoes.md`, resolvidos e regenerados com `bench.report`); `ai/STRESS.md` §2 e D-P1-13 atualizados com a rodada de 30/11 e a nova frase de validade (só `bench/compare_cost.py` mudou depois da base `8a8666e`, fora do caminho de medição).
+
+## Prompt 16 — POST_MORTEM.md do grupo (30/11/2026)
+
+- **Ferramenta / Modelo:** Claude Code (Claude Opus 5.5)
+
+> o que falta para fechar minhas duas issues? · vamos resolver a #70 primeiro · sim (PR #138) · sim (começar a #72)
+
+- **Resultado:** `POST_MORTEM.md` na raiz, consolidado dos seis `ai/Px/post_mortem.md`, na branch `p1/72-post-mortem` (a partir da `p1/70-estresse`). Seções: code review crítico (prompts-chave e um fragmento bruto por parte, lido em `ai/Px/raw/`), defeitos por item do enunciado §7.1, tabela de defeitos com a entrada do `review.md` e o teste de regressão (os 43 testes citados conferidos por `grep` em `tests/`), refatorações, ingênuo × refatorado (de `ai/STRESS.md`), estimado × medido (de `results/compare_cost.csv`: 170 dentro da tolerância, 65 com motivo) e lições.
