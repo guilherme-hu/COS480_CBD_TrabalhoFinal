@@ -32,7 +32,11 @@ empata quando `aluno` já está em B+ pela coluna do join. As configurações co
 **secundário** em `aluno.curso` (d com `r` organizado, e) são as piores para o nested-loop
 indexado e para o sort-merge "ordered": cada registro de `aluno` é buscado num bloco
 diferente, e o custo passa de uma ordem de grandeza acima do scan. O hash join ignora o
-índice, faz o scan e fica no mínimo.
+índice, faz o scan e fica no mínimo. O nested-loop indexado também é caro em `c_hash_eq`:
+para o bucket-join, `aluno` usa o número de buckets pequeno de `curso` (D-P6-01). Cada busca
+percorre então uma cadeia de overflow longa, e o custo passa de dez vezes o do hash join, que
+lê cada lado uma vez. É o custo que a D-P6-01 aceitou: as cadeias do lado grande não servem
+para busca pontual.
 
 ![aluno $\bowtie$ inscricao (maior $\bowtie$ maior).](../../results/figs/joins_large_large.png)
 
@@ -46,8 +50,10 @@ diferente, e o custo passa de uma ordem de grandeza acima do scan. O hash join i
   passa a ser o melhor. Em c B+–B+ ele dá o menor custo da combinação inteira, e o
   nested-loop indexado fica a poucos blocos dele. As buscas chegam em ordem de chave, e as
   folhas e os níveis de cima da árvore ficam no buffer entre uma busca e a seguinte.
-- **Um lado em hash (b e d com hash; c com hash de parâmetros diferentes):** o hash join usa
-  o arquivo já particionado (prepartitioned) e ganha. Na configuração c com o mesmo número de
+- **Um lado em hash (b e d com hash):** o hash join usa o arquivo já particionado
+  (prepartitioned) e ganha. Na configuração c com hash de parâmetros diferentes (`c_hash`), os
+  buckets dos dois lados não se correspondem: o hash join volta ao GRACE e, mesmo assim, é o
+  melhor da configuração. Na configuração c com o mesmo número de
   buckets e a mesma seed nos dois lados (`c_hash_eq`, D-P6-01), o bucket-join lê cada lado
   uma vez e empata com o nested-loop indexado, logo atrás do sort-merge em c B+–B+.
 - **Índice secundário no detalhe (`d_r_*`, e):** `inscricao.dre` é NOT UNIQUE e o índice
@@ -170,11 +176,15 @@ explicação está nas colunas de hits por área da tabela da política. No noss
 ## Ocupação e manutenção (§6.1.1)
 
 A tabela de ocupação compara as cópias de manutenção antes e depois de +10% de inserções e
-−10% de remoções intercaladas (D-P6-12). O **heap** não cresce: o mapa de espaço livre manda a
-inserção para o slot liberado por uma remoção. Sobram slots livres, que só um `reorganize`
-recupera. O **hash** cresce em blocos de overflow: o registro novo tem de ir para o bucket da
-sua chave, e o espaço liberado está em outros buckets. A cadeia média aumenta e a busca por
-igualdade passa a custar um pouco mais. As **B+** aparecem só com a ocupação depois da carga em
+−10% de remoções intercaladas (D-P6-12). O **heap** praticamente não cresce (`aluno` fica com o
+mesmo número de blocos e `inscricao` ganha 1): o mapa de espaço livre manda a inserção para o
+slot liberado por uma remoção. Sobram slots livres, que só um `reorganize` recupera. No
+**hash**, o registro novo tem de ir para o bucket da sua chave, e o espaço liberado pode estar
+em outros buckets. O resultado depende da chave. Em `aluno` por `dre` (UNIQUE), as chaves se
+espalham e os buckets primários têm cerca de 20% de folga, então as inserções cabem sem
+overflow e o arquivo não cresce. Em `inscricao` por `dre` (NOT UNIQUE), as ~10 inscrições de um
+aluno vão para o mesmo bucket, os buckets mais cheios transbordam e o arquivo cresce em blocos de
+overflow. A cadeia média aumenta e a busca por igualdade passa a custar um pouco mais. As **B+** aparecem só com a ocupação depois da carga em
 massa (D-P3-01): são só leitura, e o "depois" da manutenção não existe para elas, o que é uma
 limitação declarada.
 

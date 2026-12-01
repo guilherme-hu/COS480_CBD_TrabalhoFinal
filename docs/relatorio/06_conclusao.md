@@ -14,8 +14,10 @@
    buffer e as configurações empatam. Em menor $\bowtie$ maior, o algoritmo que põe a tabela
    pequena em memória lê a grande uma vez e não precisa de índice nenhum.
 4. **A política de substituição importa onde há releitura.** No nested-loop em blocos o MRU
-   ganha, e no *flooding* ganha por larga margem. Nas buscas por índice ganha o LRU. Nos joins
-   por ordenação e por hash a política é quase indiferente.
+   ganha, e no *flooding* ganha por larga margem. No nested-loop indexado ganha o LRU, pela
+   localidade nos blocos de dados do interno, não pela raiz do índice: os nós do índice cabem
+   na área INDEX e ficam lá com qualquer política. Na seleção por índice e nos joins por
+   ordenação e por hash a política é quase indiferente.
 5. **Memória de trabalho** muda o sort-merge e o hash join em passadas e partições; o
    sort-merge é o mais sensível.
 6. **As fórmulas dos livros acertam a ordem de grandeza.** Onde erram, o motivo é conhecido:
@@ -29,7 +31,7 @@ coluna "evidência" aponta a tabela do capítulo de resultados que sustenta a es
 | Carga | Organização primária | Índices | Buffer pool | Evidência |
 | :--- | :--- | :--- | :--- | :--- |
 | Seleção pontual por chave (igualdade em campo UNIQUE) | hash pela chave | — (ou hash secundário, se a primária for por outra coluna) | qualquer política; pouca memória basta | igualdade em `dre` |
-| Faixas estreitas em campo NOT UNIQUE (~1%) | B+ pela coluna da faixa | B+ secundário serve, se a primária for por outra coluna | LRU nos índices | faixa em `cr`, 1% |
+| Faixas estreitas em campo NOT UNIQUE (~1%) | B+ pela coluna da faixa | B+ secundário serve, se a primária for por outra coluna | qualquer política (o índice cabe na área INDEX) | faixa em `cr`, 1%; política |
 | Faixas largas em campo NOT UNIQUE (~50%) | B+ pela coluna da faixa | evitar o secundário não agrupado; se usar, ordenar os ponteiros por bloco | indiferente | faixa em `cr`, 50% |
 | Join PK–FK grande (maior $\bowtie$ maior), sem organização prévia | heap | nenhum índice ajuda; não criar secundário no detalhe para o join | hash join (GRACE) com o máximo de WORK; política indiferente | config. a, fator WORK |
 | Join PK–FK grande, com liberdade de organizar | os dois em hash pela chave do join, com o mesmo N e a mesma seed (bucket-join), ou os dois em B+ pela chave (sort-merge sem ordenação) | — | política indiferente; WORK pequeno basta | `c_hash_eq`, `c_btree` |
