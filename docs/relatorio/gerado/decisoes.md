@@ -1,6 +1,6 @@
 ## Índice dos cartões de decisão
 
-Gerado de `docs/decisoes/`: 87 cartões, 0 provisórios. A última coluna diz em que item da seção anterior o cartão é justificado.
+Gerado de `docs/decisoes/`: 88 cartões, 0 provisórios. A última coluna diz em que item da seção anterior o cartão é justificado.
 
 | Cartão | Decisão | Status | Item |
 | :--- | :--- | :--- | :--- |
@@ -16,6 +16,7 @@ Gerado de `docs/decisoes/`: 87 cartões, 0 provisórios. A última coluna diz em
 | D-P1-10 | Fixação de páginas (`pin_count`), preservação de `dirty` e reserva `reserve_work` | decidida | Configurações da gerência do buffer pool |
 | D-P1-11 | Gravação forçada de páginas (*Forced Output*) | decidida | Estruturas dos arquivos e dos cabeçalhos; Configurações da gerência do buffer pool |
 | D-P1-12 | Leitura antecipada (*Prefetching*) sem vazamento de `pin`, proteção entre cursores/MRU e arquivos monotipados | decidida (revista) | Configurações da gerência do buffer pool |
+| D-P1-13 | Estresse de sistema: rodada final da bancada em vez de um teste `pytest -m stress` | decidida | Demais escolhas |
 | D-P2-01 | Marcação dos campos variáveis no registro | decidida | Descrição da base, dos campos e das chaves |
 | D-P2-02 | Campos comuns, opcionais e null bitmap | decidida | Descrição da base, dos campos e das chaves |
 | D-P2-03 | Campos multivalorados (LIST) | decidida | Descrição da base, dos campos e das chaves |

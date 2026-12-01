@@ -137,3 +137,47 @@
 - **Resultado:**
   - **Revisão:** a IA conferiu o head do PR (162 passed, 3 skipped; estresse 3 passed; `grep` limpos) e confirmou o achado de Guilherme (P2): o `except ValueError` de `_prefetch_read` escondia erro de leitura. Sem outro defeito no código.
   - **Correção:** `except ValueError` removido; teste reescrito para esperar o erro sem perder frame nem vazar pin. Registro em `review.md` 30.
+
+## Prompt 12 — Estresse integrado e `ai/STRESS.md` (#70) (29/11/2026)
+
+- **Ferramenta / Modelo:** Claude Code (Claude Opus 5.5)
+
+> pegue o estado atual do repositorio e veja o que é necessário para fazer o post mortem · essa 70 é responsabilidade minha? · sim, começar pela 70 · prefiro manter A sabendo que nao roda com stress
+
+- **Resultado:**
+  - **Levantamento:** `POST_MORTEM.md` (#72) bloqueado por #70, #62 (P2 sem `post_mortem.md`), #63 (P3 com post-mortem só na branch `p3/63-fechamento`) e #67 (P4).
+  - **Rodada:** `pytest -m stress` no `main` (`6830d68`): 67 passed, 1 skipped, em 10 min 57 s.
+  - **Decisão D-P1-13:** estresse de sistema = rodada final (`results/raw/final.csv`), opção A, por Vivian, ciente de que não roda com `-m stress`.
+  - **Arquivo:** `ai/STRESS.md` com a rodada, a rodada final e a tabela ingênuo × refatorado das seis partes.
+
+## Prompt 13 — Revisão dos PRs #134, #135 e #136 e ambiente Python 3.11 (30/11/2026)
+
+- **Ferramenta / Modelo:** Claude Code (Claude Opus 5.5)
+
+> veeja o estado atual do repositorio agora, acredito que mudou · revise esses prs entao · voce pode criar o ambiente com 3.11 · revise cada uma das prs entao · escreva os comentários e o aviso também, aprove e mergeeia o que der
+
+- **Resultado:**
+  - **Ambiente:** a `.venv` era Python 3.10 e o projeto exige 3.11 (`add_note`); recriada com Python 3.11.18 via `uv`, sem sudo. Com 3.10, um teste da P3 falhava em todas as branches.
+  - **#134 (P2):** 1 103 passed; estresse da P2 e da P4 com integração, 54 passed. Aprovado e mesclado pela integrante (`5467024`, fecha #62).
+  - **#135 (P3):** 1 teste falhando (`gerado/decisoes.md` editado à mão) e `Refs #63` em vez de `Closes`. Mudanças pedidas.
+  - **#136 (P4):** 1 103 passed. Decisões D-P4-04 a D-P4-08 tomadas pelo agente do P5 e marcadas `decidida` em vez de `provisória`; teste do INL só com limite superior. Comentado, sem aprovação, aguardando o P4.
+  - **Aviso na #70:** o #134 e o #136 tornam a rodada final desatualizada (D-P1-13); pedido ao P6 para refazê-la depois do #136.
+  - **Achado próprio:** o cartão D-P1-13 quebrou `test_report.py` (relatório gerado e capítulo 2); corrigido na `p1/70-estresse`.
+
+## Prompt 14 — Segunda revisão do PR #135 (30/11/2026)
+
+- **Ferramenta / Modelo:** Claude Code (Claude Opus 5.5)
+
+> gabriel modificou, revise o pr · pode
+
+- **Resultado:** o commit `1903ba9` regenerou o `gerado/decisoes.md` com `bench.report` e trocou o corpo para `Closes #63`. Testado sobre o merge com o `main` (`263bc26`, já com o #136): sem conflito, `test_report` 19 passed, gerador sem diferença, suíte sem estresse 1 067 passed. Aprovado e mesclado pela integrante (`8a8666e`); a #63 fechou.
+
+## Prompt 15 — Revisão do PR #137 e fechamento da #70 (30/11/2026)
+
+- **Ferramenta / Modelo:** Claude Code (Claude Opus 5.5)
+
+> veja o pr aberto do bepo7 e o que é necessário para fechar as minhas issues abertas · revisar 137 · pode aprovar e mergear · vamos resolver a #70 primeiro
+
+- **Resultado:**
+  - **#137 (P6):** rodada final refeita depois do #134 e do #136. Conferido: `final.csv` com 879 medições (429 seleções, 450 joins), 877 `valid`, 2 N/A, dataset único; `compare_cost` regenerado idêntico; a regra nova do teto do INL bate com `selection.py` (`1 + max_chain`) e marca as 9 linhas descritas; suíte completa 1 135 passed, 1 skipped; `grep` limpos. Ponto baixo comentado: a regra aceita qualquer medido ≤ teto. Aprovado e mesclado (`1f5a661`).
+  - **#70:** branch rebaseada no `main` novo (conflitos só em `02_opcoes_de_projeto.md` e `gerado/decisoes.md`, resolvidos e regenerados com `bench.report`); `ai/STRESS.md` §2 e D-P1-13 atualizados com a rodada de 30/11 e a nova frase de validade (só `bench/compare_cost.py` mudou depois da base `8a8666e`, fora do caminho de medição).
