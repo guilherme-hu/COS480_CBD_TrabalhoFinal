@@ -1,7 +1,7 @@
 # Resultados
 
 Todos os números deste capítulo saem da rodada final em escala 1 (D-P6-17): 237
-experimentos e 891 medições, das quais 235 linhas são válidas contra o SQLite. As 2 restantes
+experimentos e 879 medições, das quais 235 linhas são válidas contra o SQLite. As 2 restantes
 são `N/A`, a faixa em hash primário, que o hash não suporta. As tabelas da seção "Tabelas de
 resultados" são geradas de `results/summary.csv` por `bench/report.py`, e as figuras, por
 `bench/plots.py`. Nenhum número é digitado à mão; o texto só comenta o que as tabelas mostram.
@@ -82,9 +82,9 @@ caro: `aluno` como construtor não cabe em memória e força o particionamento.
   (um bloco por registro, com repetição). Ordenar os ponteiros por bloco (`sort_ptrs`) traz o
   custo para perto do scan: cada bloco é lido uma vez. A B+ primária lê metade das folhas e é
   o melhor caminho. No secundário sobre a B+ primária (`c_secondary_on_btree_*`), o ponteiro é
-  lógico (chave, seq). Cada registro desce a árvore, e ordenar os ponteiros não se aplica
-  (arquitetura §5, `selection._can_sort_ptrs`): as duas linhas são iguais. A faixa em hash
-  primário é `N/A`.
+  o RID físico (bloco, slot) da folha (D-P3-04), como no heap e no hash. Por isso ordenar os
+  ponteiros também vale ali (D-P4-06) e tem o mesmo efeito: perto do scan, em vez de dezenas
+  de milhares de blocos. A faixa em hash primário é `N/A`.
 
 ## Fatores de um de cada vez
 
@@ -187,6 +187,11 @@ tolerância (10% ou 1 bloco), e todas as que ficam fora têm motivo. Os motivos 
   ser útil. No nested-loop indexado, a raiz e o nível interno da B+ ficam no buffer entre as
   buscas (os hits estão em INDEX), e cada busca lê só a folha. Por isso o medido fica bem abaixo
   do estimado.
+- **Teto do nested-loop indexado (D-P4-08):** com o interno em hash, a estimativa cobra cada
+  busca pela cadeia de overflow **mais longa** do arquivo, que é um limite superior. O medido
+  segue a cadeia média. Ex.: em `curso` $\bowtie$ `aluno` com `aluno` em hash por `curso`,
+  o teto é 2 + 50 × 206 = 10 302 blocos, e o medido é 1 694 (a cadeia média, 34 blocos, daria
+  1 702).
 - **Posição do registro:** a igualdade UNIQUE pelo scan para no registro achado; a fórmula dá a
   média b/2, e a média das 20 consultas fica dentro da tolerância.
 - **Distribuição não uniforme:** a estimativa da faixa supõe `cr` uniforme entre min e max, e a

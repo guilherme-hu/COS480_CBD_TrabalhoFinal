@@ -170,3 +170,28 @@ def test_unique_equality_by_scan_depends_on_the_record_position():
             row('eq_index', 9, 3, kind='select', sel_type='eq_unique', path='SECONDARY')]
     lines, unexplained = by_id(rows)
     assert 'posição do registro' in lines['eq_scan']['reason'] and unexplained == ['eq_index']
+
+
+# ---------------------------------------------------------- refazer a rodada após o #136 (#70)
+
+def test_hash_inner_ceiling_of_the_indexed_nested_loop():
+    # D-P4-08: o INL cobra cada busca no hash pela cadeia mais longa (teto). Linha real da nova
+    # rodada: curso ⋈ aluno com aluno em hash por curso, 2 + 50 × 206 = 10 302 estimadas contra
+    # 1 694 lidas (a cadeia média, 34, dá 1 702). Zero hits: só a regra do teto explica.
+    inl = dict(algorithm='nl_join', variant='indexed', r_org='HEAP', s_org='HASH',
+               info_json=json.dumps({'outer': 'r'}))
+    rows = [
+        row('teto', 1694, 10302, **inl),
+        # O teto passou do medido para baixo: não é o motivo, fica pendente.
+        row('acima', 12000, 10302, **inl),
+        # Interno em B+ (r externo, s em BTREE): a regra não vale.
+        row('btree', 1694, 10302, **{**inl, 's_org': 'BTREE'}),
+        # Externo s: o interno é r, que é heap; s em hash não importa.
+        row('outro_lado', 1694, 10302, **{**inl, 'info_json': json.dumps({'outer': 's'})}),
+        # Interno em hash com N e seed iguais aos do outro lado (c_hash_eq) também é hash.
+        row('hash_eq', 27832, 32253, **{**inl, 'r_org': 'HASH_EQ', 's_org': 'HASH_EQ'}),
+    ]
+    lines, unexplained = by_id(rows)
+    assert 'cadeia mais longa' in lines['teto']['reason']
+    assert 'cadeia mais longa' in lines['hash_eq']['reason']
+    assert set(unexplained) == {'acima', 'btree', 'outro_lado'}
