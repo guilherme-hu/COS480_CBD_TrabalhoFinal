@@ -1,4 +1,4 @@
-# Estado da parte P1 — atualizado em 23/11
+# Estado da parte P1 — atualizado em 29/11
 
 ## Pronto (com teste que prova)
 
@@ -58,7 +58,7 @@
 - Merge do #96 e do #97, e depois conferir `python -m pytest -q` e os `grep` do AGENTS §2 **no `main`** (último critério da #45).
 - Decisão H: como expor `fm.allocate` (H0, H1 ou H2; o agente recomenda H0). Ainda não foi discutida com a integrante.
 - Correções simples E, F, G, I e J, levantadas pelos revisores de 22/11. Não foram feitas; cada uma precisa de um teste que falha antes.
-- #70: estresse integrado das camadas, depois das entregas de P2 a P5.
+- #70: `ai/STRESS.md` na branch `p1/70-estresse`, atualizado em 30/11 com a rodada final refeita (#137, `1f5a661`: 879 medições, 877 `valid`, 2 N/A). Estresse de sistema = rodada final (D-P1-13). Falta: PR com `Closes #70`.
 - #72: consolidar o `POST_MORTEM.md` da raiz com os post-mortems de todas as partes.
 - Mensagem ao grupo sobre o `seq_scan` (P3, P4, P5, P6): texto pronto, envio pela integrante.
 
