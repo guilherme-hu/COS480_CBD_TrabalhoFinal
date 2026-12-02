@@ -1,0 +1,67 @@
+%% Protótipo C: deck de projeto, sem cara acadêmica. Off-white, Fira Sans,
+%% títulos grandes, muito espaço livre, uma cor por camada (\camada{n}).
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{beamerthemeProjeto}[2026/11/29 Projeto]
+\RequirePackage[sfdefault, light, lining]{FiraSans}
+\RequirePackage[lining]{FiraMono}
+\RequirePackage{tikz}
+
+\definecolor{papel}{HTML}{F7F6F2}
+\definecolor{tinta}{HTML}{1B1B1F}
+\definecolor{texto}{HTML}{2D2D33}
+\definecolor{cinza}{HTML}{75757D}
+\definecolor{linha}{HTML}{DEDCD5}
+\definecolor{acento}{HTML}{2E5BD6}
+\definecolor{acentoclaro}{HTML}{E3E9F8}
+\definecolor{destaque}{HTML}{C2362B}
+%% cor por camada (1 bancada, 2 monitor, 3 armazenamento, 4 arquivos e buffer)
+\definecolor{cam1}{HTML}{7A4FB5}
+\definecolor{cam2}{HTML}{C9582A}
+\definecolor{cam3}{HTML}{2E5BD6}
+\definecolor{cam4}{HTML}{23845B}
+\colorlet{camadacor}{acento}
+\newcommand{\camada}[1]{\colorlet{camadacor}{cam#1}}
+
+\usefonttheme{professionalfonts}
+\setbeamertemplate{navigation symbols}{}
+\setbeamercolor{normal text}{fg=texto, bg=papel}
+\setbeamercolor{background canvas}{bg=papel}
+\setbeamercolor{structure}{fg=tinta}
+\setbeamertemplate{blocks}[default]
+\setbeamerfont{block title}{size=\small, series=\bfseries}
+\setbeamertemplate{block begin}{%
+  \par\vskip2pt{\usebeamerfont{block title}\color{tinta}\insertblocktitle\par}\vskip3pt\color{texto}}
+\setbeamertemplate{block end}{\par\vskip4pt}
+
+\setbeamertemplate{itemize item}{\color{camadacor}\raisebox{0.2ex}{\rule{0.36em}{0.36em}}}
+\setbeamertemplate{itemize subitem}{\color{cinza}$\rightarrow$}
+\setlength{\leftmargini}{1em}
+
+\setbeamerfont{frametitle}{size=\LARGE, series=\mdseries}
+\setbeamerfont{framesubtitle}{size=\normalsize}
+\setbeamertemplate{frametitle}{%
+  \vspace*{0.35cm}%
+  \begin{beamercolorbox}[wd=\paperwidth, leftskip=0.9cm, rightskip=0.9cm]{}%
+    {\color{camadacor}\rule{1.2cm}{2.5pt}}\par\vspace{6pt}%
+    {\usebeamerfont{frametitle}\color{tinta}\hyphenpenalty=10000\insertframetitle\par}%
+    \ifx\insertframesubtitle\@empty\else
+      \vspace{3pt}{\usebeamerfont{framesubtitle}\color{cinza}\insertframesubtitle\par}\fi
+  \end{beamercolorbox}\vspace{0.12cm}}
+\setbeamersize{text margin left=0.9cm, text margin right=0.9cm}
+
+\setbeamertemplate{footline}{%
+  \hfill{\scriptsize\color{cinza}\insertframenumber}\hspace*{0.9cm}\vspace*{0.4cm}}
+
+\newcommand{\evento}[1]{\def\insertevento{#1}}\evento{}
+\setbeamertemplate{title page}{%
+  \vspace*{0.9cm}
+  {\small\color{cinza}\insertevento\par}
+  \vspace{0.4cm}
+  {\fontsize{30}{34}\selectfont\color{tinta}\inserttitle\par}
+  \vspace{0.35cm}
+  {\Large\color{cinza}\insertsubtitle\par}
+  \vspace{0.7cm}
+  {\footnotesize\color{texto}\insertauthor\par}
+  \vfill}
+\providecommand{\capa}{\begin{frame}[plain]\titlepage\end{frame}}
+\endinput

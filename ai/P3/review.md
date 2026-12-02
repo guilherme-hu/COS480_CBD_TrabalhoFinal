@@ -172,3 +172,23 @@ de testes. Documento continua sujeito à revisão de Gabriel e integração fina
 - **Resultado:** índice regenerado pelo comando oficial; apenas D-P3-01 mudou no artefato. Testes de relatório: 19 passaram/1 ignorado. Revisor independente confirmou as quatro citações e o resultado do gerador, sem defeito material. Testes e conteúdo-fonte preservados.
 - **Limite da rodada ampla:** `python -X utf8 -m pytest -q` foi iniciado e interrompido durante o estresse global (inclui cenários P2 de 100 mil operações), sem resultado final. Não declarar a suíte completa aprovada; a validação ampla prossegue com `-m "not stress"`. Nenhum teste ou parâmetro de estresse foi alterado.
 - **Validação ampla concluída (Python 3.11.9):** `python -X utf8 -m pytest -q -m "not stress"`: 1019 passaram, 1 ignorado e 67 desmarcados em 374,96 s. Rodada na branch do PR, não no main após merge.
+
+## 01/12/2026 — Revisão visual dos resultados P2/P3
+
+- Fonte aprovada: branch `p2/apresentacao-v0` sincronizada com o remoto em b4d6588, sem alterações locais anteriores. Os dois gráficos referidos como primeiro slide de resultados são de ocupação/manutenção, não de joins.
+- Acrescentados valores medidos em DRE/CR e componentes coloridos na ocupação; manutenção com rótulos escuros. Valores conferidos contra `results/summary.csv` e `results/occupancy.csv`, preservando medidas e estimativas.
+- Primeira renderização revelou texto lateral de CR excedendo a altura. Redação encurtada sem retirar os três conceitos aprovados; compilação final sem Overfull e revisão visual independente sem cortes ou sobreposições.
+- Compilação local com Tectonic/XeTeX exigiu retirar fontenc/inputenc somente na cópia temporária, para manter IBM Plex. A fonte versionada continua no fluxo pdflatex original. As outras 35 páginas do PDF original foram preservadas na entrega, além das três páginas revisadas.
+- PDFs sincronizados na raiz e na pasta do deck; PPTX original atualizado nas imagens e na ordem, preservando as notas ligadas a cada slide. Pacote ZIP/XML conferido; 38 slides. Nenhum arquivo raw, resultado experimental ou código de cbd/ alterado.
+- `tests/test_report.py`: 19 passaram, 1 ignorado (PDF opcional). Validação específica de ordem DRE/CR/ocupação/joins, cópias PDF idênticas e texto das outras 35 páginas preservado; `git diff --check` limpo. Sem rodada da suíte global para esta edição de slides.
+
+## 01/12/2026 — Revisão dos seis slides de decisões
+
+- Alterações conferidas contra o snapshot local anterior desta rodada: somente slides5/8/14/17/18/21. Nota do17 atualizada para distinguir seq (ID de desempate) do RID físico, evitando a antiga nota sobre fan-out que já não acompanha os tópicos.
+- Primeira renderização do17 deixou o último tópico perto do rodapé (Overfull de12,15pt). Compactado o intervalo vertical entre o interno e as folhas do desenho, mantendo o texto completo e o tamanho da fonte. Compilação final sem Overfull; seis páginas inspecionadas.
+- Revisão independente textual não encontrou divergência com o pedido ou com D01/03/04/05/06/07/08/11/12. PDFs e PPTX sincronizados, 38 slides, com as outras32páginas e as melhorias anteriores dos resultados preservadas. ZIP/XML e partes intocadas do PPTX conferidos; nota do17 acompanha o texto novo.
+- Sem alterações no código da B+, resultados, raw ou critérios experimentais; sem testes globais nesta edição de texto/layout. `git diff --check` limpo.
+
+## 01/12/2026 — Encaixe da frase de memória no slide18
+
+Texto novo conferido integralmente no PDF. A linha adicional gerou Overfull de1,89pt na primeira compilação; reduzido apenas o espaço antes dos tópicos de4pt para1pt. Compilação final sem Overfull, slide inspecionado sem corte, PDFs/PPTX sincronizados; demais37páginas preservadas.

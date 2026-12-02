@@ -1,0 +1,67 @@
+%% Protótipo A: ficha técnica (datasheet / RFC). Branco, tinta quase preta, um azul.
+%% IBM Plex Sans no texto, Plex Mono em bytes, offsets e nomes de código.
+\NeedsTeXFormat{LaTeX2e}
+\ProvidesPackage{beamerthemeFicha}[2026/11/29 Ficha]
+\RequirePackage[sfdefault, light]{plex-sans}
+\RequirePackage{plex-mono}
+\RequirePackage{tikz}
+
+\definecolor{tinta}{HTML}{14181F}
+\definecolor{texto}{HTML}{2A2F38}
+\definecolor{acento}{HTML}{1F5FBF}
+\definecolor{acentoclaro}{HTML}{E6EEF9}
+\definecolor{cinza}{HTML}{6A717C}
+\definecolor{linha}{HTML}{D9DDE3}
+\definecolor{papel}{HTML}{FFFFFF}
+\definecolor{destaque}{HTML}{C2362B}
+
+\usefonttheme{professionalfonts}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{blocks}[default]
+\setbeamercolor{normal text}{fg=texto, bg=papel}
+\setbeamercolor{structure}{fg=tinta}
+\setbeamercolor{block title}{fg=tinta, bg=}
+\setbeamercolor{block body}{fg=texto, bg=}
+\setbeamerfont{block title}{size=\small, series=\bfseries}
+\setbeamertemplate{block begin}{%
+  \par\vskip2pt{\usebeamerfont{block title}\color{tinta}\insertblocktitle\par}
+  \vskip1pt{\color{tinta}\rule{\linewidth}{0.6pt}}\par\vskip3pt\usebeamercolor[fg]{block body}}
+\setbeamertemplate{block end}{\par\vskip4pt}
+
+\setbeamertemplate{itemize item}{\color{acento}\raisebox{0.2ex}{\rule{0.38em}{0.38em}}}
+\setbeamertemplate{itemize subitem}{\color{cinza}$\rightarrow$}
+\setlength{\leftmargini}{1.1em}
+
+\setbeamerfont{frametitle}{size=\Large, series=\bfseries}
+\setbeamerfont{framesubtitle}{size=\footnotesize, family=\ttfamily, series=\mdseries}
+\setbeamertemplate{frametitle}{%
+  \vspace*{0.65cm}%
+  \begin{beamercolorbox}[wd=\paperwidth, leftskip=0.75cm, rightskip=0.75cm]{}%
+    {\usebeamerfont{frametitle}\color{tinta}\insertframetitle\par}%
+    \ifx\insertframesubtitle\@empty\else
+      \vspace{3pt}{\usebeamerfont{framesubtitle}\color{acento}\insertframesubtitle\par}\fi
+    \nointerlineskip\vskip5pt{\color{tinta}\rule{\dimexpr\paperwidth-1.5cm\relax}{0.8pt}}\par%
+  \end{beamercolorbox}\vspace{0.25cm}}
+\setbeamersize{text margin left=0.75cm, text margin right=0.75cm}
+
+\setbeamertemplate{footline}{%
+  \hfill{\ttfamily\scriptsize\color{cinza}\insertframenumber}\hspace*{0.75cm}\vspace*{0.35cm}}
+
+\newcommand{\evento}[1]{\def\insertevento{#1}}\evento{}
+\setbeamertemplate{title page}{%
+  \vspace*{0.5cm}
+  {\ttfamily\scriptsize\color{acento}\insertevento\par}
+  \vspace{0.3cm}
+  {\fontsize{20}{24}\selectfont\bfseries\color{tinta}\inserttitle\par}
+  \vspace{0.2cm}
+  {\normalsize\color{texto}\insertsubtitle\par}
+  \vspace{0.3cm}{\color{tinta}\rule{\linewidth}{0.8pt}}\par\vspace{0.3cm}
+  %% autor como rótulo no mesmo estilo do evento, colado à tabela (titlegraphic)
+  {\ttfamily\scriptsize\color{acento}\insertauthor\par}
+  \vspace{0.12cm}\inserttitlegraphic\par}
+
+\newcommand{\obrigado}{\begin{frame}[plain,c]\centering
+  {\fontsize{30}{34}\selectfont\bfseries\color{tinta}Obrigado}\end{frame}}
+\providecommand{\capa}{\begin{frame}[plain]\titlepage\end{frame}}
+\colorlet{camadacor}{acento}\newcommand{\camada}[1]{}
+\endinput

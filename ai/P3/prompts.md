@@ -209,3 +209,19 @@ Gabriel pediu separar o guia antigo desatualizado e padronizar o nome do guia vi
 ## 30/11/2026 — Codex — ajustes da revisão do PR #135
 
 Gabriel autorizou corrigir as pendências apontadas por Vivian/P6 na branch de fechamento: regenerar o relatório, validar os testes e atualizar o PR para encerrar a #63. Conferir a revisão original, preservar as decisões aprovadas e informar o resultado. Não fazer merge do PR nem alterar código de colegas.
+
+## 01/12/2026 — Codex — revisão visual dos resultados P2/P3
+
+Gabriel aprovou aplicar na branch atual a ordem DRE, CR e depois o slide de ocupação (os dois gráficos inicialmente chamados de joins na conversa), seguido pelos joins. Mostrar valores medidos em DRE/CR, componentes coloridos na ocupação e valores escuros na manutenção, sem acrescentar números de estimativas. Trocar a leitura lateral de CR pelos três pontos aprovados: registros completos ordenados nas folhas primárias, releituras na secundária de 50%, recuperação agrupada por bloco ao ordenar RIDs. Preservar dados, template e código do SGBD; gerar PDF para revisão. Sem commit/push solicitado.
+
+## 01/12/2026 — Codex — ajustes textuais e visuais dos slides 5/8/14/17/18/21
+
+Gabriel pediu listar e aplicar na branch atual as sugestões de P2: afastar a tabela do diagrama no slide5, colocar os identificadores de caminho do slide8 e de camada do slide21 entre parênteses e reduzir o título do slide14 a Registro. Forneceu os títulos, subtítulos e quatro tópicos completos dos slides17/18, para substituir o texto anterior. Preservar as mudanças de resultados feitas anteriormente. Sem commit/push solicitado.
+
+## 01/12/2026 — Última redação do slide18
+
+Gabriel pediu substituir o tópico Pais por: Memória na construção: reler nós prontos para formar os pais, com até duas páginas fixadas por vez. Confirmou que enviará o PDF diretamente e que não é para fazer merge. Redação aplicada integralmente, espaçamento local ajustado para caber, PDF/PPTX sincronizados e outras37páginas preservadas. Sem commit/push/merge.
+
+## 01/12/2026 — Publicação final dos slides autorizada
+
+Gabriel aprovou as alterações e autorizou fazer commit, push, atualizar a descrição do PR da apresentação, retirar o rascunho e fazer merge. Esta autorização substitui a instrução anterior de deixar somente arquivos locais. Não encerrar a #73 sem evidência do ensaio cronometrado do grupo.

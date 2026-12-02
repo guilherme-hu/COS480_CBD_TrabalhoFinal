@@ -1,5 +1,22 @@
 # Estado da parte P3 — atualizado em 30/11/2026
 
+## 01/12/2026 — Publicação final dos slides autorizada
+
+- Gabriel aprovou a versão local e autorizou commit/push, atualização do PR117, saída de rascunho e merge.
+- Versão final: 38 slides; melhorias de gráficos/textos e ajustes5/8/14/17/18/21; frase final de memória conferida. PDFs idênticos e pacote PPTX/XML validado, com notas preservadas.
+- Sem mudanças em cbd/, resultados experimentais ou decisões técnicas. Revisões independentes e inspeção visual concluídas nas etapas anteriores.
+- A #73 inclui ensaio completo cronometrado, ainda não demonstrado nesta conversa. O PR será vinculado com Refs #73, sem fechamento automático.
+
+
+## 01/12/2026 — Slides P2/P3 revisados, aguardando Gabriel
+
+- Branch atual `p2/apresentacao-v0`, conferida com o remoto antes da edição. Sem commit/push nesta etapa.
+- Slides 24/25/26: DRE, CR e ocupação/manutenção, nesta ordem; joins seguem depois. Valores medidos nos gráficos; componentes coloridos na ocupação e valores escuros na manutenção. Estimativas sem novos rótulos numéricos.
+- Texto CR aprovado explica registros nas folhas primárias por CR, releituras do secundário a 50% e recuperação por bloco. Sem quarto ponto novo.
+- `apresentacao.pdf`, `docs/apresentacao/main.pdf` e PPTX sincronizados, 38 slides e notas preservadas. Demais 35 páginas preservadas. Revisão independente de números/layout sem defeitos concretos; testes do relatório 19 passaram/1 ignorado.
+- Lista de alterações e prévias locais fora do repositório em `../revisao_slides_20261201/`. Falta Gabriel avaliar o resultado visual. Nenhuma mudança na B+ nem nos resultados da bancada.
+
+
 ## 30/11/2026 — Ajustes da revisão do PR #135
 
 - Revisão P1 do head 898777a conferida; falha do índice gerado reproduzida antes da correção.
@@ -294,3 +311,9 @@
 - Guia ativo padronizado em docs/implementacao/P3_arvore_bplus.md, anteriormente P3_PLANO_ATUAL.md. Conteúdo vigente preservado, com título/navegação ajustados.
 - Guia antigo movido integralmente para docs/historico/P3_arvore_bplus.md; conteúdo byte a byte preservado na movimentação, inclusive aviso de superação. Links relativos para decisões continuam válidos pela mesma profundidade.
 - Referências ativas em decisões/código atualizadas. Menções históricas nos prompts e snapshots raw permanecem com os nomes originais. Não modificar raw para acompanhar renomeações.
+
+## 01/12/2026 — Complemento visual/textual dos slides
+
+- Slides5/8/14/17/18/21 ajustados conforme a lista aprovada por Gabriel/P2; demais32páginas preservadas, incluindo resultados revistos anteriormente.
+- Slide17 usa o texto fornecido e desenho mais compacto; slide18 mantém os quatro tópicos fornecidos, incluindo releitura de filhos e limite de duas páginas fixadas por P3. Nenhuma nova decisão técnica.
+- PDFs e PPTX locais sincronizados para revisão de Gabriel. Sem commit/push.
