@@ -10,5 +10,4 @@ __pycache__/
 .venv/
 *.egg-info/
 docs/relatorio/*.pdf
-# o PDF final do relatório é entrega (#26); a capa avulsa continua fora
-!docs/relatorio/relatorio.pdf
+# o PDF final do relatório (entrega, #26) fica na raiz: relatorio.pdf; a capa avulsa continua fora

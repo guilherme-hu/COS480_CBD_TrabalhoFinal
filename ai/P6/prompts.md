@@ -415,3 +415,11 @@ Ferramenta: Claude Code, modelo Claude Opus 5.5.
     mudaram (D-P4-06: ordenar os RIDs passou a valer na B+); estimativas: 44 linhas (#136).
     O `compare_cost` deixou 7 pendências no INL com interno em hash (teto da D-P4-08 pela
     cadeia mais longa); conferidas nos números antes de virar regra, com teste.
+
+19. Pedidos do usuário (01/12), Claude Code (Opus 5.5): "o realtorio final esta condizente com esses
+    dados (de pull na main)" e "corrige todos os pontos e abre um PR".
+
+    Resultado: dados e partes geradas coerentes; 5 problemas no texto escrito à mão (conclusão
+    sobre LRU nos índices, `c_hash` como prepartitioned, ocupação generalizada, INL em
+    `c_hash_eq` sem comentário, PDF sem a D-P1-13). Registrados em `review.md` e corrigidos na
+    branch `p6/26-relatorio-coerencia`.

@@ -4,7 +4,7 @@ Fonte em Markdown, montada em PDF pelo pandoc (motor `tectonic` ou `xelatex`).
 
 ```sh
 python -m bench.report          # regenera gerado/ (capa, tabelas da base, matriz)
-python -m bench.report --pdf    # e monta relatorio.pdf nesta pasta
+python -m bench.report --pdf    # e monta relatorio.pdf na raiz do repositório
 python -m bench.report --capa   # só a folha de rosto (capa.pdf), para os demais integrantes postarem (§7.3)
 ```
 
@@ -18,5 +18,5 @@ python -m bench.report --capa   # só a folha de rosto (capa.pdf), para os demai
   `results/summary.csv`, `results/policy/choice.csv`, `results/occupancy.csv` e
   `bench.compare_cost`; as figuras de `results/figs/` saem de `python -m bench.plots`.
 - Use `$\bowtie$` para o símbolo de junção (a fonte padrão não tem o caractere ⋈).
-- `relatorio.pdf` é versionado (entrega, #26). Gere de novo com `--pdf` sempre que um capítulo ou
+- `relatorio.pdf` (na raiz do repositório) é versionado (entrega, #26). Gere de novo com `--pdf` sempre que um capítulo ou
   um resultado mudar. `unicode.tex` mapeia ≤, ≥, ≈, ⋈ e →, que a fonte padrão não tem.

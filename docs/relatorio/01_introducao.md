@@ -33,4 +33,13 @@ trabalho. O capítulo 4 descreve a metodologia de medição. O capítulo 5 traz 
 resultados, sempre com o medido ao lado do estimado, e o capítulo 6, a análise e
 as recomendações de configuração física.
 
-> **A preencher (#26):** resumo das conclusões, depois da rodada final.
+**Resumo das conclusões.** No join maior $\bowtie$ maior, o que mais pesa é a organização
+primária pela chave do join. Com os dois lados em B+ pela chave, o sort-merge não ordena
+nada e dá o menor custo medido. Com os dois em hash de mesmo N e seed, o bucket-join lê
+cada lado uma vez. Sem organização, ganha o hash join (GRACE). Um índice secundário não
+agrupado no detalhe grande é armadilha: um acesso aleatório por registro custa centenas de
+milhares de blocos, muito acima do scan. Em menor $\bowtie$ menor e menor $\bowtie$ maior, pôr
+a tabela pequena em memória basta, e a organização quase não importa. Nas seleções, o hash
+primário resolve a igualdade em 1 bloco e a B+ primária é o melhor caminho para as faixas.
+A política de substituição só pesa onde há releitura (o nested-loop). As fórmulas dos livros
+acertam a maioria das linhas, e toda diferença fora da tolerância tem motivo identificado.

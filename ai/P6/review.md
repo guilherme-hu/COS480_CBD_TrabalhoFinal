@@ -691,3 +691,77 @@ As três foram corrigidas antes do PR.
   localidade temporal nos blocos de dados do interno. Nenhum número mudou.
 - **Também no PR:** duas cópias duplicadas (`docs/decisoes/P4 2.md`, `docs/estudo/P4 2.md`)
   tinham entrado no commit e foram removidas.
+
+## Conferência do relatório contra a rodada final de 30/11 — 01/12
+
+O integrante pediu para conferir se o relatório está condizente com os dados. Os CSVs derivados
+(`summary.csv`, `compare_cost.csv`), as partes geradas e as figuras saem da rodada sem diferença.
+O texto escrito à mão tinha os problemas abaixo, todos do agente, achados cruzando cada frase com
+`results/summary.csv`, `results/policy/choice.csv` e `results/occupancy.csv`.
+
+### Conclusão dizia que "nas buscas por índice ganha o LRU" (médio, erro do agente)
+- **Onde:** `docs/relatorio/06_conclusao.md`, item 4, e a recomendação "LRU nos índices" para
+  faixas de ~1%.
+- **Errado:** na seleção por índice a regra escolheu MRU (25 304 × 25 779 leituras somadas), com
+  hits em INDEX iguais nas duas políticas (562). O LRU só ganha no nested-loop indexado, e pelos
+  blocos de dados do interno (1 561 × 172 hits em DATA), como o próprio capítulo 5 diz desde a
+  revisão do PR #133. A conclusão ficou com o argumento antigo.
+- **Correção:** item 4 e recomendação reescritos; nenhum número muda.
+
+### `c_hash` descrito como prepartitioned (baixo, erro do agente)
+- **Onde:** `docs/relatorio/05_resultados.md`, maior ⋈ maior, item "Um lado em hash".
+- **Errado:** o texto punha "c com hash de parâmetros diferentes" junto dos casos em que o hash
+  join usa o arquivo já particionado. Em `join.large_large.c_hash.hash_join` a variante medida é
+  `grace` (16 734): com N ou seed diferentes os buckets não se correspondem. Ele ainda ganha
+  (sort-merge 26 767, INL 52 549).
+- **Correção:** `c_hash` separado em frase própria.
+
+### Ocupação generalizada a partir de um caso (baixo, erro do agente)
+- **Onde:** `docs/relatorio/05_resultados.md`, "Ocupação e manutenção".
+- **Errado:** "o heap não cresce" (o de `inscricao` foi de 3 451 para 3 452 blocos) e "o hash
+  cresce em blocos de overflow" (só o de `inscricao`, 39 → 96 blocos de overflow; o de `aluno`
+  por `dre` ficou em 2 085 blocos e 0 de overflow).
+- **Correção:** texto diz o que acontece em cada tabela e por quê (chave UNIQUE com folga de
+  ~20% nos buckets × chave NOT UNIQUE, com as ~10 inscrições de um aluno no mesmo bucket).
+  O mesmo erro estava em `docs/estudo/P6.md` (que ainda dizia `inscricao` "em 3 451" depois da
+  manutenção) e foi corrigido lá.
+
+### INL em `c_hash_eq` (menor ⋈ maior) sem comentário (baixo, omissão)
+- **Onde:** `docs/relatorio/05_resultados.md`, menor ⋈ maior.
+- **Faltava:** o nested-loop indexado lê 27 832 blocos, 16× o hash join (1 668). É o custo que a
+  D-P6-01 aceitou (o lado grande fica com o N pequeno de `curso` e cadeias longas, que não servem
+  para busca pontual), mas o texto não o mostrava.
+- **Correção:** frase nova citando a D-P6-01.
+
+### PDF atrás das fontes (baixo)
+- **Errado:** `relatorio.pdf` foi gerado no `94193d6`; o #138 acrescentou depois a linha da
+  D-P1-13 ao capítulo 2 e ao índice de cartões.
+- **Correção:** PDF regenerado com `python -m bench.report --pdf`.
+
+### Revisão do PR #140 (P2): "o índice cabe inteiro na área INDEX" (baixo, erro do agente)
+- **Onde:** `docs/relatorio/05_resultados.md` (seleção por índice), cartão D-P6-15 em
+  `docs/decisoes/P6.md`, `docs/estudo/P6.md` e a evidência da linha de faixas ~1% em
+  `docs/relatorio/06_conclusao.md`.
+- **Errado:** na seleção por faixa de 50% o índice secundário em `cr` tem 66 leituras em INDEX
+  com as duas políticas (`results/policy/summary.csv`), mais que as 64 páginas da área: não cabe
+  inteiro. Os hits empatam porque a árvore é descida uma vez e as folhas e listas de RIDs são
+  lidas em ordem, sem volta. No INL a frase valia (13 leituras em INDEX). A conclusão citava a
+  tabela de política como evidência da faixa de 1%, mas a política foi medida só com 50%.
+- **Como foi achado:** revisão do PR #140 pelo P2, cruzando `bp.INDEX.misses` com `area_index`.
+- **Correção:** o motivo do empate reescrito nos três textos; a linha de 1% passa a citar só a
+  faixa de 1% (4 blocos de índice lidos). Nenhum número muda.
+
+### Revisão do PR #140 (P2), segunda rodada: sobras do texto (baixo)
+- **Como foi achado:** releitura do relatório inteiro pelo P2 contra `gerado/resultados.md` da
+  rodada final.
+- **Introdução:** ainda tinha o aviso "A preencher (#26): resumo das conclusões". Trocado pelo
+  resumo das conclusões.
+- **Conclusão, item 6:** "as fórmulas acertam a ordem de grandeza" é falso para o nested-loop
+  indexado: `join.small_large.b_r_btree.nl_join` mede 1 667 contra 101 665 estimados (a B+ de
+  `curso` fica no buffer). Agora diz "a maioria das linhas" (170 de 235), lista o teto do INL
+  (D-P4-08) e a posição do registro entre os motivos e dá o caso extremo.
+- **Resultados, maior ⋈ maior:** o parêntese "b e d com o detalhe em B+" deixava de fora o
+  `b_r_btree`, em que o sort-merge também vence (12 005).
+- **Recomendações:** o B+–B+ (5 598, menor custo da combinação) vinha depois do bucket-join
+  (6 241). Ordem invertida.
+- **Entrega:** `relatorio.pdf` passa a ser gerado na raiz do repositório, onde o professor abre.
