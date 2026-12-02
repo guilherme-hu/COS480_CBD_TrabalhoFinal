@@ -653,7 +653,8 @@
   {join_small_large.pdf}{\texttt{results/summary.csv}; r = curso, s = aluno; eixo log.}
   {\item Curso em memória: nested-loop e hash leem aluno uma vez
    \item Sort-merge perde quando precisa ordenar aluno
-   \item Índice secundário em aluno.curso: uma ordem de grandeza acima}
+   \item Índice secundário em aluno.curso: uma ordem de grandeza acima
+   \item hash=: o N pequeno de curso deixa cadeias longas para a busca}
   {O hash join ignora o índice, faz o scan e fica no mínimo. Em hash= o nested-loop indexado também sobe (27.832): o N comum é o de curso, com poucos buckets, e cada uma das 50 buscas lê uma cadeia longa de aluno.}
 
 \resultado{Join maior \join\ maior}{aluno \join\ inscricao: 13 configurações, 3 algoritmos}
@@ -665,10 +666,10 @@
   {Consulta 2. Nas configurações b a e, a coluna nested-loop é o indexado (D-P4-01). Com inscricao como externo (b\_r\_*), uma busca por inscrição: muito pior que com aluno como externo.}
 
 \resultado{Qual algoritmo vence em cada configuração?}{menos blocos medidos, por configuração e tamanho}
-  {vencedores.pdf}{\texttt{results/summary.csv}; empate: vale o primeiro da legenda.}
-  {\item Menor \join\ menor: empates
-   \item Sem organização ou com secundário: hash join
-   \item B+ pela chave: sort-merge; hash pela chave: hash join}
+  {vencedores.pdf}{\texttt{results/summary.csv}; empate: célula dividida entre os algoritmos empatados.}
+  {\item Menor \join\ menor: quase tudo empata
+   \item Menor \join\ maior: hash join, às vezes empatado com o nested-loop
+   \item Maior \join\ maior: B+ pela chave, sort-merge; hash pela chave ou secundário, hash join}
   {Resumo das três figuras anteriores; base para as recomendações.}
 
 \resultado{Qual lado fica dentro?}{curso \join\ aluno, configuração a: lado forçado}
@@ -688,7 +689,7 @@
   {fator_work.pdf}{\texttt{results/summary.csv}; aluno \join\ inscricao, configuração a.}
   {\item Menos memória: mais runs e mais partições
    \item O sort-merge é o mais sensível
-   \item Com M grande, o hash join chega perto de $3(b_r + b_s)$}
+   \item Com 64 páginas ou mais, o hash join já fica em $\approx 3(b_r + b_s) = 15.339$}
   {Fórmula do GRACE sem recursão.}
 
 \begin{frame}{Fatores: prefetch e toss-immediate}
@@ -702,8 +703,8 @@
     \end{column}
     \begin{column}{0.22\textwidth}
       \begin{block}{Leitura}
-        \leitura{\item Prefetch: só corta seeks quando o scan se intercala com o índice
-                 \item Toss: nos scans não muda; no nested-loop com MRU, piora até o LRU}
+        \leitura{\item Prefetch: nos scans não muda; no indexado corta 3\% dos seeks (50.327 $\to$ 48.890)
+                 \item Toss: nos scans não muda; no nested-loop com MRU, piora até o LRU (93.422 $\to$ 94.787)}
       \end{block}
     \end{column}
   \end{columns}

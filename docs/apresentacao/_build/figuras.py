@@ -239,8 +239,12 @@ def fig_vencedores(rows):
         for i, (key, _, _) in enumerate(CONFIGS):
             good = {a: v[0] for a, v in cells.get(key, {}).items() if not isinstance(v, str) and v[0] is not None}
             if good:
-                best = min(good, key=good.get)
-                ax.add_patch(plt.Rectangle((i - 0.47, j - 0.45), 0.94, 0.9, color=ALG[best][1]))
+                # empate: a célula é dividida entre os algoritmos empatados, na ordem da legenda
+                low = min(good.values())
+                best = [a for a in ALG if good.get(a) == low]
+                w = 0.94 / len(best)
+                for k, alg in enumerate(best):
+                    ax.add_patch(plt.Rectangle((i - 0.47 + k * w, j - 0.45), w, 0.9, color=ALG[alg][1]))
             else:
                 ax.add_patch(plt.Rectangle((i - 0.47, j - 0.45), 0.94, 0.9, fill=False, ec=GRID))
     if not rows:
