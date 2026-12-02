@@ -10,7 +10,7 @@ Contada a partir de `bench/matrix.py`.
 | d | 36 |
 | e | 9 |
 
-Total: 117 linhas de junção (3 combinações de tamanho × 3 algoritmos × 13 configurações físicas), mais 4 com o lado externo ou construtor forçado.
+Total: 117 linhas de junção (3 combinações de tamanho × 3 famílias de operadores × 13 configurações físicas), mais 4 com o lado externo ou construtor forçado.
 
 
 | Seleção | Configuração | Linhas |

@@ -1,207 +1,286 @@
 # Opções de projeto
 
-O enunciado (§7.2.2.a) pede a justificativa de **todas** as opções adotadas, com
-a comparação com as preteridas. Este capítulo segue a ordem da lista do
-enunciado: tamanhos de bloco, blocagem, base, estruturas dos arquivos e dos
-cabeçalhos, campos de ordenação, funções de hash, ordem das árvores, buffer pool
-e demais escolhas. Cada linha resume uma decisão: a escolha, as opções
-preteridas, o motivo e o cartão de origem. Os cartões estão em
-`docs/decisoes/Px.md`. Cada cartão traz as opções completas com o custo em
-blocos, os impactos e o teste que confirma o efeito. A seção seguinte, gerada,
-lista todos os cartões com o seu status.
+## Arquivos de blocos fixos
 
-> **Situação em 29/11.** Os cartões de todas as partes (P1 a P6) estão no `main` e
-> todos são citados abaixo. Nenhum cartão está provisório. Os exemplos numéricos
-> usam os volumes medidos em B = 4096 (`aluno` = 1 664 blocos, `inscricao` = 3 449,
-> `results/base_stats.csv`) e $M = 64$.
+Adotamos blocos de 4 KiB e uma página de buffer por bloco. Em uma varredura, 2 KiB
+comportariam menos registros a cada leitura. Já 8 KiB trariam mais bytes por busca pontual,
+que nesta base normalmente pede um só registro. Com 4 KiB, as relações menores cabem
+na área de trabalho e as maiores ultrapassam em mais de dez vezes a área de dados. Mantivemos
+esse tamanho em toda a matriz para comparar as organizações e os algoritmos sobre a mesma
+base física. A comparação entre 2, 4 e 8 KiB exigiria preparar três bases físicas
+(D-P1-01, D-P1-06, D-P6-02).
 
-Nesta entrega, os cartões D-P3-01 a D-P3-14 substituem as hipóteses do guia histórico de P3. A árvore é construída por bulk loading e oferece leitura após a carga; não há manutenção dinâmica. As linhas abaixo resumem as escolhas aprovadas, sem apresentar essa limitação adicional como dispensa expressa de todos os itens de manutenção do enunciado. A integração da bancada com bulk-only e bloco de 4096 B é acompanhada nas issues #114/#115.
+O bloco $i$ começa no byte $iB$. Esse cálculo dispensa seguir uma cadeia de alocação ou
+consultar um mapa de extensões. O bloco zero contém o descritor, com 32 bytes de campos
+fixos e uma pilha de blocos livres. Enquanto o arquivo está aberto, o descritor fica
+em memória. Alocar e liberar pelo topo da pilha custa tempo constante. Acima de 1.016
+entradas em 4 KiB, a pilha usa também blocos de extensão, persistidos no fechamento.
+Um bitmap seria mais compacto em arquivos com muitos blocos livres, mas exigiria
+localizar uma posição disponível (D-P1-02, D-P1-03, D-P1-04).
 
-## Escopo da B+ e aplicabilidade da manutenção
+O gerente de arquivos conta leituras e gravações por arquivo e no total. O acesso só
+é sequencial quando chega ao bloco seguinte do mesmo arquivo. Assim, alternar entre
+dois arquivos gera seeks mesmo quando as duas varreduras avançam em ordem. Um cursor
+independente para cada arquivo ocultaria essa alternância. O I/O das consultas passa
+pelo buffer pool e exclui a manutenção do descritor (D-P1-05).
 
-A decisão [D-P3-01](../decisoes/P3.md) reúne duas escolhas distintas: construir
-por **bulk loading bottom-up** e oferecer **somente leitura após a carga**.
-O §3.4.4 permite escolher o método de construção; somente leitura é uma
-limitação adicional assumida pelo grupo, não consequência necessária do bulk.
-Ela vale para as primárias UNIQUE/NOT UNIQUE e o secundário NOT UNIQUE.
+## Buffer pool
 
-Trata-se de uma delimitação deliberada do projeto: os mecanismos dinâmicos foram
-considerados e excluídos por esses motivos, não esquecidos ou deixados como
-implementação a concluir. Este capítulo já é um arquivo-fonte do relatório único
-do grupo; a versão final deve consolidar estas escolhas com os resultados.
+A configuração-base reserva 264 páginas, distribuídas entre catálogo, índices,
+dados e trabalho. DATA pode expulsar dados, enquanto a raiz e os níveis internos de
+um índice conservam o espaço em INDEX. Compartilhar todos os quadros aproveitaria
+melhor as áreas ociosas, mas deixaria a memória disponível para um tipo de página
+depender das operações concorrentes. Quando comparamos algoritmos, $M$ corresponde
+sempre à área WORK declarada no experimento (D-P1-06, D-P1-07).
 
-A carga de trabalho adotada prepara os dados e depois executa SELECT/JOIN.
-Como não há insert/delete posteriores nessas configurações, não se executam
-os algoritmos de split, redistribuição e fusão de manutenção. Acrescentá-los
-exigiria revisar propagação, referências e estados intermediários sem ampliar
-as consultas suportadas nesse cenário. Escolhemos concentrar a implementação
-na construção válida, persistência, acessos e contagens de I/O. Uma implementação
-dinâmica iniciada com a mesma árvore pode ter o mesmo custo de consulta: não
-atribuímos ganho experimental de leitura à ausência desses algoritmos.
+![Áreas do buffer pool na configuração-base. Fonte: apresentação do Grupo 3.](figuras/areas-buffer.png){width=92%}
 
-| Trecho do enunciado | Tratamento nesta entrega |
-| :--- | :--- |
-| §3, p.2: operações de arquivo, incluindo Insert/Delete, introduzidas por “Recomenda-se” | Leitura e carga são oferecidas; alterações individuais em tabelas com B+ são recusadas explicitamente, antes de modificar dados/índices. D-P3-01; proteção de P2 no PR118. |
-| §3.4.4, p.3: carga em massa ou inserção registro a registro | Escolhida carga em massa. As folhas são formadas a partir da entrada ordenada e os níveis internos construídos até a raiz, sem usar inserção incremental. D-P3-12. |
-| §3.4.3, p.3: taxa de ocupação para divisão, redistribuição e fusão | D-P3-11 fixa mínimos para a construção e corrige o último par quando necessário. Internos e folhas secundárias não raiz usam metade arredondada da capacidade fixa; folhas primárias variáveis usam a cota conservadora pelo maior registro permitido, sem prometer 50% dos bytes. A raiz tem regra própria. Não há manutenção dinâmica desses mínimos após atualizações. |
-| §7.1, p.7: verificar ocupação, encadeamento e splits até a raiz | Ocupação, ordem, folhas encadeadas e árvores multinível são conferidas nos testes. Split incremental até a raiz **não foi implementado**: esse caminho não pertence às operações oferecidas. Construir uma raiz por níveis não é apresentado como implementar split. |
-| §6.1.1, p.5: ocupação antes/depois de cargas de manutenção | Estatísticas da árvore carregada são disponibilizadas. Não alegamos medir manutenção dinâmica B+ ou cumprir essa parcela pelo simples registro de stats após a carga. |
+Uma página pode estar fixada por mais de um cursor, por isso cada quadro mantém um
+contador e só pode ser expulso quando ele chega a zero. A marca de página suja acompanha
+a alteração até a gravação. Os operadores descontam de WORK as estruturas que guardam
+em memória, em vez de alocá-las fora do orçamento. O catálogo pode forçar a gravação
+de uma página ainda fixada. Se só houvesse gravação na expulsão, essa página poderia
+permanecer pendente até o fechamento (D-P1-10, D-P1-11).
 
-Bulk loading não elimina invariantes. O ajuste inicial do último par da carga
-pode redistribuir entradas entre páginas; é diferente de redistribuição/fusão
-depois de uma alteração. Uma nova versão dos dados exige reconstruir dados e
-índices dependentes de forma coordenada, fora das consultas. Não há reconstrução
-automática a cada alteração nem garantia geral de troca atômica.
+LRU mantém páginas usadas recentemente. MRU é útil quando o algoritmo termina uma
+varredura já prestes a voltar ao início do mesmo arquivo. Escolhemos comparar essas
+duas políticas. FIFO segue a ordem de chegada e Clock aproxima LRU com uma segunda
+chance. A decisão na bancada é por classe de operação, pela soma das leituras. Em
+empate, prevalece a menor soma de seeks e, se persistir, LRU (D-P1-08, D-P6-15).
 
-As provas estão em test_btree_build.py (ocupação, separadores, níveis e folhas),
-test_btree_validation.py (auditoria independente, reabertura e estresse),
-test_btree_reads.py (acessos e custos) e test_table_btree_readonly.py (recusa
-antecipada). Essa é a justificativa técnica do recorte; não afirmamos que o PDF
-dispensa expressamente todos os mecanismos dinâmicos mencionados. A aceitação
-desse recorte é uma questão de escopo; o texto não substitui confirmação do professor.
+O *toss-immediate* pode devolver primeiro os quadros de uma varredura de passagem única.
+O ensaio de substituição mantém o recurso desligado porque a fila de descarte antecede
+a escolha da política. A leitura antecipada fica nos cursores de varredura de heap ou
+hash em DATA e INDEX. O cursor mantém fixadas as páginas antecipadas até consumi-las
+ou fechar. Assim, a antecipação não ocupa WORK nem se estende a saltos por bucket.
+Usamos uma varredura isolada como controle e um nested-loop indexado para observar o
+efeito quando as leituras de dois arquivos se intercalam (D-P1-09, D-P1-12, D-P2-19,
+D-P6-10).
 
-## Tamanhos de bloco
+## Registros, páginas e heap
 
-| Escolha | Preterida(s) | Por quê | Cartão |
-| :------------ | :-------- | :----------------- | :----- |
-| B = 4096 bytes na matriz principal | 2048 e 8192 bytes como padrão | É o meio-termo entre o scan (com 8 KB seriam metade das leituras) e o acesso pontual (com 8 KB cada leitura traz o dobro de bytes para um registro de ~150 bytes). Também coincide com a página de 4 KiB do sistema operacional. Com as áreas padrão, as tabelas menores (até 27 blocos) cabem em $M - 2 = 62$ páginas e as maiores passam de $10 \times$ `DATA`. | D-P1-01 |
-| 1 página do buffer = 1 bloco | vários blocos por página; buffer muito pequeno ou muito grande | Um *miss* custa exatamente uma leitura física, e a contagem de blocos fica direta. A leitura de vários blocos seguidos é feita pelo prefetch. | D-P1-06 |
-| Toda a bancada em B = 4096, sem experimento de tamanho de bloco | medir 2048 e 8192 como fator único, com a memória do buffer constante em bytes | O enunciado (§6.2) pede variar o tamanho das tabelas e a seletividade, não o bloco, e a escolha de 4 KB já se justifica pela contagem de blocos acima (D-P1-01). Medir os outros dois tamanhos exigiria três bases físicas e 36 medições a mais na rodada. | D-P6-02 |
+Os campos fixos vêm primeiro. Cada campo variável começa com um comprimento de dois
+bytes. Um diretório de deslocamentos permitiria saltar até um campo variável, mas as
+chaves da carga são fixas. Os comprimentos bastam para recuperar o registro completo e
+ocupam menos espaço: na comparação de layouts que orientou a decisão, aluno passou
+de 1.962 para 1.885 blocos. Os 1.664 blocos da carga final incluem as demais escolhas
+de codificação (D-P2-01).
 
-## Blocagem
+Valores nulos usam sentinelas reservadas por tipo. Um inteiro nulo, por exemplo, ocupa
+o espaço habitual e recebe o menor inteiro representável, que o codec recusa como
+valor comum. Um bitmap acrescentaria um byte às inscrições e reduziria de 145 para 140
+o número de registros por bloco naquele cálculo. A posição dos campos fixos continua
+a mesma se um valor nulo passa a preenchido. Em uma lista, cada item traz seu comprimento
+de um byte, e o comprimento total dispensa contar os itens no cabeçalho. Guardar listas
+em relações à parte exigiria uma busca adicional para reconstruir o registro. Endereço
+fica em um campo textual porque nunca consultamos seus componentes. A idade é derivável,
+mas o CR fica gravado e indexável, pois a base de inscrições não contém todo o histórico
+acadêmico (D-P2-02, D-P2-03, D-P2-04).
 
-| Escolha | Preterida(s) | Por quê | Cartão |
-| :------------ | :-------- | :----------------- | :----- |
-| Registros não estendidos (*unspanned*). Registro maior que o espaço útil do bloco gera `RecordTooLarge` | registros estendidos (*spanned*) | Os registros da base têm de 33 a 156 bytes em média e no máximo cerca de 520 bytes: todos cabem num bloco de 4 KB. Partir registros só acrescentaria leituras extras e código. | D-P1-01 |
-| Página com diretório de slots (*slotted page*, SKS Fig. 13.6) nos arquivos de dados e nas folhas/auxiliares B+ (os internos B+ usam formato compacto): cabeçalho de 10 B (nº de slots, fim do espaço livre, bytes apagados e próximo bloco, que encadeia o overflow do hash e as folhas da B+) e 4 B por registro no diretório; RID = (bloco, slot) estável | vagas fixas do tamanho máximo (SKS §13.2.1); registros colados sem diretório (E&N §16.6); híbrido com vagas fixas só para `inscricao` | Quatro tabelas têm registro variável, e o RID precisa continuar válido quando o bloco é compactado (índices e folhas da B+ apontam para ele). Vagas fixas dariam 12 500 blocos em `aluno` (contra 1 815); sem diretório, compactar quebraria os índices. O híbrido tiraria 10% da `inscricao` (4 425 → ≈3 969 blocos) mas exigiria dois formatos de página e mudaria o contrato usado por P3 e P4; o ganho seria igual em todas as configurações. | D-P2-07 |
-| Registro apagado: o slot é marcado e o espaço vira buraco; o `insert` reaproveita o número de um slot apagado e compacta o bloco só quando o espaço contínuo não basta (compactação preguiçosa) | compactar a cada remoção (SKS §13.2.2); nunca compactar no bloco, só no `reorganize` do arquivo (E&N §16.6) | Compactar a cada remoção dá os mesmos blocos, mas move bytes em toda remoção e deixa velhas as referências obtidas antes, justamente no padrão do split e da fusão das folhas da B+. Nunca compactar desperdiça o espaço dos apagados: apagar e reinserir 10% de `aluno` levaria a tabela de 1 815 para ≈1 997 blocos até o `reorganize`. A matriz não apaga nada depois da carga, então nenhuma contagem dela muda. | D-P2-08 |
+Inteiros ocupam quatro bytes, suficientes para as chaves e os campos da base. Usar oito
+bytes elevaria de 24 para 32 o tamanho de uma inscrição na comparação do cartão. A B+
+compara bytes de largura fixa em ordem de chave, com ajuste do sinal. FLOAT usa oito
+bytes e normaliza o zero negativo. Nulo e NaN ficam fora das chaves. Comparar valores
+decodificados exigiria que a árvore conhecesse cada tipo; a codificação concentra esse
+tratamento no codec (D-P2-05).
 
-## Descrição da base, dos campos e das chaves
+Cada registro fica inteiro em uma página. Como a base cabe nesse formato, blocagem
+estendida acrescentaria o tratamento de partes e poderia exigir uma segunda leitura.
+A camada que insere confere se o registro cabe, pois ela conhece o tamanho de página.
+O codec só converte os valores. O cabeçalho da página ocupa dez bytes e cada slot
+guarda posição e tamanho em quatro bytes. O RID identifica o bloco e o slot, de modo
+que o registro pode se mover dentro da página sem mudar de identificador. Um formato
+de slots com tamanho fixo reservaria espaço para o maior registro em todas as entradas
+(D-P1-01, D-P2-06, D-P2-07).
 
-| Escolha | Preterida(s) | Por quê | Cartão |
-| :------------ | :-------- | :----------------- | :----- |
-| Base universitária de 6 tabelas (arquitetura §8.3) com os volumes padrão. Só `curso`, `disciplina`, `aluno` e `inscricao` entram nos experimentos | aumentar a base (~67 mil alunos); subconjuntos das tabelas | Os três joins mestre-detalhe do escopo cobrem as três combinações de tamanho com as tabelas reais, sem subconjuntos (arquitetura §0, issue #5). Em B = 4096 com as áreas padrão, a base atual cumpre o critério de tamanho das três combinações (D-P6-02). Campos, chaves (UNIQUE, chave composta de `inscricao`) e chaves estrangeiras estão descritos no capítulo 3. | D-P6-02 |
-| Uma seed por tabela, `aluno.curso` com Zipf ($s = 0{,}7$) e `cr` normal truncada | uma seed global; tudo uniforme; skew forte | Mudar o volume de uma tabela não altera as outras. O skew moderado faz a estimativa "uniforme" dos livros errar em casos que o relatório explica, sem dominar a matriz. | D-P6-03 |
-| Ordem física embaralhada por permutação Feistel | emitir em ordem de chave; `shuffle` de lista; sorteio com rejeição | Em ordem de chave, um índice secundário pareceria *clustering* por acaso. A permutação embaralha em memória constante, mesmo no domínio de $5 \times 10^8$ pares de `inscricao`. | D-P6-04 |
-| CPF sintético = DRE com zeros à esquerda | CPF válido com dígitos verificadores; aleatório com conferência | É único por construção e sequencial a partir de `00000000001`, sem vir de pessoa nenhuma. Cerca de 1% dos valores (499 de 50 mil) passa por acaso no teste dos dígitos verificadores, o que não afeta nada: nenhum experimento usa `cpf`. | D-P6-07 |
-| Referência SQLite com chaves `INT` (não `INTEGER PRIMARY KEY`), LIST em JSON e DATE em ISO | `INTEGER PRIMARY KEY`; tabela filha; separador; `pickle` | `INTEGER PRIMARY KEY` reordenaria a tabela pela chave e desfaria o embaralhamento. JSON e ISO voltam exatamente ao valor original e podem ser lidos. | D-P6-06, D-P6-08 |
-| Formato do registro: parte fixa primeiro, depois cada campo variável precedido do seu tamanho em 2 bytes (E&N §16.4.2) | diretório (offset, tamanho) do SKS Fig. 13.5; tudo fixo no tamanho máximo; caractere separador | O resultado é a contagem de blocos: sem o offset, que é redundante, `aluno` passa de 1 962 para 1 885 blocos (−3,9%) e o código fica mais simples. A vantagem do diretório (pular direto para um campo variável) não é usada: todas as chaves e colunas de seleção são fixas. Tudo fixo daria 12 500 blocos em `aluno`; separador conflita com o `\|` do `endereco`. | D-P2-01 |
-| Campo comum gravado direto; campo opcional NULL gravado como **sentinela** do tipo (INT $-2^{31}$, FLOAT NaN, DATE ordinal 0, CHAR `0xFF`, variável com tamanho `0xFFFF`), sem *null bitmap* (E&N §16.4.2) | *null bitmap* com espaço reservado (SKS Fig. 13.5); bitmap só dos opcionais; NULL sem espaço (variante do SKS p. 593); pares campo-valor | O byte do bitmap é 4,2% do registro de 24 B da `inscricao`: sem ele, cabem 145 registros por bloco em vez de 140, e a tabela cai de 3 572 para 3 449 blocos; com o bitmap de 2 B fora também de `aluno` (1 689 → 1 664), o BNL aluno $\bowtie$ inscricao cai de 101 705 para 94 787 blocos (−6,8%). O NULL continua ocupando o espaço do campo: os campos fixos ficam em posição constante e NULL → valor é atualizado no lugar. O `encode` recusa os valores reservados. | D-P2-02 |
-| LIST (campo multivalorado) dentro do registro: depois do tamanho total, cada item com o seu tamanho em 1 byte, sem contagem; até 16 itens | contagem + tamanho de 2 B (guia); separador entre itens (E&N); espaço para o máximo de itens; tabela à parte (1FN, SKS §6.7.2) | Uma regra só no formato: campos e itens delimitados por tamanho. A contagem é redundante com o tamanho total, e o maior item do esquema tem 60 B. A tabela à parte obrigaria um join escondido em toda consulta que devolve o aluno completo; o separador confunde lista vazia com lista de um texto vazio. `aluno` cai de 1 852 para 1 830 blocos. | D-P2-03 |
-| Campo estruturado (`endereco`) como uma string única que o codec não interpreta; campo derivado (ex.: idade) não armazenado, calculado quando necessário; `cr` armazenado | achatar o endereço em colunas (SKS §6.7.2, E&N §9.1); tipo estruturado no codec; idade gravada | Nenhuma consulta usa partes do endereço, e o E&N §3.3.1 admite o composto como atributo simples nesse caso; achatar daria 1 864 blocos em `aluno` (contra 1 830) e mudaria o esquema. Os dois livros mandam calcular o derivado; gravar a idade custaria 104 blocos e envelheceria a cada aniversário. O `cr` não é derivável na base (só um semestre de inscrições) e é coluna de seleção e de B+. | D-P2-04 |
-| INT em 4 bytes no registro e na chave (o "integer" do E&N §16.4.1, p. 560); chave de índice e de B+ em bytes de tamanho fixo que preservam a ordem: INT em 4 e FLOAT em 8 bytes big-endian com o sinal ajustado, −0,0 normalizado, NaN e NULL recusados; DATE em 4 bytes; CHAR preenchido até `size` | INT em 8 bytes (o "long"); 4 B só no registro; inteiro do tamanho da faixa de cada coluna; comparar valores decodificados; chave de tamanho variável (SKS §14.4.3); FLOAT em 4 bytes; inteiro escalado para o `cr`; byte de prefixo para NULL | O maior INT da base é 50 000, e a chave tem o mesmo tamanho do campo no registro, uma regra só. Com 8 B, `inscricao` teria 32 B por registro e 4 425 blocos em 4 KB; com 4 B tem 24 B e 3 449 blocos (−22%), `aluno` cai de 1 815 para 1 664 e o BNL aluno $\bowtie$ inscricao de 134 565 para 94 787 blocos. Na B+, o fan-out sobe de 205 para 256. Inteiro do tamanho da faixa dependeria dos dados atuais e mudaria o esquema. A B+ compara `bytes` (guia P3): a árvore não precisa conhecer tipos e a chave composta (chave, seq) vira concatenação. FLOAT em 4 bytes perde a ordem exata (6,57 vira 6,5700001…). Nenhuma coluna-chave é nula. | D-P2-05 |
-| `RecordTooLarge` levantado por quem insere na página (heap e hash, com `SlottedPage.max_record(B)`); o codec não conhece o bloco | parâmetro `block_size` no `RecordCodec`; recusar o esquema inteiro se `max_size` não couber | O codec só traduz valores em bytes; quem sabe o tamanho da página é quem insere. Assim a assinatura do codec fica igual à da arquitetura e o tamanho do cabeçalho não é copiado em dois lugares. Na base, a proteção nunca dispara: o maior registro possível (989 B, `detalhes`) é menos da metade do menor limite (2 034 B em blocos de 2 KB). | D-P2-06 |
+![Cabeçalho, slots, espaço livre e registros dentro de uma página. Fonte: apresentação do Grupo 3.](figuras/slotted-page.png){width=93%}
 
-## Estruturas dos arquivos e dos cabeçalhos
+No heap, o mapa de espaço livre evita depender só da cauda depois de uma remoção.
+Com um byte por bloco, a indicação é aproximada. Em 4 KiB, ela arredonda para baixo
+em menos de 16 bytes, enquanto uma entrada de dois bytes dobraria o tamanho do
+mapa. A remoção libera o slot, e a inserção só compacta quando precisa de espaço
+contíguo. O RID usa quatro bytes para o bloco e dois para o slot. Diminuir o endereço
+do bloco reduziria o alcance já oferecido pelo gerente de arquivos. O heap reaproveita
+slots em inserções comuns. A reorganização de todo o arquivo fica a cargo de um
+comando porque move registros entre blocos e exige reconstruir ponteiros dependentes
+(D-P2-08, D-P2-09, D-P2-10, D-P2-11).
 
-| Escolha | Preterida(s) | Por quê | Cartão |
-| :------------ | :-------- | :----------------- | :----- |
-| Alocação contígua por arquivo, com reaproveitamento dos blocos livres | alocação encadeada; *extents* | O endereço do bloco é calculado direto pelo seu número. Um scan de $b_r$ blocos custa $b_r$ leituras, das quais só a primeira é aleatória (1 *seek*). | D-P1-02 |
-| Cabeçalho no bloco 0 de cada arquivo (32 bytes mais a pilha de livres), mantido em memória enquanto o arquivo está aberto | arquivo global de descritores; ler e gravar o bloco 0 a cada `allocate` | O cabeçalho não gera I/O durante a operação medida e não cria *seeks* falsos. Cada arquivo se descreve sozinho. | D-P1-03 |
-| Blocos livres numa pilha LIFO, guardada no bloco 0 e, acima de 1016 entradas (em 4 KB), em blocos de extensão encadeados gravados no `close()` | lista encadeada nos blocos livres; *bitmap* | Alocar e liberar custa $O(1)$ sem I/O. A extensão encadeada substituiu o contador de livres perdidos (revisão do PR #2). | D-P1-04 |
-| Heap: insere na cauda; depois de remoções, acha o bloco pelo **mapa de espaço livre** com 1 byte por bloco (256 faixas, arredondado para baixo), em páginas do próprio arquivo, gravadas depois dos dados no `bulk_load` | só a cauda, espaço recuperado no `reorganize` (E&N §16.6); lista de blocos livres encadeada pelo `next` da página (enunciado §3.2.1); entradas de 2 bits (SKS ex. 13.4), 4 bits ou 2 bytes exatos | O mapa é o que o SKS descreve como prática da maioria dos bancos (§13.3.1): olha o espaço antes de pinar e, por ser só uma dica, não precisa estar perfeito nem passar pelo log. Numa simulação de apagar 30% e reinserir, só a cauda deixa o arquivo 29% maior, e a lista cresce com registros de tamanho variado (`disciplina`: +5% a +15%). Com 1 byte, o mapa esconde no máximo 16 B por bloco em 4 KB, menos que o menor registro (24 B); 2 bits esconderiam até 1 KB (+28% de blocos) e 2 bytes dobrariam as páginas do mapa. A matriz não apaga nada depois da carga: nenhum scan muda. | D-P2-09 |
-| RID do heap e do hash em 6 bytes: bloco u32 (o alcance do `FileManager`) + slot u16 | 8 bytes, u32 + u32 (guia); 4 bytes, u16 + u16; 4 bytes empacotados (20 + 12 bits) | O slot não passa de 1 636 numa página de 8 KB, então 2 bytes bastam, e o bloco precisa do mesmo alcance do P1. Os índices secundários sobre heap e hash encolhem 25%: a B+ de `inscricao.dre` passa de 979 para 735 blocos de ponteiros e o índice hash de `aluno.dre` de 246 para 215 buckets (4 KB). As opções de 4 bytes dariam −50%, mas criariam um teto para o tamanho do arquivo (65 535 ou $2^{20}$ blocos) que o P1 não tem. O E&N também trata a posição no bloco como um acréscimo pequeno ao ponteiro de bloco (§17.3.2: 7 B contra 6 B). | D-P2-10 |
-| Heap: reorganização do arquivo inteiro só por comando (`reorganize()`), com `stats()` informando os slots apagados; o reaproveitamento do espaço é automático (D-P2-08, D-P2-09) | reorganizar sozinho no `Table.delete` acima de 20% (guia); por custo-benefício; num ponto seguro (`close`, manutenção); nunca | PostgreSQL, MySQL, SQL Server e Oracle reaproveitam o espaço sozinhos e deixam a reescrita para um comando; nenhuma documentação dá um limiar, e a do SQL Server desaconselha limiar fixo. Reorganizar dentro de um delete muda os RIDs de quem está num laço e custa milhares de blocos (`aluno`, 20% apagado: ≈ 7 300). A matriz não apaga nada depois da carga. A revisitar se o estresse precisar. A reorganização automática não faz parte do escopo do trabalho (D-P2-17). | D-P2-11 |
-| Catálogo como relações do próprio SGBD, como na Fig. 13.12 do SKS: 4 heaps em páginas `CATALOG` (`relacoes`, `atributos`, `indices`, `params`), com as estatísticas de tabela e de coluna nas linhas de relação e de atributo; lido para a memória ao abrir | JSON em páginas `CATALOG` (guia); uma relação com a definição em texto (como o SQLite); binário próprio; arquivo fora do buffer | O SKS diz que é preferível guardar os metadados como relações (p. 603) e que o catálogo fica numa posição fixa e é lido para a memória ao abrir (p. 604); PostgreSQL, MySQL, SQL Server, Oracle e SQLite guardam o catálogo em tabelas. Reaproveita o heap e o codec. Nenhuma contagem da matriz muda: o catálogo é consultado em memória. | D-P2-12 |
-| Catálogo com gravação forçada no fim de cada operação (`create_table`, `create_index`, `analyze`, `drop`), depois de gravar o arquivo novo, e em ordem: os detalhes primeiro e a linha da tabela por último | só gravar na expulsão e no fechamento; forçar só no `close`; forçar a cada linha; forçar todas as páginas a cada mudança (guia) | É o uso que o SKS dá à gravação forçada, deixar o disco consistente (p. 607), e o que o P1 previu para o `force` (D-P1-11). Sem log, a operação é a unidade de durabilidade; a linha da tabela gravada por último faz o papel do ponteiro da cópia-sombra (Nota 19.1, p. 914). Sem forçar, o catálogo (15 blocos) não cabe nos 8 frames e ficaria misturado no disco numa queda. Custa 267 gravações forçadas na carga em 4 KB, fora da medição. | D-P2-13 |
-| Hash: bucket = 1 bloco primário (f = 30 registros em `aluno`, 145 em `inscricao`) mais cadeia de blocos de overflow pelo `next` da slotted page; bucket $i$ no bloco $2 + i$, sem diretório; meta no bloco 1 | $k$ blocos contíguos por bucket ($k$ = 2, 4 ou sob medida); overflow por registro em blocos comuns (E&N Fig. 16.10); tabela de endereços no cabeçalho (E&N Fig. 16.9); endereçamento aberto; hashing dinâmico | O enunciado §3.5.1 exige hashing externo estático. É a estrutura do SKS (p. 659–660) e a de menos blocos em todo arquivo hash da matriz: busca em `aluno.dre` = 1 bloco (4 blocos contíguos: 2,12); sondagem em `inscricao.dre` ≈ 1,01 bloco (com 4 contíguos: 4,00, e 4× mais em 50 000 sondagens); em `aluno.curso` empata com os contíguos (33,8). Blocos sob medida baixam os seeks de `aluno.curso` de 34 para 9, mas leem 16 blocos a mais por sondagem; o overflow por registro lê 971. O endereço calculado não custa leitura. | D-P2-15 |
-| Hash: overflow inserido no 1º bloco da cadeia com espaço; remoção só apaga o slot; carga em massa ordenada por bucket (cadeias contíguas); controle do fator de carga por `stats()` (`load_x1000`, `max_chain`, `avg_chain`) e `reorganize()` por comando | bloco novo logo depois do primário; soltar o bloco de overflow vazio ou subir um registro do overflow (E&N p. 577–578); carga um a um ou em lotes (guia); refazer sozinho com $2N$ (SKS p. 661), dentro do insert ou no `analyze` | O skew da base é `aluno.curso` (Zipf, até 205 blocos num curso): com $N = V = 50$ cada curso fica sozinho no bucket, e a sondagem lê só os blocos dele. Ordenar a carga por bucket deixa a cadeia contígua: 2,0 seeks por sondagem contra 13,9 em lotes e 33,6 um a um, com os mesmos blocos. A reorganização fica por comando manual, no hash e no heap, porque reorganizar sozinho não faz parte do escopo: o enunciado pede o controle, que `stats()` e `reorganize()` atendem. O `scan()` do arquivo inteiro lê em ordem física (1 seek, contra até ~889 bucket a bucket, com os mesmos blocos); o agrupamento por bucket fica com o `scan_bucket` do P5. | D-P2-17 |
-| Índice hash secundário (campo UNIQUE do heap) = um `HashFile` com páginas `INDEX` cujos registros são (chave, bloco, slot) | entrada em bytes `encode_key + encode_ptr` com classe base comum (guia); vetor de entradas fixas sem slots | O SKS descreve índice e arquivo hash como a mesma estrutura, mudando só o que o bucket guarda (p. 659). A busca custa 1 bloco do índice + 1 do heap em qualquer opção; a entrada de 12 B (contra 10) dá 247 blocos no índice de `aluno.dre` (contra 216), lidos só na carga. O índice herda a cadeia, o UNIQUE e o N do hash da #48 sem código novo. O N sai do número de registros da tabela quando o índice é criado; criado com a tabela vazia e enchido registro a registro, ele fica com N = 1 e cada inserção lê a cadeia toda (custo quadrático). A bancada cria os índices depois da carga, e o `load_table` em massa e o `reorganize` refazem o índice com o N certo (LIMITAÇÃO, sem cartão: o hash estático precisa saber o n antes, SKS p. 661). | D-P2-18 |
-| Internos B+ compactos: contador u16, primeiro filho u32 e pares separador/filho; folhas primárias reutilizam SlottedPage/RecordCodec de P2; sem pai ou irmão interno | SlottedPage nos internos; formato próprio de registro nas folhas; ponteiros extras | Separadores têm largura fixa dentro de cada árvore; offsets calculados evitam diretório redundante. Nas folhas os registros variam, portanto reutilizamos o recipiente de P2 e seu next. | D-P3-06, D-P3-07 |
+## Catálogo e hash estático
 
-## Campos de ordenação
+O catálogo usa quatro heaps na área CATALOG para relações, atributos, índices e
+parâmetros. Os metadados são lidos ao abrir e consultados em memória. Reaproveitamos
+o codec e as páginas do sistema em lugar de manter um formato próprio em JSON ou
+binário. Ao atualizar metadados, a gravação forçada põe detalhes e arquivos novos no
+disco antes da linha da tabela. Adiar todas as gravações até o fechamento deixaria
+uma janela maior de persistência parcial (D-P2-12, D-P2-13).
 
-| Escolha | Preterida(s) | Por quê | Cartão |
-| :------------ | :-------- | :----------------- | :----- |
-| Heap sem ordenação. B+ e hash primários em cada coluna de acesso: `curso.codigo`, `disciplina.curso`, `aluno.dre`, `aluno.curso`, `aluno.cr` e `inscricao.dre` (UNIQUE ou NOT UNIQUE conforme a coluna) | uma organização fixa por tabela | São as colunas de junção e de seleção do escopo. Com cada organização disponível na coluna que o algoritmo usa, as configurações a–e do enunciado §5.1 podem todas ser medidas. Cada variante representa um banco organizado de um jeito; o custo das cópias é só de carga, fora da medição. | D-P6-11 |
-| Manutenção do §6.1.1 (+10% de inserções, −10% de remoções) em 4 cópias sem B+: `aluno` e `inscricao` em heap e em hash; as B+ entram só com a ocupação depois da carga | só as variantes que já aceitam alteração; recarregar em massa depois de alterar a referência; pedir manutenção à P3 | A B+ é só leitura depois da carga em massa (D-P3-01), e uma tabela com B+ recusa alteração. Só a manutenção real produz um "depois" diferente de uma carga nova (buracos no heap, overflow no hash). As cópias não são lidas pela matriz, que fica intacta. | D-P6-12 |
-| Cada B+ primária ordena por um campo da tabela; somente a primária NOT UNIQUE acrescenta ID oculto por árvore, desde 1, u32 de 4 B big-endian | Chave composta por campos da tabela; duplicatas sem desempate; ID de 8 B ou endereço físico | A carga de consultas adotada não explora ordenação composta. O ID dá ordem total às duplicatas e aos separadores sem tornar único o campo original. É desempate interno, não a referência pública. | D-P3-02, D-P3-03, D-P3-05 |
+No hash estático, o bucket $i$ começa no bloco $2+i$, seguido por uma cadeia de
+overflow quando necessário. O endereço direto elimina um diretório. Reservar vários
+blocos por bucket aumentaria as leituras em buscas de chaves pouco frequentes.
+Dimensionamos o arquivo com $N=\lceil n/(0{,}8\,bfr)\rceil$ para $n$ registros e
+fator de blocagem $bfr$. Em NOT UNIQUE limitamos $N$ ao número de chaves distintas.
+A carga de 0,8 deixa folga para colisões. Um ajuste individual de $N$ poderia reduzir
+o espaço de alguns arquivos, mas exigiria calibrá-los separadamente (D-P2-15, D-P2-16).
 
-## Funções de hash
+Nas colunas inteiras usamos $(k+seed)\bmod N$, adequado às chaves densas desta
+base. Na comparação do cartão, aluno.dre
+passou de 210 blocos de overflow com a alternativa FNV-1a para zero com o módulo.
+Os outros tipos usam `hash_value`, com FNV-1a de 64 bits, semente e mistura final.
+A mesma função serve ao checksum e ao GRACE, onde apenas deslocar o módulo trocaria
+o número das partições sem desfazer os grupos. A dispersão nativa do Python para
+strings pode mudar entre execuções (D-P2-14).
 
-| Escolha | Preterida(s) | Por quê | Cartão |
-| :------------ | :-------- | :----------------- | :----- |
-| Função do bucket do hash: $(k + seed) \bmod N$ para chave INT; `hash_value` (FNV-1a de 64 bits com a seed misturada, finalizador splitmix64 e codificação injetiva) para os outros tipos, para as partições do hash join e para o checksum | `hash_value` também nos buckets INT; multiplicativa; CRC-32; `hash()` do Python | O enunciado §3.5.3 pede a função pelo domínio. As chaves de hash INT da bancada são densas (a única que não é INT, `aluno.cr`, fica com o `hash_value`): o resto da divisão (E&N p. 572) põe n/N por bucket, e o arquivo de `aluno.dre` passa de 210 blocos de overflow para 0 (`inscricao.dre`: 858 → 39). Nas partições do hash join o mod não serve, porque trocar a seed só gira as partições e a recursão não separa nada (SKS p. 714), e no checksum uma função linear não distingue {1, 4} de {2, 3}. O `hash()` de `str` muda a cada processo. | D-P2-14 |
-| Hash primário estático, $N = \lceil n / (bfr \cdot 0{,}8) \rceil$ (fator de carga 0,8), limitado a $V(A)$ em NOT UNIQUE, sem forçar $N$ primo | 0,833 (SKS, $d = 0{,}2$); 0,7; carga por arquivo; 1,0; $N$ exato por arquivo (varredura); $N$ primo (E&N p. 575); hashing dinâmico | 0,8 é a regra do SKS (p. 660) com $d = 0{,}25$, no meio da faixa de 70–90% do E&N (p. 575), e é o que o plano do P6 já usa. Em `aluno.dre` a busca custa 1 bloco (0 overflow, 2 084 blocos); em `inscricao.dre`, 4 350 blocos e 50 465 blocos em 50 000 sondagens. A varredura de todo $N$ acharia 1 725 em `aluno.dre` (−359 blocos por leitura do arquivo) e 4 166 em `inscricao.dre` (1,2% a menos no custo estimado); o grupo preferiu a regra única. Sem o limite $V(A)$, `aluno.curso` teria 2 034 buckets vazios. | D-P2-16 |
-| Pares do bucket-join com o mesmo $N$ (o menor $N$ padrão do par, limitado por $V(A)$) e a mesma seed | o maior $N$ padrão; $N = V(A)$ | O custo do bucket-join é $b_r + b_s$, então buckets vazios entram direto na medição. O maior $N$ enche de blocos vazios o lado que deveria ser barato. | D-P6-01 |
-| Hash join: construtor menor em blocos, partições limitadas, nova seed por nível e laço em blocos se persistir o excesso | Particionar sempre, usar fan-out máximo em todos os casos ou repetir sem limite | O teto reserva uma página de entrada. A recursão termina mesmo quando a mesma chave se repete. O HASH primário compatível permite reaproveitar a divisão física. | D-P5-01, D-P5-02, D-P5-08 |
+A carga em massa agrupa registros por bucket para deixar juntas as páginas que
+uma busca costuma seguir. Inserções reaproveitam espaço na cadeia, e remoções
+liberam slots. Comprimentos das cadeias e fator de carga orientam a reorganização
+por comando. Uma reorganização automática dentro de uma alteração acrescentaria
+uma reescrita e poderia invalidar referências. O índice hash secundário UNIQUE
+reutiliza a estrutura na área INDEX e guarda chave, bloco e slot. Uma busca no heap
+paga o bucket do índice e o bloco do registro. Criar o índice depois da carga permite
+dimensionar o número de buckets com o volume conhecido (D-P2-17, D-P2-18).
 
-## Ordem das árvores e construção de P3
+## Árvore B+
 
-| Escolha | Preterida(s) | Por quê | Cartão |
-| :--- | :--- | :--- | :--- |
-| Bulk loading bottom-up, somente leitura após carga | Inserção individual e manutenção com splits/redistribuição/fusão; reconstrução automática por alteração | Menos mecanismos a implementar/revisar para SELECT/JOIN sobre dados preparados. Alterações exigem reconstrução coordenada fora deste fluxo; não alegamos implementar manutenção dinâmica. | D-P3-01 |
-| Fan-out máximo F = 1 + piso((B−6)/(k+4)); k inclui 4 B de ID apenas na primária NOT UNIQUE | Cabeçalho/ponteiros maiores e ID de 8 B do guia antigo; separadores variáveis | O valor deriva dos bytes do interno aprovado, não de constante arbitrária. Em 4096 B: k = 4 → F = 512, k = 8 → F = 341 e k = 12 → F = 256. Não é capacidade das folhas nem altura medida. | D-P3-06 |
-| Carga densa com correção somente do último par abaixo do mínimo | Ocupação-alvo de 90%; distribuição global uniforme; cauda sem mínimo | Os internos e folhas secundárias têm mínimo arredondado de metade da capacidade fixa. Nas folhas primárias variáveis usamos metade da capacidade garantida pelo maior registro permitido: assegura encaixe, mas não 50% dos bytes. Raiz e auxiliares têm regras próprias. | D-P3-11 |
-| Construir pais por releitura dos mínimos dos filhos, finalizando um nível antes do seguinte | Lista global de descritores em RAM; arquivo temporário de descritores | Reutiliza formatos conhecidos e limita estado adicional; custa releituras na preparação. Até dois pins próprios na construção; meta/internos INDEX, folhas primárias DATA e secundário inteiro INDEX. A ordenação upstream de P2 ainda materializa a entrada. | D-P3-12 |
-| RID público físico: bloco u32 + slot u16, 6 B, tanto UNIQUE quanto NOT UNIQUE | Referência lógica por chave/ID | Reutiliza o formato P2 e permite fetch direto de uma folha. É estável depois da carga e ao reabrir; reconstrução/movimentação pode invalidá-lo e exige refazer índices dependentes. | D-P3-04 |
-| Secundário NOT UNIQUE com uma entrada por chave e RIDs em auxiliares SlottedPage compartilhadas/encadeadas | Todas as referências na folha; página exclusiva por chave; formato misto | O mesmo percurso atende grupos pequenos e grandes sem desperdiçar uma página por chave. A entrada guarda chave + quantidade total u32 little-endian + início bloco/slot (K+10 B); a quantidade impede invadir o próximo grupo. Custa acesso às auxiliares e 4 B de slot por RID. | D-P3-08, D-P3-09 |
-| Bloco 1 BPT1: perfil/chave, raiz, altura, primeira folha e contagens; 32 B primário/40 B secundário | Tudo no catálogo; copiar esquema completo; derivar toda informação ao abrir | Reabre e confere contexto sem alterar catálogo P2. Códigos privados são traduzidos do catálogo; vazio não aloca folha. Não duplica tamanho do bloco de P1. | D-P3-10 |
-| stats usa contagens finais de D10/P1, sem I/O; secundário distingue chaves e RIDs | Recontar toda árvore em cada consulta; duplicar resumos no catálogo | Evita leituras ocultas nos estimadores. Níveis derivam da construção densa e são conferidos por percurso independente nos testes; essa regra não vale para qualquer árvore dinâmica. | D-P3-13 |
-| Igualdade NULL vazia, extremos None sem limite, faixa invertida vazia; tipos inválidos/NaN geram ValueError, RID inexistente KeyError | Tratar NULL como varredura; inventar respostas para referências inválidas | Mantém a interface existente e explicita casos de borda. Faixa completa usa first_leaf, fetch usa RID direto; limites por campo na primária NOT UNIQUE podem visitar folhas de fronteira. Cursores liberam pins em término, fechamento antecipado explícito ou erro. | D-P3-14 |
+A chave de ordenação é um atributo da carga. Uma chave composta por atributos
+adicionais não ajuda os predicados avaliados. Nas primárias NOT UNIQUE, um contador
+de quatro bytes desempata chaves repetidas. A referência pública continua sendo
+um RID físico de seis bytes, que permite consultar a folha sem percorrer a árvore.
+Uma reconstrução pode mover registros e exige reconstruir os índices que apontam
+para eles (D-P3-02, D-P3-03, D-P3-04, D-P3-05).
 
-As leituras foram verificadas com P1/P2 reais, seleções P4 contra referência Python e joins P4/P5 contra SQLite; isso não equivale à rodada experimental completa. No caso controlado de dois percursos primários com 30 folhas cada, SMJ mediu 60 leituras e 0 gravações, contra 62 do estimador P5 que ainda soma descidas. O ajuste dos estimadores e a proteção antecipada de Table estão pendentes com seus responsáveis; as recusas diretas de P3 já existem. A estimativa genérica `expected_height` foi retirada (#51): os estimadores usam a altura real da árvore construída (D-P6-13).
+O nó interno guarda o primeiro filho e os pares de separador e filho, em posições
+calculadas. Para um separador de $k$ bytes, cabem até
+$F=1+\lfloor(B-6)/(k+4)\rfloor$ filhos. Com blocos de 4 KiB, separadores de 4, 8
+e 12 bytes permitem 512, 341 e 256 filhos. As folhas primárias reutilizam as
+páginas com slots e ficam encadeadas. As folhas do índice secundário guardam uma
+entrada por chave, com quantidade e endereço inicial dos RIDs. Páginas auxiliares
+compartilhadas atendem grupos grandes sem reservar uma página inteira para cada
+chave de baixa frequência (D-P3-06, D-P3-07, D-P3-08, D-P3-09).
 
-## Configurações da gerência do buffer pool
+![Formato do nó interno e encadeamento das folhas da B+. Fonte: apresentação do Grupo 3.](figuras/nos-bplus.png){width=82%}
 
-| Escolha | Preterida(s) | Por quê | Cartão |
-| :------------ | :-------- | :----------------- | :----- |
-| Contadores de leitura e gravação sequencial e aleatória, globais e por arquivo, com uma cabeça de disco global | cabeça por arquivo; só o total | A cabeça global registra o *seek* quando um join alterna entre dois arquivos, como faria um braço mecânico. | D-P1-05 |
-| 264 páginas no total (`CATALOG` = 8, `INDEX` = 64, `DATA` = 128, `WORK` = 64) | buffer muito pequeno ou muito grande | Satisfaz ao mesmo tempo $b_{menor} \le M - 2$ e $b_{maior} > 10 \times$ `DATA`. | D-P1-06 |
-| Quatro áreas fixas, uma por tipo de página | repartição por operação (enunciado §2.2.2); pool único compartilhado; áreas que se ajustam sozinhas | $M$ fica constante e reprodutível, e um scan em `DATA` nunca expulsa a raiz da B+ em `INDEX`. | D-P1-07 |
-| LRU e MRU: LRU na bateria geral e MRU no laço interno do nested-loop quando $b_S >$ `DATA`. A confirmação por operação sai do experimento da issue #16 (cartão da P6 a criar) | FIFO (ignora o reuso); Clock (só aproxima o LRU) | São os dois comportamentos opostos do SKS §13.5.2: o LRU aproveita o reuso recente e o MRU resiste ao *sequential flooding* no laço interno do nested-loop. | D-P1-08 |
-| Toss-immediate por `unpin(..., toss=True)`, ligado por configuração | só a política | Páginas de um scan de passagem única são recicladas primeiro. A comparação LRU × MRU roda com o toss desligado, porque a fila de toss é FIFO e anularia o MRU. | D-P1-09 |
-| `pin_count` por frame, `dirty` acumulado e `reserve_work(n)` para a memória dos operadores | marca booleana de fixação; memória fora do buffer | Vários cursores podem fixar a mesma página, nenhuma escrita se perde e dá para verificar que nenhum operador reserva mais de $M$ páginas. O limite das estruturas Python de cada operador continua sendo responsabilidade dele (arquitetura §3.4). | D-P1-10 |
-| Gravação forçada com `force(page)` | só gravar na expulsão | Permite gravar já uma página crítica (o catálogo) sem desafixá-la. | D-P1-11 |
-| Prefetch de $k$ blocos só dentro de um cursor `bp.seq_scan`, dono das páginas pré-lidas (ficam fixadas até o cursor usá-las ou terminar), em arquivo declarado com `allow_prefetch` e só nas áreas DATA e INDEX | sem prefetch; prefetch sem dono, com proteção por segunda chance; pin até o fim do cursor | Reduz *seeks* quando os acessos se intercalam, sem expulsar o que outro cursor acabou de trazer (SKS §13.5.1.2). Fora de WORK, para não tirar frames das $M$ páginas dos operadores. | D-P1-12 |
-| O fator prefetch mede os scans de faixa como controle e o INL maior $\bowtie$ maior com o externo em heap | só os scans; BNL; fusão de runs | Num scan de um arquivo só, o prefetch não muda leituras nem *seeks*. O efeito aparece quando o scan do externo é intercalado com buscas no índice. | D-P6-10 |
-| Prefetch ligado só nos scans completos do heap e do hash: `allow_prefetch` na abertura dos arquivos em `DATA` ou `INDEX` e leitura pelo cursor `bp.seq_scan`; `scan_bucket`, busca e `fetch` sem cursor; `TempHeap` (`WORK`) e catálogo (`CATALOG`) sem prefetch, por regra do P1 | também o `scan_bucket`; não ligar | No scan sequencial o prefetch não muda as leituras: com k = 8, o scan de `aluno` lê 1 664 blocos nos dois casos e os misses caem de 1 664 para 185; intercalado com outra leitura, os seeks caem 44%. No `scan_bucket`, o bloco vizinho do primário é o primário de outro bucket: lido em ordem, o hash join corta 89% dos seeks, mas lido em saltos as leituras sobem 9×, e o `HashFile` não sabe a ordem de quem chama (SKS §12.6, p. 578). | D-P2-19 |
+O metadado no bloco 1 permite reabrir a árvore e obter raiz, altura, primeira
+folha e contagens sem recontar os níveis. Os estimadores usam a altura da árvore
+construída, enquanto $\lceil\log_F(\text{folhas})\rceil+1$ serve como referência
+teórica. Uma faixa sem limite inferior começa na primeira folha. Igualdade por
+nulo e faixa invertida retornam vazio. Tipos inválidos e referências inexistentes
+geram erros distintos (D-P3-10, D-P3-13, D-P3-14, D-P6-13).
 
-## Demais escolhas
+A carga em massa enche as folhas em ordem e constrói os níveis internos de baixo
+para cima. Reler os mínimos dos filhos limita a memória da construção da árvore,
+à custa de I/O na preparação. Antes disso, o catálogo materializa a entrada para
+ordená-la. O construtor ajusta o último par de páginas quando necessário. Para nós
+internos e folhas secundárias fora da raiz, o mínimo é metade da capacidade fixa,
+arredondada para cima. Nas folhas primárias, ele usa a capacidade garantida com o
+maior registro. Deixar 10% de folga seria útil se a árvore recebesse inserções.
+Neste projeto, a B+ só permite leitura após a carga. Divisão, redistribuição e
+fusão em atualizações ficaram fora do escopo implementado e exigiriam outro ensaio
+de manutenção (D-P3-01, D-P3-11, D-P3-12).
 
-| Escolha | Preterida(s) | Por quê | Cartão |
-| :------------ | :-------- | :----------------- | :----- |
-| Externo do nested-loop: no BNL, o lado de menos blocos; no INL, o lado sem caminho pesquisável e, se os dois forem pesquisáveis, o de menos registros | comparar o custo estimado das duas orientações | A regra é simples de inspecionar e usa estatísticas disponíveis antes do join. A bancada também mede as duas orientações forçadas. | D-P4-01 |
-| Lote externo do BNL de $M - 2$ páginas, medido pelos bytes codificados, com teto em registros | lote pelo `bfr` médio ou pelo tamanho máximo do esquema | Respeita o limite de memória com registros variáveis e não desperdiça espaço quando as tuplas são curtas. | D-P4-02 |
-| Ordenação externa: runs formadas por bytes com $M - 1$ páginas, fusões intermediárias com $M - 1$ entradas e a final com até $M$ | dimensionar pela média; limitar a fusão final a $M - 1$ | O orçamento de memória fica explícito, e há uma fusão a menos quando sobram exatamente $M$ runs. | D-P4-03 |
-| Fetch por RID custa um bloco em heap, hash e B+ | Cobrar a altura da B+ por fetch | O RID da B+ do P3 é físico e o fetch vai direto à folha. Numa faixa de 50% de `cr` sobre B+, 1.500 ponteiros custaram 833 leituras, não 3.000. | D-P4-04 |
-| Igualdade pela B+ secundária soma ao menos uma página auxiliar de RIDs | Somar só a fração média de auxiliares | Os RIDs de cada chave ficam numa página auxiliar. Com a fração, o estimado era 3 contra 4 medidos; com a página inteira, 4 = 4. | D-P4-05 |
-| `sort_ptrs` também sobre B+ | Excluir a B+ por supor ponteiro lógico | Com RID físico, ordenar agrupa os acessos à mesma folha: 833 → 261 leituras na faixa de 50%, como no heap (844 → 262). | D-P4-06 |
-| Fetch do secundário com a aproximação LRU de referências independentes | Um bloco por ponteiro | Mesmo modelo da P5 (D-P5-17). Na faixa de 50%, o custo de 869,5 aproxima as 844 leituras em heap sob LRU. Sob MRU, o mesmo caso mediu 760 e mostra a sensibilidade à política. | D-P4-07 |
-| Teto de leituras a frio no INL por área, com contagens físicas do arquivo | Fórmula média do livro `b_ext + n_ext × c` ou modelo LRU por área | As páginas de uma área que cabe são cobradas no máximo uma vez (D-P1-07). Os pedidos por busca cobrem a chave mais frequente, inclusive após mutações sem analyze. No caso físico de B+ primária com chave concentrada, a estimativa passou de 129 para 253 leituras e bateu com o medido. | D-P4-08 |
-| Sort-merge join: $M$ dividido entre os lados que precisam ser ordenados, com a última fusão de cada sort alimentando o join | $M$ inteiro para cada sort; materializar a saída ordenada | Dois sorts concorrentes dividem a reserva, o que pode exigir mais passadas. A saída em fluxo economiza uma gravação e uma leitura de cada lado que precisou ordenar. | D-P5-11, D-P5-13 |
-| Validação de cada resultado por (contagem, soma de `hash_value` da chave lógica) contra o SQLite | comparar as saídas inteiras; XOR; hash da tupla inteira | Valida em memória constante, independe da ordem da saída e detecta falta, sobra, duplicata e par trocado. Limitação: uma coluna errada fora da chave não é detectada. | D-P6-05 |
-| "Índice secundário clustering" (§4.2) lido como B+ NOT UNIQUE com os ponteiros de cada chave agrupados | *clustering index* de livro; secundário sobre tabela agrupada; ponteiros ordenados | É a estrutura que o enunciado descreve. O termo dos livros (*clustering index* do E&N: arquivo ordenado pelo campo NOT UNIQUE) também é medido: é a linha B+ primária em `cr`. Assim o relatório mostra as duas leituras com número. | D-P6-09 |
-| Estimado × medido sem regra para a altura da B+: os estimadores usam a altura da árvore já montada | comparar com uma altura estimada pela fórmula do livro; deixar a regra no código sem disparar | A B+ só é montada em massa (D-P3-01), e P4/P5 leem `height`/`stats()` da árvore pronta: estimado e medido descem sempre os mesmos níveis. A altura medida aparece nas estatísticas da base, ao lado da fórmula $\lceil \log_F(\text{folhas}) \rceil + 1$. | D-P6-13 |
-| Teste de integração ponta a ponta em escala 0,01 com M = 8 (B = 4096) | escala 0,002 com M = 8; 0,002 com M = 4; 0,02 | Em 0,002 o construtor do hash join (`aluno`, 4 blocos) cabe em M − 2 = 6 e GRACE, bucket-join e prepartitioned nunca rodam; com M = 4 o sort-merge que ordena os dois lados recusa. Em 0,01 as 9 variantes dos três joins rodam com a pilha real em ~21 s. | D-P6-14 |
-| Política de substituição por operação: a de menos leituras somadas (empate: seeks, depois LRU), com o nested-loop em blocos separado do indexado e a seleção por varredura separada da por índice | política fixa de livro; uma política para tudo; empate abaixo de 1% vira LRU | Por consistência, vale sempre a menor contagem, que é exata. BNL e INL escolheram políticas opostas, então a separação era necessária. Observação: no hash join e no sort-merge a regra deu MRU por diferença pequena (≤ 0,3%), embora os livros tratem o LRU como padrão; o grupo preferiu a regra única a uma exceção. | D-P6-15 |
-| Repetições: tempo estável nas 3 últimas (contadores idênticos em todas) | todas as repetições; desvio padrão relativo | Um único tempo fora da curva prendia o experimento em 10 repetições; a contagem de blocos, que é o resultado, continua conferida em todas. | D-P6-16 |
-| Escala 1 na rodada final (volumes-base do gerador; a proposta deixa os volumes a critério do grupo, §6.4), um processo | escala 0,1; escala 2–4; escala 1 em paralelo | Segue o que a proposta pede: as tabelas pequenas cabem inteiras na área de buffer reservada e as grandes não (§5.1.2, §6.2), com folga nas três combinações. A rodada mede cerca de 35 min (33,5 e 34,9 min nas duas execuções); paralelizar só contaminaria os tempos. | D-P6-17 |
-| Estresse de sistema (base completa, todas as configurações, resultados iguais ao SQLite, nenhuma página fixada) comprovado pela rodada final da bancada | teste `pytest -m stress` que roda a bancada em escala pequena; os dois | A rodada final já é exatamente esse cenário, na base completa; um teste em escala pequena seria mais fraco. Custo aceito: não roda com `-m stress` e precisa ser refeita se `cbd/` ou o caminho de medição de `bench/` mudarem depois dela | D-P1-13 |
+A B+ secundária agrupa RIDs na mesma entrada de índice, conforme a interpretação
+do §4.2 usada pelo grupo. O arquivo apontado continua organizado pelo atributo
+primário. Na comparação de CR sobre DRE, o agrupamento físico por CR é observado
+separadamente com a B+ primária em CR (D-P6-09).
 
-### Hash join e sort-merge
+## Seleção, nested-loop e ordenação
 
-Detalhe das escolhas da P5 (sete delas decididas por delegação do integrante,
-como registram os cartões). Os testes com heap, hash e ordenação externa usam a
-pilha real; os caminhos B+ também foram exercitados por testes reais de P3 com
-P4/P5. A rodada completa da bancada é medida à parte.
+A busca de um RID físico pede o bloco indicado, inclusive quando o arquivo é uma
+B+. Em um secundário B+, o custo inclui ao menos a página auxiliar dos ponteiros
+da chave. Nas faixas, ordenar RIDs por bloco permite atender vários pedidos durante
+a mesma passagem pela página. O estimador aproxima o reuso com referências
+independentes sob LRU em lugar de cobrar uma falta para cada ponteiro. Essa
+aproximação perde precisão quando há ordem física nos acessos ou quando os dois
+lados disputam a área DATA (D-P4-04, D-P4-05, D-P4-06, D-P4-07, D-P5-17).
 
-| Escolha | Preterida(s) | Por quê | Cartão |
-| :--- | :--- | :--- | :--- |
-| Construtor automático: o lado de menos blocos. Execução direta quando ele cabe em $M - 2$ páginas e GRACE nos demais casos; orientação forçada preservada | sempre particionar; hash híbrido | Em `curso` (2 blocos) $\bowtie$ `aluno` (1 664), a execução direta custa $b_r + b_s$ = 1 666 transferências, contra cerca de $3(b_r + b_s)$ = 4 998 particionando. O excesso de memória é detectado antes de emitir resultados, então uma estimativa errada é abandonada sem duplicar a saída. | D-P5-01 |
-| Fan-out $\min(M - 1, \lceil 1{,}2 \cdot b_{build} / (M - 2) \rceil)$, seed distinta por nível e limite de três níveis; depois, laço em blocos | sempre $M - 1$; dividir sem folga; recursão ilimitada | Uma página WORK fica para ler a entrada temporária. Com `aluno` como construtor (1 664 blocos), são 33 partições de cerca de 51 blocos, que cabem em $M - 2 = 62$. Repetir uma única chave não se resolve com outra seed: o laço garante o término, ao custo de releituras do outro lado. | D-P5-02 |
-| Em N1, capacidade lógica pelo bfr fornecido pelo dublê, herdado nas partições | Esperar as dependências reais | Permite testar reservas, recursão e fechamento sem implementar a parte dos colegas. Não prova ocupação em bytes de registros variáveis; a amostragem e os testes físicos continuam pendentes antes de medições. | D-P5-03 |
-| Custo calculado pelo mesmo plano do operador, com distribuição uniforme e os termos básico e de arredondamento separados | fórmula básica sem arredondamento | Uma rodada custa $3(b_r + b_s) + 4P$: em `aluno` $\bowtie$ `inscricao`, $3 \times 5\,113 + 4 \times 33$ = 15 339 + 132 = 15 471 transferências estimadas. `Cost.formula` mostra os termos e diz que skew e cache não são previstos; a comparação com o medido sai da rodada com a pilha real. | D-P5-04 |
-| Plano vazio por n_records=0 em qualquer lado, inclusive quando há blocos retidos | Inferir vazio só por n_blocks=0; varrer antes | Uma tabela vazia pode continuar com páginas alocadas após remoções. Usar a contagem de registros no mesmo plano do operador e do custo evita rejeitar bfr=0 e elimina a previsão de transferências para uma execução sem scans. Depende de estatísticas atualizadas. | D-P5-05 |
-| Limite N1 floor((M−2)×max(1,bfr)), com bfr positivo e finito | Limite original que pode virar zero em tabela esparsa | Com M=3 e bfr=0,5, a regra anterior rejeitava um registro armazenável. A blocagem não estendida garante que um registro aceito caiba numa página. O ajuste não muda a reserva e não substitui validação de bytes em N2. | D-P5-06 |
-| Depois dos atalhos vazio/direto, dois PRIMARY HASH com N ou seed diferentes usam GRACE comum | Aproveitar um deles e particionar só o outro | Segue o critério de aceite da #65 e deixa explícito que o bucket-join exige N e seed iguais. A alternativa seria correta com o alinhamento adequado e baixaria a estimativa de `aluno` $\bowtie$ `inscricao` de 15 471 para $1\,664 + 3 \times 3\,449 + 2 \times 33$ = 12 077 transferências (aproveitando o hash de `aluno`) ou para $3\,449 + 3 	imes 1\,664 + 2 	imes 33$ = 8 507 (aproveitando o de `inscricao`), mas exigiria rever o critério de aceite com o grupo. São estimativas, não medições. | D-P5-07 |
-| Alinhar por bucket_of%n_h e limitar n_h a N e M−1 | Aplicar novo hash aos dois lados | A igualdade leva ao mesmo bucket físico e ao mesmo grupo. O único temporário vem do lado sem hash primário. | D-P5-08 |
-| Laço em blocos quando par alinhado excede a memória | Reparticionar o par | Evita gravar buckets no caso compatível. Skew pode aumentar releituras. | D-P5-09 |
-| Espaço WORK por bytes codificados e slots e teto por registros | Usar média de bfr sozinha | Mede o espaço útil da página e trata registros variáveis. Contagens do arquivo evitam decidir vazio com analyze antigo. | D-P5-10 |
-| Reutilizar ordem B+ e dividir WORK entre os sorts ativos | Ordenar os dois lados sempre e materializar | Últimas fusões alimentam o join. Dois sorts exigem M≥6 no P4. Dividir pode custar uma passada a mais; ver D-P5-15. | D-P5-11 |
-| Manter o lado UNIQUE no modo de igualdade e avançar o detalhe | Guardar grupos de duplicatas | Fusão com dois registros correntes e multiplicidade preservada. | D-P5-12 |
-| Somar custos por entrada, incluindo fetch e postagens no índice secundário | Cobrar scan ou sort sempre | A fusão final já consta no custo do sort. Cache, término cedo e skew explicam diferenças. | D-P5-13 |
-| Validar contra SQLite e medir cache frio, com cenário uniforme e estresse separados | Comparar só tempo ou cardinalidade | Os testes isolam corretude, memória e I/O. O ensaio de skew confronta o limite da versão ingênua com o join paginado. | D-P5-14 |
-| Manter os dois sorts simultâneos com M/2 páginas cada | Ordenar e gravar cada lado com toda a memória (SKS §15.5.4.2); materializar só o lado menor | Em aluno⋈inscricao (B=4096, M=64) a divisão empata com o livro (25.565), mas materializar o menor custaria 18.667. Mantida porque a matriz e o relatório já foram medidos com ela; a economia fica documentada como melhoria. | D-P5-15 |
-| Operadores sem preferência de política; LRU basta e MRU ganha 1,6% no sort-merge | Exigir MRU ou ligar toss-immediate para os joins | Cada bloco é lido uma vez por passada, então a política quase não atua. Medido com cache frio: GRACE 1.620/1.618 e sort-merge 2.700/2.656 (LRU/MRU). A escolha final fica com a #16. | D-P5-16 |
-| Ler a B+ inteira custa só as folhas; no secundário, um acesso por ponteiro, e as faltas seguem o modelo de referências independentes com LRU: depois das P primeiras, a chance de acerto é F/P | Cobrar a descida da raiz e a altura por fetch; teto de um acesso por ponteiro; dois regimes com salto; simular o buffer | A B+ do P3 começa pela primeira folha do metadado e o fetch vai direto à folha pelo RID físico. Com a B+ real, a primária ficou exata (227 = 227). No secundário, o teto dava 1.008 contra 15 na base pequena; o modelo contínuo acerta quando o arquivo cabe e fica perto do real quando ele é muito maior. Limitação: não modela a disputa da área DATA com o outro lado (202 contra 261 perto da fronteira). | D-P5-17 |
+No nested-loop em blocos, a relação com menos blocos costuma formar lotes de
+até $M-2$ páginas. O operador monta cada lote pelo espaço em bytes e reserva
+quadros para as entradas restantes. No indexado, o lado com busca vira o
+interno. Se ambos têm busca, usamos o de menos registros como externo. Isso
+dispensa estimar dois planos a cada junção. O estimador do INL calcula um teto
+por área: páginas que cabem no buffer são cobradas no máximo uma vez, enquanto
+áreas que não cabem podem ser estimadas pelo custo da chave mais cara
+(D-P4-01, D-P4-02, D-P4-08).
+
+A ordenação externa monta sequências ordenadas com $M-1$ páginas. Nas fusões
+intermediárias, uma página fica para a saída. A fusão final pode usar $M$
+entradas, pois o sort-merge consome a saída em fluxo. Se só um lado precisa
+ordenar, recebe $M$ páginas. Se ambos precisam, cada um recebe
+$\lfloor M/2\rfloor$. Isso evita gravar e reler as duas saídas finais, ao custo de
+possíveis passadas extras. Materializar só o lado menor foi estimado em 18.667
+blocos para aluno–inscrição, ante 25.565 com os dois sorts em fluxo. Mantivemos o
+plano já usado na matriz. Se a entrada vem em ordem por B+, o custo é o do caminho
+de leitura. Para o predicado mestre-detalhe, manter uma tupla mestre e avançar o
+detalhe evita materializar grupos de chaves repetidas (D-P4-03, D-P5-11, D-P5-12,
+D-P5-13, D-P5-15).
+
+## Hash join
+
+A menor entrada em blocos é o lado construtor. Quando ela cabe em $M-2$ páginas,
+a outra entrada é lida em fluxo. Para curso–aluno sobre heap, isso custa 1.666
+transferências, ante cerca de 4.998 se ambas fossem repartidas. O operador verifica
+bytes e slots antes de emitir resultados. Uma tabela com páginas alocadas ainda pode
+estar vazia, por isso a contagem de registros determina esse caso. Nos testes
+isolados, os dublês usam um limite em registros pelo fator de blocagem, com piso de
+uma posição por página. A rodada física usa o codec real (D-P5-01, D-P5-03, D-P5-05,
+D-P5-06, D-P5-10).
+
+Quando a entrada não cabe, GRACE divide os dois lados segundo a chave. O número
+de partições é $\min(M-1,\max(2,\lceil1{,}2\,b_{build}/(M-2)\rceil))$. O teto
+reserva um quadro para leitura. O fator de folga deixa espaço para variações de
+densidade. A semente muda a cada nível, até três níveis. Se muitos registros têm a
+mesma chave, trocar a semente mantém todos juntos. O código então usa laço em blocos
+para concluir a junção, ao custo de reler a partição parceira. Em aluno–inscrição
+sobre heap, o modelo uniforme de uma rodada estima 15.471 blocos com
+$3(b_r+b_s)+4P$, onde $P$ é o número de partições por lado. O medido foi 15.403.
+A avaliação inclui ensaios separados de concentração de chaves (D-P5-02, D-P5-04,
+D-P5-14).
+
+![Divisão das entradas e processamento de cada par de partições no GRACE. Fonte: apresentação do Grupo 3.](figuras/particoes-grace.png){width=93%}
+
+Quando o construtor ultrapassa a reserva e só um lado está em hash primário pela
+chave, seus $N$ buckets são reunidos em $\min(N,P)$ grupos, onde $P$ é o número
+de partições calculado para GRACE. Só o outro lado é repartido. Se ambos usam o mesmo $N$ e
+a mesma semente, cada bucket é combinado diretamente com seu par. Um par que
+excede o orçamento pode ser processado em blocos, evitando gravar cópias dos
+buckets. Escolher para o par o menor $N$ padrão, limitado pela cardinalidade,
+evita buckets vazios no lado pequeno, mas pode alongar cadeias no outro arquivo.
+Nesse regime, dois hashes incompatíveis disparam GRACE, como na junção grande de
+16.734 blocos.
+Reaproveitar só o hash de aluno ou o de inscrição custou, em experimentos separados,
+12.463 e 9.378 blocos. Sort-merge e hash join aceitam ambas as políticas; o ensaio
+que escolheu MRU registrou ganhos pequenos nesses algoritmos (D-P5-07, D-P5-08,
+D-P5-09, D-P5-16, D-P6-01).
+
+## Preparação e verificação da bancada
+
+Uma semente por tabela permite variar um volume sem mudar a sequência das outras
+tabelas. A base distribui aluno por curso com uma Zipf moderada e CR com normal
+truncada. Uma distribuição uniforme esconderia parte da concentração que afeta
+o particionamento. A ordem física usa permutação Feistel, que embaralha a carga
+sem manter todas as chaves em memória. Assim, um índice secundário não recebe uma
+vantagem acidental pela ordem de inserção. Os CPFs sintéticos derivam do DRE para
+garantir unicidade. Na referência, chaves INT preservam a ordem de inserção, enquanto
+`INTEGER PRIMARY KEY` daria a ordem da chave. Listas ficam em JSON e datas em ISO
+(D-P6-03, D-P6-04, D-P6-06, D-P6-07, D-P6-08).
+
+A bancada prepara uma variante por organização e coluna de acesso, evitando
+reconstruir arquivos durante a medição. A manutenção usa quatro cópias em heap
+e hash, com +10% de inserções e −10% de remoções. Recarregar uma base já modificada
+perderia o espaço livre e o overflow produzidos pelas operações. As árvores B+ só
+entram na medição de ocupação após a carga (D-P6-11, D-P6-12).
+
+A referência SQLite é comparada por contagem e checksum das chaves, em memória
+constante. Isso verifica os pares de chaves, com a limitação de que uma mudança em
+coluna fora da assinatura pode passar. O teste integrado de escala 0,01 com $M=8$
+faz o hash join particionar onde uma base menor caberia na reserva. Na rodada final,
+a escala 1 mantém a diferença de tamanho entre as relações. As repetições verificam
+os contadores a cada execução e encerram quando os três últimos tempos variam menos
+de 5% ou quando atingem dez execuções. Um processo evita concorrência durante
+a medição (D-P6-05, D-P6-14, D-P6-16, D-P6-17).
+
+A rodada final também serve como estresse de sistema. Ela percorre a matriz com a
+base completa, valida as saídas disponíveis contra o SQLite e verifica a ausência
+de páginas fixadas ao fim. Um teste menor integrado ao marcador `stress` seria
+mais fácil de repetir, mas cobriria menos dados. A evidência da rodada está em
+`results/raw/final.csv`; a suíte de estresse e o ensaio de sistema estão descritos
+separadamente em `ai/STRESS.md` (D-P1-13).
