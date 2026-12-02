@@ -4,20 +4,26 @@
 
 Três ideias resumem o capítulo 5.
 
-**A organização física pesa mais que o algoritmo.** Em aluno $\bowtie$ inscricao, trocar
+### Organização física pesa mais que o algoritmo
+
+Em aluno $\bowtie$ inscricao, trocar
 de algoritmo sobre os mesmos heaps vai de 93.422 (nested-loop em blocos) a 15.403
 blocos (GRACE), um fator de 6. Organizar as duas tabelas pela chave da junção leva o
 custo a 5.598, mais um fator de 2,8 sobre o melhor algoritmo sem organização. Nas
 junções em que uma tabela cabe na memória, a organização deixa de importar.
 
-**Índice secundário é a melhor e a pior escolha, conforme a seletividade.** Para
+### Índice secundário depende da seletividade
+
+Para
 poucos registros (igualdade, faixa de 1%), ele lê uma fração da tabela. Para muitos
 (faixa de 50%, ou a junção com um detalhe grande), cada registro custa um bloco ao
 acaso, e o custo passa o da varredura (ou do GRACE) por um fator de 14 na faixa e de
 mais de 30 na junção. Ordenar os ponteiros por
 bloco antes de buscar os registros desfaz a maior parte do prejuízo.
 
-**A política de buffer só importa onde há releitura.** O MRU vence no laço interno do
+### Política de buffer só importa com releitura
+
+O MRU vence no laço interno do
 nested-loop em blocos, de pouco (1,4%) na configuração-base a muito (13 vezes) quando
 o interno quase cabe na área de dados. O LRU vence no nested-loop indexado, onde as
 buscas voltam às mesmas folhas. Em todo o resto, a escolha mudou menos de 0,5%.
@@ -35,7 +41,7 @@ que a sustenta.}\label{fig:recomenda}
 \end{figure}
 ```
 
-**Organização primária.**
+### Organização primária
 
 - Carga dominada por busca pontual por chave única: **hash primário** na chave, com
   $N$ para fator de carga 0,8. Lê 1 bloco, contra 3 na B+ e 877,8 em média na
@@ -52,7 +58,7 @@ que a sustenta.}\label{fig:recomenda}
   liberado sem crescer. O hash com chave muito repetida acumula overflow (de 39 para
   96 blocos em inscricao.dre). Nesta implementação a B+ não aceita alterações.
 
-**Índices.**
+### Índices
 
 - Chave única com a primária ocupada por outro atributo: **índice hash secundário**
   (2 blocos por busca).
@@ -63,11 +69,13 @@ que a sustenta.}\label{fig:recomenda}
   nested-loop indexado e o sort-merge por esse índice custam de 485 mil a 576 mil
   blocos, contra 15.403 do GRACE sobre os mesmos heaps.
 
-**Algoritmo.** Se a tabela menor cabe em $M - 2$ páginas, hash join em memória ou
+### Algoritmo
+
+Se a tabela menor cabe em $M - 2$ páginas, hash join em memória ou
 nested-loop em blocos, com a menor por fora ou como construtora ($b_r + b_s$). Sobre
 heaps grandes, GRACE. Com as duas tabelas em B+ pela chave, sort-merge.
 
-**Buffer pool.**
+### Buffer pool
 
 - **Áreas fixas por tipo de página**, para que uma varredura não expulse índice e
   catálogo e para que $M$ seja um número conhecido.

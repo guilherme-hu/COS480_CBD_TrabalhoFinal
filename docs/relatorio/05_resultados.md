@@ -15,23 +15,31 @@ direita). Nas barras de heap, o rótulo da direita traz o total de blocos.](figu
 A Figura \ref{fig:ocupacao} mostra o primeiro indicador do §6.1. Três observações
 explicam boa parte dos custos que vêm depois.
 
-**O hash ocupa cerca de 25% mais que o heap.** O heap de aluno tem 1.666 blocos (1.664
+### Hash: cerca de 25% mais blocos que o heap
+
+O heap de aluno tem 1.666 blocos (1.664
 de dados, o descritor e o bloco do mapa de espaço livre); o hash por dre, 2.085, porque
 cada bucket nasce 80% cheio. Inscricao vai de 3.451 para 4.351. Esses blocos a mais são
 lidos em toda varredura e em todo particionamento sobre um arquivo hash.
 
-**A B+ primária custa quase nada a mais que o heap.** Em aluno por dre, 1.660 folhas e 5
+### B+ primária: quase o tamanho do heap
+
+Em aluno por dre, 1.660 folhas e 5
 nós internos (1.666 blocos, como o heap); em inscricao, 3.938 folhas e 13 internos. O
 fan-out de 512 faz os níveis internos serem desprezíveis, e as folhas cheias da carga
 em massa ficam quase tão densas quanto o heap.
 
-**A B+ secundária guarda pouco nas folhas e muito nas páginas de RIDs.** O índice em
+### B+ secundária: poucas folhas, muitas páginas de RIDs
+
+O índice em
 `aluno.cr` tem 922 chaves em só 5 folhas, mas 123 páginas auxiliares com os 50.000 RIDs;
 o de `inscricao.dre`, 221 folhas e 1.226 páginas de RIDs. É o efeito de não repetir a
 chave nas folhas, como pede o §4.2: a folha fica pequena e a lista de ponteiros vai para
 fora.
 
-**Manutenção.** Depois de 5.000 inserções e 5.000 remoções intercaladas em aluno (50.000
+### Manutenção
+
+Depois de 5.000 inserções e 5.000 remoções intercaladas em aluno (50.000
 e 50.000 em inscricao), o heap de aluno manteve 1.666 blocos e o de inscricao ganhou 1:
 o mapa de espaço livre devolve as inserções aos buracos deixados pelas remoções, e
 sobram 207 e 250 slots livres, que só uma reorganização recupera. No hash, a inserção
@@ -65,20 +73,26 @@ o custo da varredura (1.664 blocos).](figuras/sel_faixa.pdf){#fig:faixa width=10
 A Figura \ref{fig:faixa} responde à pergunta clássica: até que seletividade vale usar um
 índice? Três leituras saem dela.
 
-**A B+ primária em `cr` é o melhor caminho nas duas faixas.** Com o arquivo ordenado
+#### B+ primária em `cr`
+
+Com o arquivo ordenado
 pelo CR, a faixa de 1% desce a árvore (2 nós internos) e lê 19 folhas seguidas: 21
 blocos. A de 50% ($cr \leq 6{,}45$) não tem limite inferior, começa na primeira folha
 sem descer a árvore e lê 859 folhas. É o índice *clustering* no sentido do E&N: o
 arquivo está fisicamente ordenado pelo campo da faixa.
 
-**O índice secundário só compensa com seletividade baixa.** Sobre o heap, a B+ secundária
+#### B+ secundária com RIDs na ordem do índice
+
+Sobre o heap, a B+ secundária
 lê 485 blocos na faixa de 1% (509 registros, quase um bloco por registro, porque o heap
 está embaralhado) e 22.715 na de 50%: 14 vezes a varredura. Cada um dos 25.058 RIDs
 leva a um bloco ao acaso, e a DATA, com 128 páginas, segura só 8% do heap; a taxa de
 acerto do buffer foi de 11,6%. É o que o SKS antecipa para o algoritmo A6 (p. 698):
 com muitos registros, o índice secundário pode sair mais caro que a varredura.
 
-**Ordenar os RIDs por bloco muda a conclusão.** Com os RIDs ordenados antes do fetch,
+#### B+ secundária com RIDs ordenados por bloco
+
+Com os RIDs ordenados antes do fetch,
 cada bloco do heap é lido uma vez e serve todos os seus registros (no pior caso, diz o
 SKS na p. 699, pouco mais caro que a varredura): a faixa de 50% cai de
 22.715 para 1.730 blocos (taxa de acerto de 93,3%), só 4% acima da varredura, e a de 1%
@@ -122,7 +136,9 @@ permitir o bucket-join prejudica a busca pontual no lado grande.
 ![Lado externo do nested-loop e construtor do hash join em curso $\bowtie$ aluno
 (configuração a), escolhidos pelo operador (curso) e forçados (aluno).](figuras/lados.pdf){#fig:lados width=55%}
 
-**Qual lado fica dentro (§5.1.3).** A Figura \ref{fig:lados} força as duas escolhas. No
+#### Qual lado fica dentro (§5.1.3)
+
+A Figura \ref{fig:lados} força as duas escolhas. No
 nested-loop em blocos, pôr aluno por fora custa pouco a mais (1.713 contra 1.666):
 aluno é lido em 27 lotes, e curso, com 2 blocos, fica no buffer entre as passadas. No hash
 join, construir com aluno faz o construtor não caber, e o operador particiona: 9.473
@@ -139,7 +155,9 @@ operador já aplica (D-P4-01, D-P5-01).
 Esta é a junção que mais discrimina as configurações, como o §5 do enunciado previa. A
 Figura \ref{fig:jll} separa três regimes.
 
-**Sem organização pela chave (a).** A Figura \ref{fig:maiorheap} decompõe os três
+#### Sem organização pela chave (a)
+
+A Figura \ref{fig:maiorheap} decompõe os três
 algoritmos sobre dois heaps. O nested-loop em blocos lê inscricao uma vez para cada um
 dos 27 lotes de aluno: $1.664 + 27 \times 3.449 = 94.787$ blocos pela fórmula, 93.422
 medidos (o MRU aproveitou 1.365 páginas do interno entre passadas). O GRACE lê os dois
@@ -164,7 +182,9 @@ intermediárias, e também chega a cerca de $3(b_r + b_s)$: 15.194 blocos, 155 a
 GRACE. O GRACE vence com pouca memória e na configuração-base; com memória farta os dois
 empatam, porque ambos passam a ler, gravar e reler cada bloco uma única vez.
 
-**Organizado pela chave (b e c).** Organizar as duas tabelas pela chave da junção é o
+#### Organizado pela chave (b e c)
+
+Organizar as duas tabelas pela chave da junção é o
 que mais reduz o custo. Com as duas em B+ por dre (`c_btree`), o sort-merge não ordena
 nada: lê as 1.660 folhas de aluno e as 3.938 de inscricao, 5.598 blocos, um terço do
 GRACE sobre heaps. O nested-loop indexado empata na prática (5.611): como aluno é lido em
@@ -181,7 +201,9 @@ quando o hash está em aluno. E dois hash com parâmetros diferentes (`c_hash`) 
 nada: o operador cai no GRACE e transfere 16.734 blocos, mais que sobre heaps, porque os
 arquivos hash têm 25% mais blocos.
 
-**Índice secundário no detalhe (d_r e e).** É o pior caso da matriz. O nested-loop
+#### Índice secundário no detalhe (d_r e e)
+
+É o pior caso da matriz. O nested-loop
 indexado faz 50.000 buscas na B+ secundária de inscricao.dre, e cada uma devolve cerca de
 dez RIDs espalhados pelo heap de inscricao: de 485.000 a 576.000 blocos. O sort-merge usa o
 mesmo índice para ler inscricao em ordem e paga um fetch por registro: cerca de 500.000.
@@ -282,7 +304,9 @@ Das 235 linhas, 170 ficaram dentro de 10% (ou 1 bloco) da fórmula (Figura
 \ref{fig:estimado}). As outras 65 se dividem em grupos com causa conhecida. Para cada
 um, a explicação vem dos contadores, e não só do rótulo.
 
-**Reuso no buffer (27 linhas).** As fórmulas de nested-loop indexado contam uma visita
+### Reuso no buffer (27 linhas)
+
+As fórmulas de nested-loop indexado contam uma visita
 ao interno por busca: elas estimam *requisições*, e o buffer transforma parte delas em
 acertos. No INL de aluno com curso em B+ (`b_r_btree`), a fórmula dá 101.665 e as
 requisições medidas foram 101.664; mas 99.997 delas foram acertos, porque os 3 blocos de
@@ -295,23 +319,31 @@ Na DATA, o externo (1.660 blocos) e as folhas do interno nunca cabem em 128 pág
 teto não vê que as páginas quentes ficam. Um modelo melhor separaria o externo, lido uma
 vez, das páginas do interno, e levaria em conta a ordem das buscas.
 
-**Varredura que para no achado (19 linhas).** A fórmula usa a posição média, $b/2 = 832$.
+### Varredura que para no achado (19 linhas)
+
+A fórmula usa a posição média, $b/2 = 832$.
 Cada busca individual cai longe da média (de 45 a 1.655), mas a média das 20 ficou em
 877,8, 5,5% acima.
 
-**CR não uniforme (5 linhas).** O estimador supõe CR uniforme entre o mínimo e o máximo.
+### CR não uniforme (5 linhas)
+
+O estimador supõe CR uniforme entre o mínimo e o máximo.
 Para $cr \geq 9{,}76$, isso dá $(10 - 9{,}76)/10 = 2{,}4\%$ dos alunos, cerca de 1.204
 registros; a Normal tem cauda fina e devolveu 509. Para $cr \leq 6{,}45$, a uniforme dá
 64,5% (32.197) e a real, 25.058. Por isso a B+ primária foi estimada em 44 e 1.106 blocos
 e leu 21 e 859. Um histograma do CR (E&N §19.3.3) corrigiria a seletividade.
 
-**Teto do INL em hash (7 linhas).** Quando o interno é hash, o estimador cobra cada busca
+### Teto do INL em hash (7 linhas)
+
+Quando o interno é hash, o estimador cobra cada busca
 pela cadeia mais longa do arquivo, para ser um teto. Em inscricao.dre, a cadeia mais longa
 tem 2 blocos (bucket + 1 overflow), mas só 39 dos 4.311 buckets transbordam: o estimado é
 $1.664 + 50.000 \times 2 = 101.664$ e o medido, 50.882, perto de um bloco por busca.
 
-**Temporários e RIDs ordenados (6 linhas, mais as faixas com `sort_ptrs` no grupo de
-reuso).** As fórmulas de sort-merge e GRACE supõem que runs e partições têm a densidade do
+### Temporários e RIDs ordenados (6 linhas)
+
+Neste grupo entram também as faixas com `sort_ptrs`, que a figura conta no grupo de
+reuso. As fórmulas de sort-merge e GRACE supõem que runs e partições têm a densidade do
 arquivo de origem. Quando a origem é um arquivo hash (80% cheio), os temporários saem
 cheios e menores: em `c_hash`, os dois arquivos somam 6.434 blocos e as partições,
 5.150, o que dá $6.434 + 2 \times 5.150 = 16.734$ medidos contra 19.466 estimados. Na
@@ -319,6 +351,8 @@ faixa com RIDs ordenados, o estimador mantém o custo do fetch não ordenado (29
 na faixa de 50%) e o medido é 1.730; aqui a fórmula não modela o algoritmo, e a
 comparação não valida nada. É a lacuna mais clara dos nossos estimadores.
 
-**Skew no GRACE (1 linha).** É o construtor forçado em aluno, discutido acima: a fórmula
+### Skew no GRACE (1 linha)
+
+É o construtor forçado em aluno, discutido acima: a fórmula
 de uma rodada uniforme dá 5.130 blocos e o medido foi 9.473, com três níveis de partição
 e 7 partições terminadas por laço em blocos.

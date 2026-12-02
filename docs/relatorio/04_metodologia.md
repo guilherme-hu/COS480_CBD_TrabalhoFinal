@@ -27,13 +27,17 @@ forçadas. O indicador principal é **blocos transferidos = leituras + gravaçõ
 
 ## Carga de trabalho
 
-**Junções.** As três junções são NATURAL JOINs mestre-detalhe, sempre da chave
+### Junções
+
+As três junções são NATURAL JOINs mestre-detalhe, sempre da chave
 primária do mestre (`r`) com a chave estrangeira do detalhe (`s`): curso $\bowtie$
 disciplina pelo código do curso, curso $\bowtie$ aluno pelo curso e aluno $\bowtie$
 inscricao pelo DRE. O símbolo $\bowtie$ (junção) indica que o resultado tem uma
 linha para cada par (mestre, detalhe) com a mesma chave.
 
-**Seleções.** A seleção $\sigma$ devolve as linhas que satisfazem um predicado. Na
+### Seleções
+
+A seleção $\sigma$ devolve as linhas que satisfazem um predicado. Na
 igualdade em campo UNIQUE, $\sigma_{dre = v}(\text{aluno})$, medimos 20 valores de
 $v$ sorteados com semente fixa, e cada busca devolve uma linha. Na faixa em campo
 NOT UNIQUE, os limiares foram escolhidos na distribuição real do CR:
@@ -65,7 +69,9 @@ construção, `d_s_btree` e `d_s_hash` medem o mesmo que `b_s_btree` e `b_s_hash
 Em `d_r_*` e em `e`, o índice está no detalhe, sobre a chave estrangeira (NOT
 UNIQUE), e é uma B+ que o operador usa.
 
-**O que cada coluna de algoritmo mede.** Sort-merge e hash join rodam nos 13
+### O que cada coluna de algoritmo mede
+
+Sort-merge e hash join rodam nos 13
 arranjos. Na coluna "nested-loop", a configuração a mede o nested-loop em blocos,
 porque não há índice; em b–e mede o nested-loop indexado, que é a variante que usa
 a organização ou o índice da configuração. O nested-loop em blocos não foi medido
@@ -81,7 +87,9 @@ não há otimizador. Se a configuração oferece um índice que entrega a chave 
 o sort-merge o usa, mesmo quando ordenar seria mais barato. Isso é proposital: a
 matriz mede o custo de cada caminho, inclusive dos ruins.
 
-**Seleções.** Medimos varredura (a), organização primária (b: B+ e hash) e índice
+### Caminhos das seleções
+
+Medimos varredura (a), organização primária (b: B+ e hash) e índice
 secundário (c). Na faixa, o índice secundário em `cr` é uma B+ e foi medido sobre
 três arquivos (heap, B+ por dre e hash por dre), com e sem ordenar os RIDs por bloco
 antes do fetch. O hash primário não responde faixa: as duas linhas aparecem como
@@ -101,7 +109,9 @@ matriz. Além deles, três ensaios variam um único fator em torno da base: mem�
 de trabalho (WORK = 16, 64 e 256 em aluno $\bowtie$ inscricao sobre heaps),
 *toss-immediate* e leitura antecipada (8 blocos).
 
-**Política de substituição.** O §6.2 pede que a política seja a mais apropriada a
+### Política de substituição
+
+O §6.2 pede que a política seja a mais apropriada a
 cada teste. A bancada roda as operações representativas com LRU e com MRU e escolhe,
 por classe de operação, a de menos leituras; empate vai para menos seeks e depois
 para LRU (D-P6-15). O ensaio escolheu MRU para o nested-loop em blocos, o sort-merge,

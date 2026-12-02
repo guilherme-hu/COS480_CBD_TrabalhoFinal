@@ -512,7 +512,7 @@ def build_pdf(out_dir=REPORT_DIR, output='relatorio.pdf', cover_only=False):
     # unicode.tex: ≤, ≥, ≈, ⋈ e → que a fonte padrão não tem (sumiam do PDF em silêncio).
     subprocess.run(['pandoc', *sources, '-o', output, f'--pdf-engine={engine}',
                     '-V', 'geometry:margin=2.5cm', '-V', 'classoption=titlepage',
-                    '-V', 'fontsize=11pt', '-V', 'colorlinks=true', '-V', 'linkcolor=black',
+                    '-V', 'fontsize=11pt', '-V', 'toc-depth=2', '-V', 'colorlinks=true', '-V', 'linkcolor=black',
                     '--include-in-header=unicode.tex', '--include-in-header=diagramas.tex'],
                    cwd=out_dir, check=True)
     return out_dir / output

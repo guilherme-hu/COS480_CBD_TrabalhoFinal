@@ -1,3 +1,7 @@
+```{=latex}
+\clearpage
+```
+
 # Introdução
 
 ## Pergunta e métrica
@@ -6,7 +10,10 @@ O enunciado pede uma resposta para uma pergunta prática: qual configuração do
 gerente de armazenamento processa melhor uma dada carga de trabalho sobre uma
 dada base? Para responder, o Grupo 3 construiu um SGBD didático em Python e uma
 bancada que executa cada seleção e cada junção sob várias organizações de
-arquivo, índices e configurações de buffer.
+arquivo, índices e configurações de buffer. O código, os scripts de geração da
+base e de execução da bancada e os arquivos de resultados estão no repositório
+do grupo:
+<https://github.com/guilherme-hu/COS480_CBD_TrabalhoFinal>.
 
 A unidade de comparação é o **bloco transferido** entre o disco simulado e o
 buffer pool: a soma das leituras e gravações físicas. Escolhemos essa medida

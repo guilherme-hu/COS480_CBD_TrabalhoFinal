@@ -16,6 +16,10 @@
 \definecolor{laranja}{HTML}{EB6834}
 \definecolor{azul}{HTML}{2A78D6}
 \newcommand{\join}{\ensuremath{\bowtie}}
+%% Título de 4º nível (####) em linha própria, como os demais, em vez de colado ao parágrafo.
+\makeatletter
+\renewcommand\paragraph{\@startsection{paragraph}{4}{\z@}{2.5ex \@plus 1ex \@minus .2ex}{1ex}{\normalfont\normalsize\bfseries}}
+\makeatother
 \tikzset{seta/.style={-{Stealth[length=2mm]}, line width=0.7pt},
          caixa/.style={draw=tinta, line width=0.5pt, font=\footnotesize\sffamily, inner sep=3pt, align=center},
          byte/.style={draw=tinta, line width=0.5pt, minimum height=0.6cm, inner sep=1pt,
