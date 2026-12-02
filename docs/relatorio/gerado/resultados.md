@@ -220,12 +220,12 @@ Cada operação com LRU e com MRU (toss desligado). A política da matriz é a d
 
 Tolerância: 10% ou 1 bloco, o que for maior (`bench/compare_cost.py`).
 
-| Tipo | Comparados | Dentro da tolerância | Fora, com motivo | Fora, sem motivo |
+| Tipo | Comparados | Dentro da tolerância | Fora, com rótulo | Fora, sem rótulo |
 | :--- | ---: | ---: | ---: | ---: |
 | join | 131 | 99 | 32 | 0 |
 | select | 104 | 71 | 33 | 0 |
 
-**Motivos das diferenças fora da tolerância:**
+**Classificação automática das diferenças:**
 
 | Motivo | Linhas |
 | :--- | ---: |
@@ -238,6 +238,6 @@ Tolerância: 10% ou 1 bloco, o que for maior (`bench/compare_cost.py`).
 | páginas temporárias que ficaram no buffer não são relidas | 5 |
 | skew de chaves (fallback do hash join) | 1 |
 
-**Diferenças não explicadas:**
+**Diferenças sem rótulo:**
 
-Nenhuma: toda diferença fora da tolerância tem motivo.
+Todas as diferenças fora da tolerância receberam rótulos automáticos.

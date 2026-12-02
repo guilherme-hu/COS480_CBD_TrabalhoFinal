@@ -1,56 +1,79 @@
 # Conclusão
 
-## O que os testes mostram
+## Busca pontual e faixa
 
-1. **A organização primária pela coluna do join é o que mais pesa.** No maior $\bowtie$ maior,
-   ter um lado em B+ ou em hash pela chave do join derruba o custo do melhor algoritmo em
-   relação à configuração a. O ganho vem de aproveitar a ordem (sort-merge) ou o
-   particionamento (hash join) que o arquivo já tem. Com os dois lados em hash compatível
-   (mesmo N, mesma seed), o bucket-join lê cada lado uma vez só.
-2. **Índice secundário não agrupado num detalhe grande é armadilha.** Para joins e para faixas
-   largas, um acesso aleatório por registro custa mais que ler o arquivo inteiro. O hash join,
-   que ignora o índice, e o scan, com ou sem ponteiros ordenados, ficam abaixo.
-3. **O tamanho decide quando a organização importa.** Em menor $\bowtie$ menor tudo cabe no
-   buffer e as configurações empatam. Em menor $\bowtie$ maior, o algoritmo que põe a tabela
-   pequena em memória lê a grande uma vez e não precisa de índice nenhum.
-4. **A política de substituição importa onde há releitura.** No nested-loop em blocos o MRU
-   ganha, e no *flooding* ganha por larga margem. No nested-loop indexado ganha o LRU, pela
-   localidade nos blocos de dados do interno, não pela raiz do índice: os nós do índice cabem
-   na área INDEX e ficam lá com qualquer política. Na seleção por índice e nos joins por
-   ordenação e por hash a política é quase indiferente.
-5. **Memória de trabalho** muda o sort-merge e o hash join em passadas e partições; o
-   sort-merge é o mais sensível.
-6. **As fórmulas dos livros acertam a maioria das linhas** (170 de 235 dentro da tolerância).
-   Onde erram, o motivo é conhecido: reaproveitamento do buffer, posição do registro no scan,
-   distribuição não uniforme, teto do nested-loop indexado em hash (D-P4-08) ou temporários
-   que não vão ao disco. O caso extremo é o nested-loop indexado, cuja fórmula não conta o
-   reuso do buffer: com `curso` em B+ (3 blocos, que ficam no buffer), `curso` $\bowtie$ `aluno`
-   mede 1 667 blocos contra 101 665 estimados.
+Para uma carga dominada por buscas pontuais por DRE, recomendamos o hash primário
+nessa coluna. A busca leu um bloco, ante três na B+ primária e uma média de 877,8
+na varredura. Se o arquivo já for heap, o índice hash secundário atende em dois
+blocos. Esses ensaios usaram as áreas padrão do buffer e a política da matriz.
 
-## Recomendações
+A B+ primária em CR teve o menor custo nas duas faixas: 21 blocos para cerca de
+1% e 859 para cerca de 50%. Para a faixa estreita, um índice B+ secundário é uma
+alternativa quando o arquivo já está organizado por outro atributo. Para a faixa
+de 50% sobre heap, a varredura leu 1.664 blocos. O secundário leu 22.715 com os
+RIDs na ordem do índice e 1.730 ao ordená-los por bloco. A ordem física reduz o
+custo do secundário, mas a varredura ainda tem vantagem nesse caso.
 
-Para cada tipo de carga: organização primária, índices e configuração do buffer pool. A
-coluna "evidência" aponta a tabela do capítulo de resultados que sustenta a escolha.
+## Junções mestre-detalhe
 
-| Carga | Organização primária | Índices | Buffer pool | Evidência |
-| :--- | :--- | :--- | :--- | :--- |
-| Seleção pontual por chave (igualdade em campo UNIQUE) | hash pela chave | — (ou hash secundário, se a primária for por outra coluna) | qualquer política; pouca memória basta | igualdade em `dre` |
-| Faixas estreitas em campo NOT UNIQUE (~1%) | B+ pela coluna da faixa | B+ secundário serve, se a primária for por outra coluna | qualquer política (a faixa lê só 4 blocos do índice) | faixa em `cr`, 1% |
-| Faixas largas em campo NOT UNIQUE (~50%) | B+ pela coluna da faixa | evitar o secundário não agrupado; se usar, ordenar os ponteiros por bloco | indiferente | faixa em `cr`, 50% |
-| Join PK–FK grande (maior $\bowtie$ maior), sem organização prévia | heap | nenhum índice ajuda; não criar secundário no detalhe para o join | hash join (GRACE) com o máximo de WORK; política indiferente | config. a, fator WORK |
-| Join PK–FK grande, com liberdade de organizar | os dois em B+ pela chave (sort-merge sem ordenação, o menor custo medido) ou os dois em hash pela chave do join, com o mesmo N e a mesma seed (bucket-join) | — | política indiferente; WORK pequeno basta | `c_btree`, `c_hash_eq` |
-| Join menor $\bowtie$ maior | qualquer | dispensáveis | nested-loop em blocos ou hash join em memória, com a pequena como externa/construtora | menor $\bowtie$ maior, tabela interna e externa |
-| Memória escassa (WORK pequeno) | organizar a tabela grande pela chave do join | — | evitar o sort-merge que ordena os dois lados; preferir hash join ou nested-loop em blocos com **MRU** | fator WORK, política |
-| Carga com muitas alterações | heap (reaproveita o espaço) ou hash com folga nos buckets | — | — | ocupação e manutenção |
+Na junção de curso com disciplina sobre heap, os três algoritmos executados em
+a empataram em 23 blocos. Em curso–aluno, usar curso como externo no nested-loop
+em blocos ou como construtor do hash join permite fazer uma leitura de cada
+tabela, somando 1.666 blocos. Forçar aluno como construtor aciona o GRACE e faz
+a concentração por curso pesar: foram 9.473 blocos. Um número de buckets escolhido
+pelo lado pequeno também pode prejudicar o INL. No par hash compatível de
+curso–aluno, $N=3$ resultou em cadeias longas e 27.832 leituras no INL.
 
-## Limitações
+Em aluno–inscrição, já compensa organizar pela chave de junção. Com B+ nos dois
+lados, o sort-merge lê as folhas em ordem e transfere 5.598 blocos. O nested-loop
+indexado nessa organização fica 13 blocos acima. Se a carga também favorece
+hashing, arquivos com o mesmo número de buckets e a mesma semente permitem
+bucket-join em 6.241 blocos. Quando só um lado pode ser organizado, o detalhe
+maior oferece o melhor reaproveitamento medido: 8.928 blocos para sort-merge
+com inscrição em B+ e 9.378 para hash join com inscrição em hash.
 
-- Só o NATURAL JOIN mestre-detalhe e as seleções obrigatórias. Os itens opcionais do
-  enunciado não foram feitos (escopo, AGENTS §0).
-- A B+ é só leitura depois da carga em massa (D-P3-01). A manutenção não tem o "depois" das
-  B+.
-- Nas configurações b–e, o nested-loop medido é o indexado (D-P4-01), não o em blocos.
-- A validação compara contagem e checksum das chaves lógicas (D-P6-05). Uma coluna errada fora
-  da chave não seria detectada.
-- Tempos de execução são do Python sobre disco simulado e só servem para comparar
-  configurações entre si. O resultado do trabalho é a contagem de blocos.
+Sobre dois heaps, GRACE é a primeira escolha com WORK de 64 páginas, a 15.403
+blocos. Com WORK de 16, GRACE transfere 25.876, ante 42.730 do sort-merge. Com
+256 páginas, o sort-merge precisa de uma fusão por lado e transfere 15.194,
+155 blocos a menos que GRACE. Esses resultados comparam a junção grande em a.
+A menor reserva possível para os demais arranjos ficou fora do ensaio.
+
+## Buffer pool e manutenção
+
+O nested-loop em blocos aproveita MRU com *toss-immediate* desligado. Na faixa de
+buffer em que o interno quase cabe em DATA, essa política preservou boa parte do
+início do arquivo para a próxima passada. No INL de maior porte com B+ no detalhe,
+LRU foi mais eficaz pela localidade nos dados: a área INDEX registrou o mesmo
+número de acertos nas duas políticas. Para sort-merge e hash join, o maior ganho
+em transferências nas linhas do ensaio de política ficou abaixo de 0,5%.
+A leitura antecipada no INL testado reduziu seeks em 2,9%, com 47 leituras a
+mais nas folhas da tabela interna. O ganho depende da importância de buscas
+sequenciais em relação ao volume de blocos transferidos.
+
+Quando o espaço após manutenção é importante, heap é um candidato. O heap de
+aluno ficou em 1.666 blocos e o de inscrição passou de 3.451 para 3.452. O hash
+de aluno por DRE permaneceu estável. O de inscrição teve o overflow elevado
+de 39 para 96 blocos. O ensaio descreve essas cópias e seus índices, sem medir
+o custo de consultas depois das alterações.
+
+## Limites da avaliação
+
+A rodada usa dados sintéticos em escala 1 e blocos de 4 KiB. Das 235 configurações
+válidas, 170 ficaram na tolerância de 10% ou um bloco para leituras e gravações.
+As demais receberam rótulos automáticos. Casos como acesso às folhas, distribuição
+do CR e descarte de temporários precisam dos contadores próprios para confirmar a
+explicação.
+
+O nested-loop em blocos ficou sem medição nas 36 combinações em b–e onde rodou o
+indexado. Os caminhos por varredura ignoram índices instalados nas variantes de
+heap. Os secundários B+ em CR agrupam referências por chave, e o agrupamento
+físico por CR foi avaliado separadamente com B+ primária. Como a B+ é somente
+leitura após a carga em massa, o ensaio de manutenção cobre heap e hash.
+A comparação com SQLite usa a quantidade de linhas e o checksum das chaves,
+sem verificar todas as colunas da saída. A avaliação de autoria e os testes de
+estresse estão no relatório de IA e em `POST_MORTEM.md`.
+
+# Referências {.unnumbered}
+
+- SILBERSCHATZ, A.; KORTH, H. F.; SUDARSHAN, S. *Database System Concepts*. 7. ed. McGraw-Hill, 2020. Caps. 13–15.
+- ELMASRI, R.; NAVATHE, S. B. *Fundamentals of Database Systems*. 7. ed. Pearson, 2016. Caps. 16–19.

@@ -34,7 +34,7 @@ REPORT_DIR = Path('docs/relatorio')
 DECISIONS_DIR = Path('docs/decisoes')
 DESIGN_CHAPTER = '02_opcoes_de_projeto.md'
 # Ordem dos capítulos; `gerado/` é escrito por este módulo.
-CHAPTERS = ('gerado/capa.md', '01_introducao.md', DESIGN_CHAPTER, 'gerado/decisoes.md', '03_base.md',
+CHAPTERS = ('gerado/capa.md', '01_introducao.md', DESIGN_CHAPTER, '03_base.md',
             'gerado/base.md', '04_metodologia.md', 'gerado/matriz.md', '05_resultados.md',
             'gerado/resultados.md', '06_conclusao.md')
 RESULTS = dict(summary=Path('results/summary.csv'), policy=Path('results/policy/choice.csv'),
@@ -150,7 +150,7 @@ def matrix_section():
     by_config = Counter(e.config for e in regular)
     parts = ['## Composição da matriz\n', 'Contada a partir de `bench/matrix.py`.\n',
              _table(['Configuração', 'Linhas de junção'], sorted(by_config.items()), numeric=(1,)),
-             f'\nTotal: {len(regular)} linhas de junção (3 combinações de tamanho × 3 algoritmos × '
+             f'\nTotal: {len(regular)} linhas de junção (3 combinações de tamanho × 3 famílias de operadores × '
              f'{len(regular) // 9} configurações físicas), mais {len(joins) - len(regular)} com o lado '
              f'externo ou construtor forçado.']
     selects = select_experiments(_schematic_workload())
@@ -439,11 +439,11 @@ def compare_tables(rows):
     pending_lines = [(f"`{p['exp_id']}`", p['variant'] or '—', _int(int(float(p['io.reads']))),
                       _int(int(float(p['est.reads']))), _dec(p['ratio_reads'] or 0, 2), p['reason'] or 'sem motivo')
                      for p in pending]
-    return (_table(['Tipo', 'Comparados', 'Dentro da tolerância', 'Fora, com motivo', 'Fora, sem motivo'],
+    return (_table(['Tipo', 'Comparados', 'Dentro da tolerância', 'Fora, com rótulo', 'Fora, sem rótulo'],
                    summary, numeric=(1, 2, 3, 4)),
             _table(['Motivo', 'Linhas'], reason_lines, numeric=(1,)) if reason_lines else '(nenhum)',
             _table(['Linha', 'Variante', 'Leituras', 'Estimadas', 'Razão', 'Motivo'], pending_lines,
-                   numeric=(2, 3, 4)) if pending_lines else 'Nenhuma: toda diferença fora da tolerância tem motivo.')
+                   numeric=(2, 3, 4)) if pending_lines else 'Todas as diferenças fora da tolerância receberam rótulos automáticos.')
 
 
 def results_section(summary, policy, occupancy):
@@ -491,8 +491,8 @@ def results_section(summary, policy, occupancy):
                   '\n### Ocupação das B+ depois da carga em massa (só leitura, D-P3-01)\n', btree]
     parts += ['\n### Estimado × medido\n',
               'Tolerância: 10% ou 1 bloco, o que for maior (`bench/compare_cost.py`).\n', cmp_summary,
-              '\n**Motivos das diferenças fora da tolerância:**\n', cmp_reasons,
-              '\n**Diferenças não explicadas:**\n', cmp_pending]
+              '\n**Classificação automática das diferenças:**\n', cmp_reasons,
+              '\n**Diferenças sem rótulo:**\n', cmp_pending]
     return '\n'.join(parts) + '\n'
 
 
@@ -506,10 +506,11 @@ def build_pdf(out_dir=REPORT_DIR, output='relatorio.pdf', cover_only=False):
     if not shutil.which('pandoc') or engine is None:
         raise RuntimeError('instale pandoc e tectonic (ou xelatex) para gerar o PDF')
     out_dir = Path(out_dir)
-    sources = [CHAPTERS[0]] if cover_only else [*CHAPTERS, '--toc']
+    sources = [CHAPTERS[0]] if cover_only else [*CHAPTERS, '--toc', '--number-sections']
     # unicode.tex: ≤, ≥, ≈, ⋈ e → que a fonte padrão não tem (sumiam do PDF em silêncio).
     subprocess.run(['pandoc', *sources, '-o', output, f'--pdf-engine={engine}',
-                    '-V', 'geometry:margin=2.5cm', '--include-in-header=unicode.tex'],
+                    '-V', 'geometry:margin=2.5cm', '-V', 'classoption=titlepage',
+                    '--include-in-header=unicode.tex'],
                    cwd=out_dir, check=True)
     return out_dir / output
 
