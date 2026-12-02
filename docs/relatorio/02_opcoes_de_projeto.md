@@ -17,6 +17,49 @@ lista todos os cartões com o seu status.
 
 Nesta entrega, os cartões D-P3-01 a D-P3-14 substituem as hipóteses do guia histórico de P3. A árvore é construída por bulk loading e oferece leitura após a carga; não há manutenção dinâmica. As linhas abaixo resumem as escolhas aprovadas, sem apresentar essa limitação adicional como dispensa expressa de todos os itens de manutenção do enunciado. A integração da bancada com bulk-only e bloco de 4096 B é acompanhada nas issues #114/#115.
 
+## Escopo da B+ e aplicabilidade da manutenção
+
+A decisão [D-P3-01](../decisoes/P3.md) reúne duas escolhas distintas: construir
+por **bulk loading bottom-up** e oferecer **somente leitura após a carga**.
+O §3.4.4 permite escolher o método de construção; somente leitura é uma
+limitação adicional assumida pelo grupo, não consequência necessária do bulk.
+Ela vale para as primárias UNIQUE/NOT UNIQUE e o secundário NOT UNIQUE.
+
+Trata-se de uma delimitação deliberada do projeto: os mecanismos dinâmicos foram
+considerados e excluídos por esses motivos, não esquecidos ou deixados como
+implementação a concluir. Este capítulo já é um arquivo-fonte do relatório único
+do grupo; a versão final deve consolidar estas escolhas com os resultados.
+
+A carga de trabalho adotada prepara os dados e depois executa SELECT/JOIN.
+Como não há insert/delete posteriores nessas configurações, não se executam
+os algoritmos de split, redistribuição e fusão de manutenção. Acrescentá-los
+exigiria revisar propagação, referências e estados intermediários sem ampliar
+as consultas suportadas nesse cenário. Escolhemos concentrar a implementação
+na construção válida, persistência, acessos e contagens de I/O. Uma implementação
+dinâmica iniciada com a mesma árvore pode ter o mesmo custo de consulta: não
+atribuímos ganho experimental de leitura à ausência desses algoritmos.
+
+| Trecho do enunciado | Tratamento nesta entrega |
+| :--- | :--- |
+| §3, p.2: operações de arquivo, incluindo Insert/Delete, introduzidas por “Recomenda-se” | Leitura e carga são oferecidas; alterações individuais em tabelas com B+ são recusadas explicitamente, antes de modificar dados/índices. D-P3-01; proteção de P2 no PR118. |
+| §3.4.4, p.3: carga em massa ou inserção registro a registro | Escolhida carga em massa. As folhas são formadas a partir da entrada ordenada e os níveis internos construídos até a raiz, sem usar inserção incremental. D-P3-12. |
+| §3.4.3, p.3: taxa de ocupação para divisão, redistribuição e fusão | D-P3-11 fixa mínimos para a construção e corrige o último par quando necessário. Internos e folhas secundárias não raiz usam metade arredondada da capacidade fixa; folhas primárias variáveis usam a cota conservadora pelo maior registro permitido, sem prometer 50% dos bytes. A raiz tem regra própria. Não há manutenção dinâmica desses mínimos após atualizações. |
+| §7.1, p.7: verificar ocupação, encadeamento e splits até a raiz | Ocupação, ordem, folhas encadeadas e árvores multinível são conferidas nos testes. Split incremental até a raiz **não foi implementado**: esse caminho não pertence às operações oferecidas. Construir uma raiz por níveis não é apresentado como implementar split. |
+| §6.1.1, p.5: ocupação antes/depois de cargas de manutenção | Estatísticas da árvore carregada são disponibilizadas. Não alegamos medir manutenção dinâmica B+ ou cumprir essa parcela pelo simples registro de stats após a carga. |
+
+Bulk loading não elimina invariantes. O ajuste inicial do último par da carga
+pode redistribuir entradas entre páginas; é diferente de redistribuição/fusão
+depois de uma alteração. Uma nova versão dos dados exige reconstruir dados e
+índices dependentes de forma coordenada, fora das consultas. Não há reconstrução
+automática a cada alteração nem garantia geral de troca atômica.
+
+As provas estão em test_btree_build.py (ocupação, separadores, níveis e folhas),
+test_btree_validation.py (auditoria independente, reabertura e estresse),
+test_btree_reads.py (acessos e custos) e test_table_btree_readonly.py (recusa
+antecipada). Essa é a justificativa técnica do recorte; não afirmamos que o PDF
+dispensa expressamente todos os mecanismos dinâmicos mencionados. A aceitação
+desse recorte é uma questão de escopo; o texto não substitui confirmação do professor.
+
 ## Tamanhos de bloco
 
 | Escolha | Preterida(s) | Por quê | Cartão |
@@ -89,7 +132,7 @@ Nesta entrega, os cartões D-P3-01 a D-P3-14 substituem as hipóteses do guia hi
 | :--- | :--- | :--- | :--- |
 | Bulk loading bottom-up, somente leitura após carga | Inserção individual e manutenção com splits/redistribuição/fusão; reconstrução automática por alteração | Menos mecanismos a implementar/revisar para SELECT/JOIN sobre dados preparados. Alterações exigem reconstrução coordenada fora deste fluxo; não alegamos implementar manutenção dinâmica. | D-P3-01 |
 | Fan-out máximo F = 1 + piso((B−6)/(k+4)); k inclui 4 B de ID apenas na primária NOT UNIQUE | Cabeçalho/ponteiros maiores e ID de 8 B do guia antigo; separadores variáveis | O valor deriva dos bytes do interno aprovado, não de constante arbitrária. Em 4096 B: k = 4 → F = 512, k = 8 → F = 341 e k = 12 → F = 256. Não é capacidade das folhas nem altura medida. | D-P3-06 |
-| Carga densa com correção somente do último par abaixo do mínimo | Folga 90%; distribuição global uniforme; cauda sem mínimo | Os internos e folhas secundárias têm mínimo arredondado de metade da capacidade fixa. Nas folhas primárias variáveis usamos metade da capacidade garantida pelo maior registro permitido: assegura encaixe, mas não 50% dos bytes. Raiz e auxiliares têm regras próprias. | D-P3-11 |
+| Carga densa com correção somente do último par abaixo do mínimo | Ocupação-alvo de 90%; distribuição global uniforme; cauda sem mínimo | Os internos e folhas secundárias têm mínimo arredondado de metade da capacidade fixa. Nas folhas primárias variáveis usamos metade da capacidade garantida pelo maior registro permitido: assegura encaixe, mas não 50% dos bytes. Raiz e auxiliares têm regras próprias. | D-P3-11 |
 | Construir pais por releitura dos mínimos dos filhos, finalizando um nível antes do seguinte | Lista global de descritores em RAM; arquivo temporário de descritores | Reutiliza formatos conhecidos e limita estado adicional; custa releituras na preparação. Até dois pins próprios na construção; meta/internos INDEX, folhas primárias DATA e secundário inteiro INDEX. A ordenação upstream de P2 ainda materializa a entrada. | D-P3-12 |
 | RID público físico: bloco u32 + slot u16, 6 B, tanto UNIQUE quanto NOT UNIQUE | Referência lógica por chave/ID | Reutiliza o formato P2 e permite fetch direto de uma folha. É estável depois da carga e ao reabrir; reconstrução/movimentação pode invalidá-lo e exige refazer índices dependentes. | D-P3-04 |
 | Secundário NOT UNIQUE com uma entrada por chave e RIDs em auxiliares SlottedPage compartilhadas/encadeadas | Todas as referências na folha; página exclusiva por chave; formato misto | O mesmo percurso atende grupos pequenos e grandes sem desperdiçar uma página por chave. A entrada guarda chave + quantidade total u32 little-endian + início bloco/slot (K+10 B); a quantidade impede invadir o próximo grupo. Custa acesso às auxiliares e 4 B de slot por RID. | D-P3-08, D-P3-09 |
@@ -121,6 +164,11 @@ As leituras foram verificadas com P1/P2 reais, seleções P4 contra referência 
 | Externo do nested-loop: no BNL, o lado de menos blocos; no INL, o lado sem caminho pesquisável e, se os dois forem pesquisáveis, o de menos registros | comparar o custo estimado das duas orientações | A regra é simples de inspecionar e usa estatísticas disponíveis antes do join. A bancada também mede as duas orientações forçadas. | D-P4-01 |
 | Lote externo do BNL de $M - 2$ páginas, medido pelos bytes codificados, com teto em registros | lote pelo `bfr` médio ou pelo tamanho máximo do esquema | Respeita o limite de memória com registros variáveis e não desperdiça espaço quando as tuplas são curtas. | D-P4-02 |
 | Ordenação externa: runs formadas por bytes com $M - 1$ páginas, fusões intermediárias com $M - 1$ entradas e a final com até $M$ | dimensionar pela média; limitar a fusão final a $M - 1$ | O orçamento de memória fica explícito, e há uma fusão a menos quando sobram exatamente $M$ runs. | D-P4-03 |
+| Fetch por RID custa um bloco em heap, hash e B+ | Cobrar a altura da B+ por fetch | O RID da B+ do P3 é físico e o fetch vai direto à folha. Numa faixa de 50% de `cr` sobre B+, 1.500 ponteiros custaram 833 leituras, não 3.000. | D-P4-04 |
+| Igualdade pela B+ secundária soma ao menos uma página auxiliar de RIDs | Somar só a fração média de auxiliares | Os RIDs de cada chave ficam numa página auxiliar. Com a fração, o estimado era 3 contra 4 medidos; com a página inteira, 4 = 4. | D-P4-05 |
+| `sort_ptrs` também sobre B+ | Excluir a B+ por supor ponteiro lógico | Com RID físico, ordenar agrupa os acessos à mesma folha: 833 → 261 leituras na faixa de 50%, como no heap (844 → 262). | D-P4-06 |
+| Fetch do secundário com a aproximação LRU de referências independentes | Um bloco por ponteiro | Mesmo modelo da P5 (D-P5-17). Na faixa de 50%, o custo de 869,5 aproxima as 844 leituras em heap sob LRU. Sob MRU, o mesmo caso mediu 760 e mostra a sensibilidade à política. | D-P4-07 |
+| Teto de leituras a frio no INL por área, com contagens físicas do arquivo | Fórmula média do livro `b_ext + n_ext × c` ou modelo LRU por área | As páginas de uma área que cabe são cobradas no máximo uma vez (D-P1-07). Os pedidos por busca cobrem a chave mais frequente, inclusive após mutações sem analyze. No caso físico de B+ primária com chave concentrada, a estimativa passou de 129 para 253 leituras e bateu com o medido. | D-P4-08 |
 | Sort-merge join: $M$ dividido entre os lados que precisam ser ordenados, com a última fusão de cada sort alimentando o join | $M$ inteiro para cada sort; materializar a saída ordenada | Dois sorts concorrentes dividem a reserva, o que pode exigir mais passadas. A saída em fluxo economiza uma gravação e uma leitura de cada lado que precisou ordenar. | D-P5-11, D-P5-13 |
 | Validação de cada resultado por (contagem, soma de `hash_value` da chave lógica) contra o SQLite | comparar as saídas inteiras; XOR; hash da tupla inteira | Valida em memória constante, independe da ordem da saída e detecta falta, sobra, duplicata e par trocado. Limitação: uma coluna errada fora da chave não é detectada. | D-P6-05 |
 | "Índice secundário clustering" (§4.2) lido como B+ NOT UNIQUE com os ponteiros de cada chave agrupados | *clustering index* de livro; secundário sobre tabela agrupada; ponteiros ordenados | É a estrutura que o enunciado descreve. O termo dos livros (*clustering index* do E&N: arquivo ordenado pelo campo NOT UNIQUE) também é medido: é a linha B+ primária em `cr`. Assim o relatório mostra as duas leituras com número. | D-P6-09 |
@@ -128,7 +176,8 @@ As leituras foram verificadas com P1/P2 reais, seleções P4 contra referência 
 | Teste de integração ponta a ponta em escala 0,01 com M = 8 (B = 4096) | escala 0,002 com M = 8; 0,002 com M = 4; 0,02 | Em 0,002 o construtor do hash join (`aluno`, 4 blocos) cabe em M − 2 = 6 e GRACE, bucket-join e prepartitioned nunca rodam; com M = 4 o sort-merge que ordena os dois lados recusa. Em 0,01 as 9 variantes dos três joins rodam com a pilha real em ~21 s. | D-P6-14 |
 | Política de substituição por operação: a de menos leituras somadas (empate: seeks, depois LRU), com o nested-loop em blocos separado do indexado e a seleção por varredura separada da por índice | política fixa de livro; uma política para tudo; empate abaixo de 1% vira LRU | Por consistência, vale sempre a menor contagem, que é exata. BNL e INL escolheram políticas opostas, então a separação era necessária. Observação: no hash join e no sort-merge a regra deu MRU por diferença pequena (≤ 0,3%), embora os livros tratem o LRU como padrão; o grupo preferiu a regra única a uma exceção. | D-P6-15 |
 | Repetições: tempo estável nas 3 últimas (contadores idênticos em todas) | todas as repetições; desvio padrão relativo | Um único tempo fora da curva prendia o experimento em 10 repetições; a contagem de blocos, que é o resultado, continua conferida em todas. | D-P6-16 |
-| Escala 1 na rodada final (volumes-base do gerador; a proposta deixa os volumes a critério do grupo, §6.4), um processo | escala 0,1; escala 2–4; escala 1 em paralelo | Segue o que a proposta pede: as tabelas pequenas cabem inteiras na área de buffer reservada e as grandes não (§5.1.2, §6.2), com folga nas três combinações. A rodada mede 33,5 min; paralelizar só contaminaria os tempos. | D-P6-17 |
+| Escala 1 na rodada final (volumes-base do gerador; a proposta deixa os volumes a critério do grupo, §6.4), um processo | escala 0,1; escala 2–4; escala 1 em paralelo | Segue o que a proposta pede: as tabelas pequenas cabem inteiras na área de buffer reservada e as grandes não (§5.1.2, §6.2), com folga nas três combinações. A rodada mede cerca de 35 min (33,5 e 34,9 min nas duas execuções); paralelizar só contaminaria os tempos. | D-P6-17 |
+| Estresse de sistema (base completa, todas as configurações, resultados iguais ao SQLite, nenhuma página fixada) comprovado pela rodada final da bancada | teste `pytest -m stress` que roda a bancada em escala pequena; os dois | A rodada final já é exatamente esse cenário, na base completa; um teste em escala pequena seria mais fraco. Custo aceito: não roda com `-m stress` e precisa ser refeita se `cbd/` ou o caminho de medição de `bench/` mudarem depois dela | D-P1-13 |
 
 ### Hash join e sort-merge
 

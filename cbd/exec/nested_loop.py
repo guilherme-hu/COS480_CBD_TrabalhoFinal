@@ -8,9 +8,9 @@ externo em WORK. A junção entrega a saída em streaming.
 from contextlib import closing
 from dataclasses import dataclass
 
-from cbd.contracts import BufferFullError, Cost, JoinSide, RecordTooLarge, TableStats
+from cbd.contracts import BufferFullError, Cost, JoinSide, Org, PageType, RecordTooLarge, TableStats
 from cbd.exec.access import can_lookup, lookup, read_all
-from cbd.exec.selection import select_eq_cost
+from cbd.exec.selection import _data_pages, _eq_parts, select_eq_cost
 
 
 @dataclass(frozen=True)
@@ -148,18 +148,69 @@ def nl_join(eng, r, s, outer="auto", info=None):
         yield from _block(eng, plan, outer_key, inner_key, info)
 
 
+def _inl_inner_reads(eng, plan, n, per_lookup, outer_blocks, max_repeats):
+    table = plan.right.table
+    bp = getattr(eng, "bp", None)
+    if bp is None or getattr(table.data, "stats", None) is None or n == 0:
+        return n * per_lookup, "sem reuso"
+    # D-P4-08: as áreas do buffer são isoladas (D-P1-07). Numa área em que
+    # todas as páginas que o INL pode tocar cabem (na DATA, também as do
+    # externo), nada é expulso e cada página do interno é lida no máximo uma
+    # vez. Senão, vale o custo de cache frio daquela área. O resultado continua
+    # sendo um teto para o medido.
+    areas = {}
+    for accesses, pages, ptype in _eq_parts(table, plan.right.column, plan.right.path, n, max_repeats):
+        if pages > 0:  # conjunto vazio (ex.: B+ sem folhas) não tem o que ler
+            areas.setdefault(ptype, []).append((accesses, pages))
+    total, kept = 0, []
+    for ptype, parts in areas.items():
+        distinct = sum(pages for _, pages in parts)
+        if ptype is PageType.DATA:
+            distinct += outer_blocks
+        if distinct <= bp.capacity(ptype):
+            total += sum(min(accesses, pages) for accesses, pages in parts)
+            kept.append(ptype.name)
+        else:
+            total += sum(accesses for accesses, _ in parts)
+    model = f"reuso em {', '.join(kept)}" if kept else "sem reuso: interno não cabe"
+    return total, model
+
+
 def nl_join_cost(eng, r, s, outer="auto"):
-    """Estima as leituras e seeks, sem assumir reuso de páginas entre passadas."""
+    """Estima as leituras e seeks. BNL sem reuso entre passadas.
+
+    INL: D-P4-08, teto por área do buffer: onde tudo o que o INL toca cabe,
+    cada página do interno é lida no máximo uma vez a partir do cache frio.
+    Fora desse caso, limita os pedidos de página pela cardinalidade máxima.
+    Sem `eng.bp` ou estatísticas físicas, usa a estimativa média do livro.
+    """
     plan = _plan(eng, r, s, outer)
     outer_blocks = plan.left_stats.n_blocks
     if plan.indexed:
         n = plan.left_stats.n_records
-        # O estimador de igualdade usa a cardinalidade média da chave para o INL.
+        outer_data = plan.left.table.data
+        if getattr(eng, "bp", None) is not None and getattr(outer_data, "stats", None) is not None:
+            physical = outer_data.stats()
+            if "records" in physical:
+                n = physical["records"]
+                outer_blocks = _data_pages(plan.left.table, physical)
+        # D-P4-08: só restrições impostas pelo arquivo ou índice limitam
+        # repetições a uma. O último analyze pode anteceder mutações.
+        spec = outer_data.spec
+        index = plan.left.table.indexes.get(plan.left.column)
+        primary_unique = spec.org in (Org.HASH, Org.BTREE) and spec.key == plan.left.column and spec.unique
+        unique = primary_unique or (index is not None and index.spec.unique)
+        max_repeats = 1 if unique else n
+        # A igualdade fornece a estimativa sem estatísticas físicas e de seeks.
         lookup_cost = select_eq_cost(eng, plan.right.table, plan.right.column,
                                     object(), plan.right.path)
-        seeks = None if lookup_cost.seeks is None else int(outer_blocks > 0) + n * lookup_cost.seeks
-        return Cost(outer_blocks + n * lookup_cost.reads, seeks=seeks,
-                    formula=f"INL ({plan.outer} externo): {outer_blocks} + {n} × {lookup_cost.reads:g}")
+        inner, model = _inl_inner_reads(eng, plan, n, lookup_cost.reads, outer_blocks, max_repeats)
+        # D-P4-08: seeks continuam uma estimativa média, limitada pelas leituras.
+        seeks = (None if lookup_cost.seeks is None else
+                 min(int(outer_blocks > 0) + n * lookup_cost.seeks, outer_blocks + inner))
+        return Cost(outer_blocks + inner, seeks=seeks,
+                    formula=f"INL ({plan.outer} externo): {outer_blocks} + {inner:g} "
+                            f"({n} buscas; {model})")
 
     inner_blocks = plan.right_stats.n_blocks
     work_pages = eng.M - 2

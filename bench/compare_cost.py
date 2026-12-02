@@ -98,6 +98,16 @@ def reasons(row):
     if (str(row.get('sort_ptrs', '')).lower() == 'true' and est_reads
             and reads < est_reads and not close(reads, est_reads)):
         out['reads'].append('ponteiros ordenados por bloco (estimativa assume fetch convencional)')
+    # D-P4-08 (#136): no INL, cada busca no hash interno é cobrada pela cadeia MAIS LONGA do
+    # arquivo, um teto; o medido segue a cadeia média. Na rodada refeita (#70), 7 linhas com
+    # interno em hash ficaram abaixo do teto, sem hits que as explicassem, e perto da estimativa
+    # antiga pela média (ex.: 1 694 lidas; teto 2 + 50 × 206; média 2 + 50 × 34 = 1 702).
+    # Outras 2 já tinham o motivo do buffer e levam os dois. Só vale abaixo do teto.
+    if row.get('algorithm') == 'nl_join' and row.get('variant') == 'indexed' and est_reads:
+        inner_org = row.get('s_org') if info.get('outer', 'r') == 'r' else row.get('r_org')
+        if inner_org in ('HASH', 'HASH_EQ') and reads <= est_reads and not close(reads, est_reads):
+            out['reads'].append('teto do INL (D-P4-08): cada busca no hash cobrada pela cadeia mais '
+                                'longa, e o medido segue a cadeia média')
     if row.get('sel_type') == 'range_nonunique' and row.get('path') not in ('SCAN', '', None):
         out['reads'].append('distribuição não uniforme (estimativa por min/max)')
     # D-P6-13: não há regra de altura da B+. Os estimadores de P4/P5 usam a altura da

@@ -1,4 +1,61 @@
-# Estado da parte P3 — atualizado em 29/11/2026
+# Estado da parte P3 — atualizado em 30/11/2026
+
+## 30/11/2026 — Ajustes da revisão do PR #135
+
+- Revisão P1 do head 898777a conferida; falha do índice gerado reproduzida antes da correção.
+- Executado `python -X utf8 -m bench.report`: somente a linha D-P3-01 do índice mudou, incluindo as quatro seções que efetivamente a citam. Capítulo, decisões e código preservados.
+- Testes do relatório: 19 passaram e 1 ignorado (PDF opcional). Revisão independente confirmou o índice e as citações; verificações de camadas/hash e `git diff --check` limpas.
+- Suíte ampla na branch, sem estresse: 1019 passaram, 1 ignorado e 67 desmarcados em 374,96 s (Python 3.11.9). Rodada global com estresse interrompida sem resultado final; não alegar validação completa do estresse nem do main após merge.
+- Corpo do PR atualizado para `Closes #63`. A revisão de Vivian continua registrada; novo commit não equivale a aprovação nem a merge.
+
+## Esclarecimento do escopo estático — estado vigente
+
+- Gabriel pediu reforçar a justificativa de não oferecer manutenção dinâmica,
+  após preocupação de P6 com §§3.4.3/7.1. Não é nova escolha: D-P3-01 já reúne
+  bulk loading e leitura após carga; D11/D12 definem ocupação/construção.
+- PDF atual conferido: §3 recomenda Insert/Delete; §3.4.4 permite método de
+  construção; §§3.4.3/7.1/6.1.1 mantêm menções à manutenção. Não há dispensa
+  expressa de todos esses itens por escolher bulk.
+- Acrescentada seção de aplicabilidade no capítulo2 do relatório, com
+  justificativa, cobertura, limitação e evidências por item. D01, guia e
+  post-mortem remetem a essa explicação. Status histórico de D01 atualizado.
+- Explicitado que D11 pode redistribuir o último par na carga; isso não é
+  redistribuição/fusão por alterações posteriores. Sem alegar ganho de I/O pela
+  ausência de algoritmos que uma árvore equivalente poderia não executar.
+- Corrigida abreviação “Folga90%” para ocupação-alvo de90% em D11/relatório.
+  Índice gerado sincronizado. test_report:16 passaram/1 ignorado. Sem código novo,
+  commit ou push nesta etapa. Não registrar concordância do professor inexistente.
+
+## Post-mortem ampliado — estado vigente
+
+- Versão curta preservada no commit46ee64d. Gabriel autorizou ampliar o documento
+  no padrão P1, registrando mais falhas verificáveis sem inventar bugs.
+- Post-mortem atual contém12 episódios categorizados: bug funcional de abertura,
+  planejamento, expectativas/cobertura de testes, documentação e incidente de
+  execução UTF-8. Não são12 bugs funcionais nem achados novos no código.
+- Conferidas fontes em review/stress/prompts, testes e relatório no commit
+  eaa2411. Exemplos de mudanças de decisão não são contados como erros de código.
+- Ampliação também detalha os cenários de estresse, custos físicos, intervenções
+  de Gabriel e pendências de integração. Resultados finais de P6 não incluídos.
+- Apenas documentação alterada; sem commit/push nesta etapa. Revisão de Gabriel
+  e conferência final no main permanecem pendentes.
+
+## Fechamento63 — estado vigente
+
+- Branch `p3/63-fechamento`, baseada em9d0223b (PR119 aberto), separada da branch
+  já enviada de validação. PR113/118 mesclados;51/56/57 aguardam PR119.
+- `ai/P3/post_mortem.md` criado como rascunho conciso para Gabriel: três pedidos
+  com links raw, defeito de descritor, lacunas de cobertura, comparação0/100
+  ciclos e custos físicos controlados. Sem resultados experimentais finais.
+- Revisão independente documental confirmou fatos/números; ajustes de clareza e
+  cronologia dos snapshots aplicados. Não houve mudança de código nem nova suíte.
+- Resumo das decisões, tabela de requisitos, material de estudo e evidências
+  já existem. Não reabrir implementação das issues concluídas.
+- Falta: leitura/revisão de Gabriel, commit/integração deste fechamento, integrar
+  PR119 e conferir camadas/testes no main final. Arquitetura ainda contém referência
+  histórica a expected_height; proposta de ajuste documental separado preparada.
+- P1 consolidará o post-mortem no documento do grupo. Estimadores dos colegas e
+  bancada final continuam acompanhamentos separados. Nenhum commit/push nesta etapa.
 
 ## Estado executável atual — validação51/56/57 em29/11/2026
 

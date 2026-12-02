@@ -14,8 +14,9 @@ A rodada final em escala 1 está versionada, e o relatório técnico (PDF de 26 
   `tests/test_policy.py`, `tests/test_maintenance.py`.
 - Integração ponta a ponta com a pilha real (#15, D-P6-14): `tests/integration/test_bench_e2e.py`.
 - Estresse ingênuo × refatorado do orquestrador (#18): `tests/stress/test_p6_stress.py`, `ai/P6/stress.md`.
-- Rodada final (#20, #21, D-P6-17): 237 experimentos, 891 medições, 235 válidas e 2 N/A, em
-  33,5 min. Estimado × medido sem pendências (`results/compare_cost.csv`).
+- Rodada final (#20, #21, D-P6-17), refeita em 30/11 depois do #134 e do #136 (#70): 237
+  experimentos, 879 medições, 235 válidas e 2 N/A, em 34,9 min. Estimado × medido sem pendências
+  (`results/compare_cost.csv`). A primeira rodada (29/11) tinha 891 medições em 33,5 min.
 - Relatório (#24–#26): capítulos 1–6, partes geradas, figuras, recomendações e PDF.
 
 ## Em andamento
@@ -44,7 +45,7 @@ A rodada final em escala 1 está versionada, e o relatório técnico (PDF de 26 
 | §6 um fator por vez (bloco, toss, prefetch, WORK) | `bench/matrix.py` (`factor_experiments`) | `test_each_factor_row_changes_only_its_factor`, `test_factor_rows_reuse_main_matrix_queries` |
 | §7.2.2.a opções de projeto justificadas com as preteridas | `docs/relatorio/02_opcoes_de_projeto.md`, `bench/report.py` (`decision_cards`, `decisions_section`) | `test_every_decision_card_is_justified_in_the_design_chapter`, `test_malformed_cards_raise_instead_of_vanishing` |
 | §6.1.3 / §7.2.2.b–c resultados, recomendações e PDF | `bench/report.py` (`results_section`), `docs/relatorio/05_resultados.md`, `06_conclusao.md`, `relatorio.pdf` | `test_results_section_marks_winner_status_and_eq_mean`, `test_tied_algorithms_are_all_marked_as_winners`, `test_generated_parts_are_up_to_date` |
-| §6 rodada final completa, ≤ 4 h | `results/raw/final.csv`, `results/summary.csv` (D-P6-17) | 235 linhas `valid = True`, 2 N/A; 33,5 min (PR #129) |
+| §6 rodada final completa, ≤ 4 h | `results/raw/final.csv`, `results/summary.csv` (D-P6-17) | 235 linhas `valid = True`, 2 N/A; 34,9 min (rodada refeita em 30/11, #70) |
 | §6 matriz ponta a ponta com a pilha real, base reaberta com outra política, `--resume` | `tests/integration/test_bench_e2e.py` (D-P6-14) | `test_whole_matrix_is_valid_with_the_real_stack`, `test_every_join_variant_runs`, `test_reopen_the_base_with_another_policy_without_regenerating`, `test_resume_does_not_duplicate` |
 | §6.2 política de substituição mais apropriada por operação | `bench/matrix.py` (`policy_experiments`, `POLICY_BY_OPERATION`), `bench/policy.py`, `results/policy/` (D-P6-15) | `test_policy_experiments_cover_every_operation_with_both_policies`, `test_choose_fewest_reads_then_seeks_then_lru`, `test_matrix_rows_take_the_policy_of_their_operation`, `test_run_refuses_a_matrix_without_the_policy_measured_on_this_base` |
 | §6.1.1 ocupação antes/depois da manutenção (+10%/−10%) | `bench/maintenance.py`, `results/occupancy.csv` (D-P6-12) | `test_occupancy_csv_before_and_after_on_every_maintenance_copy`, `test_maintain_really_deletes_and_inserts`, `test_same_seed_same_maintenance_and_other_seed_changes_it`, `test_btree_rows_are_bulk_only_with_measured_height` |

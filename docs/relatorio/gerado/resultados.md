@@ -11,54 +11,54 @@ Vencedor de cada configuração em negrito; em itálico, a variante que o algori
 | Config. | nested-loop | sort-merge | hash join |
 | :--- | :--- | :--- | :--- |
 | `a` | **23** (23) *block* | **23** (23) *sort-both* | **23** (23) *in-memory* |
-| `b_r_btree` | 24 (2.021) *indexed* | **23** (23) *sort-one* | **23** (23) *in-memory* |
-| `b_s_btree` | 25 (102) *indexed* | **24** (24) *sort-one* | **24** (24) *in-memory* |
-| `b_r_hash` | **24** (1.021) *indexed* | **24** (24) *sort-both* | **24** (24) *in-memory* |
-| `b_s_hash` | **30** (54) *indexed* | **30** (30) *sort-both* | **30** (30) *in-memory* |
-| `d_r_btree` | 27 (1.055) *indexed* | 27 (27) *ordered* | **23** (23) *in-memory* |
-| `d_s_btree` | 25 (102) *indexed* | **24** (24) *sort-one* | **24** (24) *in-memory* |
-| `d_r_hash` | 28 (1.056) *indexed* | 28 (28) *sort-one* | **24** (24) *in-memory* |
-| `d_s_hash` | **30** (54) *indexed* | **30** (30) *sort-both* | **30** (30) *in-memory* |
-| `c_btree` | 25 (102) *indexed* | **24** (24) *ordered* | **24** (24) *in-memory* |
-| `c_hash` | **31** (55) *indexed* | **31** (31) *sort-both* | **31** (31) *in-memory* |
-| `c_hash_eq` | **25** (370) *indexed* | **25** (25) *sort-both* | **25** (25) *in-memory* |
-| `e` | 27 (1.055) *indexed* | 27 (27) *sort-one* | **23** (23) *in-memory* |
+| `b_r_btree` | 24 (24) *indexed* | **23** (23) *sort-one* | **23** (23) *in-memory* |
+| `b_s_btree` | 25 (25) *indexed* | **24** (24) *sort-one* | **24** (24) *in-memory* |
+| `b_r_hash` | **24** (24) *indexed* | **24** (24) *sort-both* | **24** (24) *in-memory* |
+| `b_s_hash` | **30** (30) *indexed* | **30** (30) *sort-both* | **30** (30) *in-memory* |
+| `d_r_btree` | 27 (27) *indexed* | 27 (27) *ordered* | **23** (23) *in-memory* |
+| `d_s_btree` | 25 (25) *indexed* | **24** (24) *sort-one* | **24** (24) *in-memory* |
+| `d_r_hash` | 28 (28) *indexed* | 28 (28) *sort-one* | **24** (24) *in-memory* |
+| `d_s_hash` | **30** (30) *indexed* | **30** (30) *sort-both* | **30** (30) *in-memory* |
+| `c_btree` | 25 (25) *indexed* | **24** (24) *ordered* | **24** (24) *in-memory* |
+| `c_hash` | **31** (31) *indexed* | **31** (31) *sort-both* | **31** (31) *in-memory* |
+| `c_hash_eq` | **25** (25) *indexed* | **25** (25) *sort-both* | **25** (25) *in-memory* |
+| `e` | 27 (27) *indexed* | 27 (27) *sort-one* | **23** (23) *in-memory* |
 
 ### curso $\bowtie$ aluno (menor $\bowtie$ maior)
 
 | Config. | nested-loop | sort-merge | hash join |
 | :--- | :--- | :--- | :--- |
 | `a` | **1.666** (1.666) *block* | 8.356 (8.322) *sort-both* | **1.666** (1.666) *in-memory* |
-| `b_r_btree` | 1.667 (101.664) *indexed* | 5.014 (4.994) *sort-one* | **1.666** (1.666) *in-memory* |
-| `b_s_btree` | 1.769 (1.852) *indexed* | **1.716** (1.716) *sort-one* | **1.716** (1.716) *in-memory* |
+| `b_r_btree` | 1.667 (101.665) *indexed* | 5.014 (4.994) *sort-one* | **1.666** (1.666) *in-memory* |
+| `b_s_btree` | 1.769 (1.823) *indexed* | **1.716** (1.716) *sort-one* | **1.716** (1.716) *in-memory* |
 | `b_r_hash` | **1.667** (51.664) *indexed* | 8.357 (8.323) *sort-both* | **1.667** (1.667) *in-memory* |
-| `b_s_hash` | **1.694** (1.702) *indexed* | 8.339 (8.462) *sort-both* | **1.694** (1.694) *in-memory* |
-| `d_r_btree` | 32.927 (50.175) *indexed* | 30.522 (46.437) *ordered* | **1.666** (1.666) *in-memory* |
-| `d_s_btree` | 1.769 (1.852) *indexed* | **1.716** (1.716) *sort-one* | **1.716** (1.716) *in-memory* |
-| `d_r_hash` | 32.956 (50.176) *indexed* | 30.553 (46.438) *sort-one* | **1.667** (1.667) *in-memory* |
-| `d_s_hash` | **1.694** (1.702) *indexed* | 8.339 (8.462) *sort-both* | **1.694** (1.694) *in-memory* |
-| `c_btree` | 1.723 (1.852) *indexed* | **1.716** (1.716) *ordered* | **1.716** (1.716) *in-memory* |
-| `c_hash` | **1.695** (1.703) *indexed* | 8.340 (8.463) *sort-both* | **1.695** (1.695) *in-memory* |
-| `c_hash_eq` | 27.832 (27.753) *indexed* | 8.360 (8.328) *sort-both* | **1.668** (1.668) *in-memory* |
-| `e` | 32.947 (50.175) *indexed* | 30.538 (46.437) *sort-one* | **1.666** (1.666) *in-memory* |
+| `b_s_hash` | **1.694** (10.302) *indexed* | 8.339 (8.462) *sort-both* | **1.694** (1.694) *in-memory* |
+| `d_r_btree` | 32.927 (50.225) *indexed* | 30.522 (46.437) *ordered* | **1.666** (1.666) *in-memory* |
+| `d_s_btree` | 1.769 (1.823) *indexed* | **1.716** (1.716) *sort-one* | **1.716** (1.716) *in-memory* |
+| `d_r_hash` | 32.956 (50.226) *indexed* | 30.553 (46.438) *sort-one* | **1.667** (1.667) *in-memory* |
+| `d_s_hash` | **1.694** (10.302) *indexed* | 8.339 (8.462) *sort-both* | **1.694** (1.694) *in-memory* |
+| `c_btree` | 1.723 (1.823) *indexed* | **1.716** (1.716) *ordered* | **1.716** (1.716) *in-memory* |
+| `c_hash` | **1.695** (10.303) *indexed* | 8.340 (8.463) *sort-both* | **1.695** (1.695) *in-memory* |
+| `c_hash_eq` | 27.832 (32.253) *indexed* | 8.360 (8.328) *sort-both* | **1.668** (1.668) *in-memory* |
+| `e` | 32.947 (50.225) *indexed* | 30.538 (46.437) *sort-one* | **1.666** (1.666) *in-memory* |
 
 ### aluno $\bowtie$ inscricao (maior $\bowtie$ maior)
 
 | Config. | nested-loop | sort-merge | hash join |
 | :--- | :--- | :--- | :--- |
 | `a` | 93.422 (94.787) *block* | 25.455 (25.565) *sort-both* | **15.403** (15.471) *grace* |
-| `b_r_btree` | 465.387 (1.503.449) *indexed* | **12.005** (12.007) *sort-one* | 15.389 (15.459) *grace* |
-| `b_s_btree` | 54.451 (151.664) *indexed* | **8.928** (8.930) *sort-one* | 15.892 (16.938) *grace* |
+| `b_r_btree` | 465.387 (1.003.454) *indexed* | **12.005** (12.007) *sort-one* | 15.389 (15.459) *grace* |
+| `b_s_btree` | 54.451 (105.615) *indexed* | **8.928** (8.930) *sort-one* | 15.892 (16.938) *grace* |
 | `b_r_hash` | 473.090 (503.449) *indexed* | 25.856 (27.665) *sort-both* | **12.463** (12.513) *prepartitioned* |
-| `b_s_hash` | 50.882 (52.116) *indexed* | 26.366 (30.070) *sort-both* | **9.378** (9.408) *prepartitioned* |
-| `d_r_btree` | 484.842 (602.916) *indexed* | 501.902 (484.823) *ordered* | **15.389** (15.459) *grace* |
-| `d_s_btree` | 54.451 (151.664) *indexed* | **8.928** (8.930) *sort-one* | 15.892 (16.938) *grace* |
-| `d_r_hash` | 485.473 (603.340) *indexed* | 506.384 (489.415) *sort-one* | **12.463** (12.513) *prepartitioned* |
-| `d_s_hash` | 50.882 (52.116) *indexed* | 26.366 (30.070) *sort-both* | **9.378** (9.408) *prepartitioned* |
-| `c_btree` | 5.611 (151.660) *indexed* | **5.598** (5.598) *ordered* | 15.878 (16.926) *grace* |
-| `c_hash` | 52.549 (52.536) *indexed* | 26.767 (32.170) *sort-both* | **16.734** (19.466) *grace* |
-| `c_hash_eq` | **6.241** (102.104) *indexed* | 26.569 (31.205) *sort-both* | **6.241** (6.241) *bucket-join* |
-| `e` | 576.142 (602.920) *indexed* | 505.961 (488.155) *sort-one* | **15.403** (15.471) *grace* |
+| `b_s_hash` | 50.882 (101.664) *indexed* | 26.366 (30.070) *sort-both* | **9.378** (9.408) *prepartitioned* |
+| `d_r_btree` | 484.842 (702.886) *indexed* | 501.902 (484.823) *ordered* | **15.389** (15.459) *grace* |
+| `d_s_btree` | 54.451 (105.615) *indexed* | **8.928** (8.930) *sort-one* | 15.892 (16.938) *grace* |
+| `d_r_hash` | 485.473 (703.310) *indexed* | 506.384 (489.415) *sort-one* | **12.463** (12.513) *prepartitioned* |
+| `d_s_hash` | 50.882 (101.664) *indexed* | 26.366 (30.070) *sort-both* | **9.378** (9.408) *prepartitioned* |
+| `c_btree` | 5.611 (105.611) *indexed* | **5.598** (5.598) *ordered* | 15.878 (16.926) *grace* |
+| `c_hash` | 52.549 (102.084) *indexed* | 26.767 (32.170) *sort-both* | **16.734** (19.466) *grace* |
+| `c_hash_eq` | **6.241** (152.080) *indexed* | 26.569 (31.205) *sort-both* | **6.241** (6.241) *bucket-join* |
+| `e` | 576.142 (702.890) *indexed* | 505.961 (488.155) *sort-one* | **15.403** (15.471) *grace* |
 
 ### Vencedor por configuração
 
@@ -135,12 +135,12 @@ Leituras medidas (estimadas) e seeks.
 | `a_scan` | 1.664 (1.664); 1 seeks | 1.664 (1.664); 1 seeks |
 | `b_btree` | 21 (44); 3 seeks | 859 (1.106); 1 seeks |
 | `b_hash` | N/A | N/A |
-| `c_secondary_unsorted` | 485 (1.209); 480 seeks | 22.715 (32.281); 21.709 seeks |
-| `c_secondary_sorted` | 454 (1.209); 336 seeks | 1.730 (32.281); 4 seeks |
-| `c_secondary_on_btree_unsorted` | 480 (3.616); 472 seeks | 22.661 (96.674); 21.732 seeks |
-| `c_secondary_on_btree_sorted` | 480 (3.616); 472 seeks | 22.661 (96.674); 21.732 seeks |
-| `c_secondary_on_hash_unsorted` | 487 (1.209); 481 seeks | 23.184 (32.281); 22.384 seeks |
-| `c_secondary_on_hash_sorted` | 456 (1.209); 360 seeks | 2.150 (32.281); 4 seeks |
+| `c_secondary_unsorted` | 485 (1.209); 480 seeks | 22.715 (29.932); 21.709 seeks |
+| `c_secondary_sorted` | 454 (1.209); 336 seeks | 1.730 (29.932); 4 seeks |
+| `c_secondary_on_btree_unsorted` | 480 (1.209); 472 seeks | 22.661 (29.926); 21.732 seeks |
+| `c_secondary_on_btree_sorted` | 442 (1.209); 321 seeks | 1.726 (29.926); 4 seeks |
+| `c_secondary_on_hash_unsorted` | 487 (1.209); 481 seeks | 23.184 (30.431); 22.384 seeks |
+| `c_secondary_on_hash_sorted` | 456 (1.209); 360 seeks | 2.150 (30.431); 4 seeks |
 
 ### Fator: toss-immediate
 
@@ -222,16 +222,17 @@ Tolerância: 10% ou 1 bloco, o que for maior (`bench/compare_cost.py`).
 
 | Tipo | Comparados | Dentro da tolerância | Fora, com motivo | Fora, sem motivo |
 | :--- | ---: | ---: | ---: | ---: |
-| join | 131 | 95 | 36 | 0 |
+| join | 131 | 99 | 32 | 0 |
 | select | 104 | 71 | 33 | 0 |
 
 **Motivos das diferenças fora da tolerância:**
 
 | Motivo | Linhas |
 | :--- | ---: |
-| reaproveitamento do buffer (páginas reaproveitadas entre passadas ou buscas, ex.: interno do BNL, níveis de cima do índice) | 38 |
+| reaproveitamento do buffer (páginas reaproveitadas entre passadas ou buscas, ex.: interno do BNL, níveis de cima do índice) | 27 |
 | posição do registro no arquivo (estimativa = média b/2 do scan que para no achado) | 19 |
 | distribuição não uniforme (estimativa por min/max) | 14 |
+| teto do INL (D-P4-08): cada busca no hash cobrada pela cadeia mais longa, e o medido segue a cadeia média | 9 |
 | páginas temporárias descartadas sem ir ao disco | 6 |
 | ponteiros ordenados por bloco (estimativa assume fetch convencional) | 6 |
 | páginas temporárias que ficaram no buffer não são relidas | 5 |

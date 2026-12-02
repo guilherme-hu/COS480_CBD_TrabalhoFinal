@@ -403,3 +403,15 @@ Ferramenta: Claude Code, modelo Claude Opus 5.5.
 17. Pedido do usuário (29/11): "revisa o PR aberto e merge"; depois da revisão, "pode remover
     duplicada e corrigir". Correção do nested-loop indexado (`review.md`) e remoção das cópias
     " 2" da P4.
+
+18. Pedido do usuário (30/11), Claude Code (Opus 5.5), com a mensagem da P1 sobre a #70 e a #72:
+    "Resolva os problemas necessarios associados a mim (bepo) e abra um PR com isso"; depois do
+    merge do #136, "pega agora e segue com o qe falta pra mim".
+
+    Resultado: base recarregada (`base_stats.csv` idêntico, `dataset` 674aab6dbbe4), política
+    refeita (mesma escolha, mesmas contagens), rodada final refeita no `main` 8a8666e (879
+    medições, 235 válidas e 2 N/A, 34,9 min), manutenção (ocupação idêntica), `compare_cost`,
+    figuras, partes geradas e PDF. Medições: só as 2 linhas `c_secondary_on_btree_sorted`
+    mudaram (D-P4-06: ordenar os RIDs passou a valer na B+); estimativas: 44 linhas (#136).
+    O `compare_cost` deixou 7 pendências no INL com interno em hash (teto da D-P4-08 pela
+    cadeia mais longa); conferidas nos números antes de virar regra, com teste.

@@ -198,7 +198,8 @@ def test_incompatible_paths_raise_before_opening_a_cursor(org, path, column):
     assert side.table.data.calls == []
 
 
-@pytest.mark.parametrize("org, expected", [(Org.HEAP, 1), (Org.HASH, 1), (Org.BTREE, 3)])
+# D-P4-04: RID físico nas três organizações; a B+ não desce da raiz no fetch.
+@pytest.mark.parametrize("org, expected", [(Org.HEAP, 1), (Org.HASH, 1), (Org.BTREE, 1)])
 def test_fetch_cost_uses_storage_layout(org, expected):
     side = make_side(org, Path.SCAN, "id")
     assert fetch_cost(side.table) == expected

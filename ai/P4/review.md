@@ -216,3 +216,146 @@
     `test_sort_ptrs`);
   - a bancada passava `sort_ptrs` ao estimador: era defeito da P6, corrigido
     na `bench/run.py` (branch `p6/36-sort-ptrs-custo`).
+
+## 29/11/2026 — Integração com a B+ real do P3 (#54, #59)
+
+Sessão conduzida por Enzo (P5) a pedido de Raphael (P4), com Claude Code
+(Claude Opus 5.5). Medição a frio na pilha real, B=2048, 3.000 alunos com `cr`
+em 101 valores (`uniform(0, 10)` com uma casa), área DATA de 128 quadros.
+
+| Seleção | Estimado | Medido |
+| :--- | ---: | ---: |
+| `dre` igualdade, B+ primária | 2 | 2 |
+| `dre` igualdade, heap + B+ secundária | 3 | 4 |
+| `cr` faixa 50%, heap + B+ secundária | 1.509,5 | 844 |
+| `cr` faixa 50%, heap + B+ secundária, `sort_ptrs` | 1.509,5 | 262 |
+| `cr` faixa 50%, B+ em `dre` + B+ secundária em `cr` | 3.009,5 | 833 |
+| o mesmo com `sort_ptrs` | 3.009,5 | 833 |
+
+- **`fetch_cost` cobrava a altura da B+ (alto).** `access.py`, `fetch_cost`:
+  `table.data.height` para BTREE. O `BTreeFile.fetch` do P3 usa RID físico
+  (D-P3-04) e lê só a folha, sem descida. Detectado na revisão da P5 (R-P5-19)
+  e confirmado aqui: 1.500 ponteiros custaram 833 leituras, não 3.000.
+  **Correção:** D-P4-04, um bloco por fetch em toda organização.
+- **Igualdade em B+ secundária esquecia a página auxiliar (médio).**
+  `selection.py`, `select_eq_cost`: `levels + overflow/distinct` dá 2,005,
+  mas o índice do P3 guarda os RIDs de cada chave em páginas auxiliares
+  (D-P3-08). Toda busca com resultado lê ao menos uma. **Correção:** D-P4-05.
+- **`sort_ptrs` ignorado sobre B+ (médio).** `_can_sort_ptrs` excluía BTREE
+  porque a P4 supunha ponteiro lógico `(chave, sequência)`. O P3 adotou RID
+  físico `(bloco, slot)`, igual ao heap. Sobre B+ o `sort_ptrs` não tinha
+  efeito: 833 nos dois casos. **Correção:** D-P4-06.
+- **Fetch secundário sem reuso no buffer (médio).** O estimador cobra um
+  bloco por ponteiro. Com o heap de cerca de 250 páginas e 128 quadros, boa
+  parte das páginas é reencontrada no buffer: 844 medidos contra 1.509,5.
+  **Correção:** D-P4-07, o mesmo modelo LRU de referências independentes da
+  D-P5-17, quando o estimador recebe `eng`.
+- **Faixa de 1% acima do estimado (explicação, sem correção).** 56 registros
+  contra 30 estimados: `cr` tem valores discretos e a faixa inclui os empates
+  nas pontas. A fórmula supõe valores contínuos e uniformes (D-P6-03).
+- **Custo do INL sem reuso entre buscas (alto, achado na matriz).**
+  `nested_loop.py`, `nl_join_cost`: `b_ext + n_ext × c` supõe que cada busca
+  lê `c` blocos do disco. Na matriz da base pequena com a B+ real (805
+  execuções da P4, todas válidas contra o SQLite), 16 experimentos INL
+  ficaram muito acima do medido, por exemplo `join.large_large.b_r_btree`:
+  2.007 estimados contra 12 medidos. O interno inteiro cabe no buffer depois
+  das primeiras buscas. Na escala real o erro é menor, mas a raiz e os nós
+  internos continuam sendo relidos de graça a cada busca, então a fórmula
+  superestima cerca de `altura` vezes. **Correção:** D-P4-08.
+- **Primeira versão de D-P4-08 quebrava o teto do INL (médio, achado pela
+  suíte).** O modelo LRU por conjunto de páginas ficou abaixo do medido em
+  `test_e2e_p4_nested_loop_over_heap_hash_and_hash_index` (P2), com áreas
+  DATA e INDEX de 3 quadros: 50 medidos contra 46,9 estimados, 499 contra
+  496,3 e 58 contra 53. Com tão poucos quadros, o cursor do externo expulsa
+  páginas do interno, e o modelo não vê essa disputa. O teste do P2 se apoia
+  na propriedade do custo original da P4 (medido ≤ estimado no INL).
+  **Correção:** D-P4-08 passa a ser um teto por área do buffer, que mantém a
+  propriedade. O teste do P2 não foi alterado.
+- **Revisor independente de corretude e I/O (29/11), sobre D-P4-04 a 08.**
+  Achados confirmados pelos scripts do revisor e pelo código:
+  1. *Alto.* O ramo "não cabe" do INL não era teto com interno NOT UNIQUE em
+     B+ primária: 410 estimados contra 461 a 473 medidos (DATA de 3 a 8
+     quadros). A3 usa `⌈média/bfr⌉` folhas por busca, mas a busca do P3 lê
+     uma folha a mais quando o grupo cruza folhas e para confirmar o fim do
+     grupo. O defeito já existia no custo original (`n × c` com `c` médio);
+     a promessa de teto de D-P4-08 o tornou visível.
+  2. *Alto.* O mesmo ramo com hash primário NOT UNIQUE e buckets desiguais:
+     2.602 contra 2.854. A cadeia média subestima porque os buckets com mais
+     chaves externas são os de cadeia mais longa.
+  3. *Médio.* `_eq_parts` com B+ primária vazia dava `levels − 1 = −1` e um
+     estimado negativo (−495 contra 5 medidos).
+  4. *Médio.* `est.seeks` do INL continuava `n × seeks` sem reuso: 1.001
+     seeks estimados para 4 leituras (3 seeks medidos).
+  5. *Baixo.* `_fetch_reads` usava `eng.bp` sem checar, e `select_eq_cost`
+     quebrava com `eng` sem buffer antes do fallback documentado.
+  6. *Baixo, sem correção.* Igualdade pela B+ secundária com grupos que cruzam
+     duas auxiliares: 1.520 estimados contra 1.527 em 10 buscas. Limitação.
+  7. *Informativo, sem correção.* `sort_ptrs` com WORK=1 e área DATA menor que
+     o arquivo: 700 leituras com ordenação contra 521 sem. Cada lote varre as
+     páginas em ordem e o LRU perde tudo entre lotes. Com WORK ≥ 2, melhora
+     (430 e 188). Registrado em D-P4-06.
+  **Correção:** para o INL, folhas de B+ NOT UNIQUE com `⌈média/bfr⌉ + 1` e
+  hash primário com a cadeia máxima (`1 + max_chain`); `max(0, …)` nos níveis;
+  seeks do INL limitados às leituras estimadas; `getattr(eng, "bp", None)`.
+- **Revisor independente de testes (29/11).** Mutações que sobreviviam nos
+  testes da P4: tirar as páginas do externo da conta da área DATA (só um teste
+  do P2 pegava); `<=` virar `<` na comparação com a capacidade;
+  `min(acessos, páginas)` virar `páginas`; `_data_pages` da B+ usar
+  `blocks − meta`; rótulo de área trocado; `upper` sem o −1; hash sem descontar
+  a meta; índice hash com cadeia média; página auxiliar com piso. Causa: o
+  único INL exato tinha conjuntos de uma página e área DATA folgada, e o teste
+  de teto não tinha banda inferior. Também apontou que os números do teste
+  físico dependiam do `BufferConfig()` padrão sem afirmá-lo, e que o critério
+  da #59 (±1 bloco em A5; "≈ n" sem `sort_ptrs`) foi revisto por D-P4-07/08.
+  **Correção:** testes unitários com estatísticas fixas para `_eq_parts`,
+  `_fetch_reads` e `_inl_inner_reads` (fronteira da capacidade, externo na
+  área DATA, `min`, áreas, `leaf_blocks` × `blocks − meta`, cadeia máxima,
+  auxiliar com `aux = 5, distinct = 3` e `aux = 0`); `areas[DATA] = 128` e
+  `M = 64` afirmados no teste físico; valores exatos no teste sem buffer. A
+  revisão dos critérios da #59 vai na descrição do PR.
+
+## Revisão da P4 em 30/11/2026
+
+- **Teto do INL abaixo da leitura real com chave concentrada.** Em
+  `cbd/exec/selection.py`, `_eq_parts` usava `n/V` para dimensionar as folhas
+  e os fetches. Em B+ primária física, com 2.999 de 3.000 registros na chave
+  consultada, a estimativa de 129 blocos ficou abaixo dos 253 medidos, tanto
+  com 3 quanto com 512 quadros DATA. A junção retornou as linhas esperadas e
+  liberou os pins. **Correção prevista:** limites conservadores por grupo e
+  pelo total da junção, com regressão também nos índices secundários.
+- **Tolerância de A6 dependia da política.** Em
+  `tests/integration/test_p4_physical.py`, o cenário de 50% usava LRU. A mesma
+  faixa com MRU, escolhida pela P6 para seleções por índice, mediu 760 e
+  767 leituras contra 869,5 estimadas. **Correção prevista:** registrar o
+  modelo como aproximação e verificar as duas políticas. Na A5, preservar
+  ±1 bloco em uma faixa de cardinalidade conhecida e manter o teste com
+  empates na faixa de 50%.
+- **Estatísticas desatualizadas depois de mutações.** Os revisores do
+  fechamento reproduziram o problema usando `Table.delete` e
+  `Table.insert` sem `analyze`: 120 linhas em 10 páginas continuaram com
+  a mesma contagem, mas as 120 chaves distintas viraram uma. O limite
+  baseado no catálogo estimou 3 leituras e o INL mediu 12. A correção usa
+  as contagens físicas atuais e só limita a repetição por chave quando
+  existe uma restrição UNIQUE aplicada pela organização ou por um índice.
+- **Igualdade na B+ primária NOT UNIQUE (A3) subestimava a fronteira do
+  grupo.** O revisor mediu 4 a 5 leituras em chaves com 24 linhas em duas
+  folhas, contra 3 estimadas. A sentinela da busca pode começar na folha
+  anterior e a parada pode visitar a seguinte. O modelo médio passa a
+  contar uma folha de fronteira adicional, limitada ao total de folhas,
+  e a regressão física confere ±1 bloco.
+- **Total de nós internos da B+ depende de uma chave opcional.** O
+  revisor reproduziu 124 estimadas e 466 medidas ao expor apenas as
+  chaves do contrato. A altura limita a descida, enquanto o total de
+  páginas internas é `blocks - meta_blocks - leaf_blocks`.
+- **Nome de chave no heap não garante unicidade.** Uma especificação de
+  heap com chave e flag UNIQUE aceita duplicatas, pois a organização
+  não aplica a restrição. A revisão mediu 1.002 leituras contra 212
+  estimadas. A prova de unicidade passa a exigir hash/B+ primária ou
+  um índice secundário UNIQUE.
+
+Os revisores também confirmaram a consequência de usar um teto baseado
+em restrições reais. Em um heap externo de 1.000 linhas e sem índice
+UNIQUE, a estimativa para B+ primária interna foi 250.007 contra 257
+leituras medidas. A medição avalia a carga daquela execução. O teto
+considera as repetições permitidas pelo caminho físico. Esse trade-off
+está em D-P4-08 e no registro de estresse.
