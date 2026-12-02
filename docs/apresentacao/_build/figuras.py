@@ -79,7 +79,14 @@ def waiting(ax):
     ax.text(0.5, 0.5, WAITING, transform=ax.transAxes, ha='center', va='center', color=MUTED, fontsize=11)
 
 
-def grouped(ax, labels, series, cells, ylabel, log=False):
+def format_blocks(value):
+    """Valor medido em notação brasileira, sem arredondar os dados do gráfico."""
+    if value == int(value):
+        return f'{value:,.0f}'.replace(',', '.')
+    return f'{value:,.1f}'.replace(',', '_').replace('.', ',').replace('_', '.')
+
+
+def grouped(ax, labels, series, cells, ylabel, log=False, measured_labels=False):
     """Barras agrupadas. series = [(chave, rótulo, cor)]; cells[label][chave] = (medido, estimado)
     ou rótulo de status. Estimado = traço escuro sobre a barra. cells vazio = placeholder.
     log=True: eixo logarítmico, para valores de ordens de grandeza diferentes no mesmo gráfico."""
@@ -105,6 +112,12 @@ def grouped(ax, labels, series, cells, ylabel, log=False):
                 ax.bar(x, cell[0], width * 0.9, color=color, edgecolor='white', lw=0.5)
                 if cell[1] is not None:
                     ax.plot([x - width * 0.45, x + width * 0.45], [cell[1]] * 2, color=TEXT, lw=1.2)
+                if measured_labels:
+                    # O número é sempre o medido. O traço continua indicando a estimativa.
+                    ax.annotate(format_blocks(cell[0]), (x, cell[0]), xytext=(0, 4),
+                                textcoords='offset points', ha='center', va='bottom',
+                                rotation=90 if n > 1 else 0, fontsize=8, color=TEXT,
+                                bbox={'facecolor': 'white', 'edgecolor': 'none', 'pad': 0.3})
     vals = [v for c in cells.values() for cell in c.values() if not isinstance(cell, str)
             for v in cell if v]
     if log and vals:
@@ -259,12 +272,13 @@ def fig_selecoes(rows):
     eq, rng = select_series(rows) if rows else ({}, {})
     fig, ax = plt.subplots(figsize=(4.2, 2.9))
     cells = {p: {'m': eq[p]} for p in eq}
-    grouped(ax, EQ_PATHS, [('m', 'média de 20 DREs', ACCENT)], cells, 'blocos transferidos', log=True)
+    grouped(ax, EQ_PATHS, [('m', 'média de 20 DREs', ACCENT)], cells, 'blocos transferidos',
+            log=True, measured_labels=True)
     save(fig, 'sel_igualdade')
     fig, ax = plt.subplots(figsize=(6.2, 3.0))
     cells = {p: v for p, v in rng.items()}
     grouped(ax, RANGE_PATHS, [('0.01', 'seletividade 1%', '#2a78d6'), ('0.5', 'seletividade 50%', '#eb6834')],
-            cells, 'blocos transferidos', log=True)
+            cells, 'blocos transferidos', log=True, measured_labels=True)
     save(fig, 'sel_faixa')
 
 
@@ -352,7 +366,7 @@ def fig_ocupacao():
     rows = list(csv.DictReader((ROOT / 'results/occupancy.csv').open(encoding='utf-8')))
     carga = [r for r in rows if r['phase'] in ('before', 'bulk_only') and not r['variant'].endswith(('_curso', '_cr'))
              and r['structure'] != 'index:curso']
-    fig, (a, b) = plt.subplots(1, 2, figsize=(6.2, 3.0), gridspec_kw={'width_ratios': (3, 2)})
+    fig, (a, b) = plt.subplots(1, 2, figsize=(8.4, 3.8), gridspec_kw={'width_ratios': (3.5, 2)})
     seen, bars = set(), []
     for r in carga:
         key = (r['table'], r['org'], r['structure'])
@@ -375,18 +389,33 @@ def fig_ocupacao():
         vals = [bar[1 + i] for bar in bars]
         a.barh(list(xs), vals, 0.7, left=base, color=cor, label=nome, edgecolor='white', lw=0.4)
         base = [x + v for x, v in zip(base, vals)]
+    # Uma coluna por componente evita esconder os valores de segmentos muito pequenos.
+    # As cores e a ordem seguem as três partes da barra e a legenda.
+    value_colors = ('#205fa9', '#b64b20', '#087b54')
+    for y, bar in enumerate(bars):
+        for i, (value, color) in enumerate(zip(bar[1:], value_colors)):
+            a.text(1.02 + i * 0.115, y, format_blocks(value),
+                   transform=a.get_yaxis_transform(), ha='left', va='center',
+                   fontsize=7, color=color, clip_on=False)
+    for i, (name, color) in enumerate(zip(('dados', 'aux.', 'meta'), value_colors)):
+        a.text(1.02 + i * 0.115, 1.02, name, transform=a.transAxes,
+               ha='left', va='bottom', fontsize=7, color=color)
     a.set_yticks(list(xs), [bar[0] for bar in bars], fontsize=7)
     a.invert_yaxis()
     a.set_xlabel('blocos')
     a.set_title('depois da carga', loc='left', fontsize=9, color=TEXT)
-    a.legend(loc='upper center', bbox_to_anchor=(0.45, -0.2), ncol=2, frameon=False, fontsize=7)
+    a.legend(loc='upper center', bbox_to_anchor=(0.5, -0.2), ncol=1, frameon=False, fontsize=7)
     mnt = [r for r in rows if r['variant'].endswith('_mnt') and r['structure'] == 'data']
     nomes = sorted({(r['table'], r['org']) for r in mnt})
     for i, (fase, cor) in enumerate((('before', '#9cc2ee'), ('after', '#2a78d6'))):
         vals = [next(int(r['blocks']) for r in mnt if (r['table'], r['org']) == n and r['phase'] == fase)
                 for n in nomes]
-        b.bar([k + (i - 0.5) * 0.38 for k in range(len(nomes))], vals, 0.36, color=cor,
-              label='antes' if fase == 'before' else 'depois')
+        positions = [k + (i - 0.5) * 0.38 for k in range(len(nomes))]
+        b.bar(positions, vals, 0.36, color=cor, label='antes' if fase == 'before' else 'depois')
+        for x, value in zip(positions, vals):
+            b.annotate(format_blocks(value), (x, value), xytext=(0, 4),
+                       textcoords='offset points', ha='center', va='bottom',
+                       rotation=90, fontsize=8, color=TEXT)
     b.set_xticks(range(len(nomes)), [f'{t}\n{o.lower()}' for t, o in nomes], fontsize=7)
     b.set_title('manutenção: +10% e -10%', loc='left', fontsize=9, color=TEXT)
     b.legend(frameon=False, fontsize=7, loc='upper left')
@@ -394,7 +423,12 @@ def fig_ocupacao():
     b.yaxis.grid(True, color=GRID, lw=0.6)
     for ax in (a, b):
         ax.set_axisbelow(True)
-    save(fig, 'ocupacao')
+    b.set_ylim(0, max(int(r['blocks']) for r in mnt) * 1.25)
+    fig.tight_layout()
+    fig.subplots_adjust(wspace=0.8)
+    fig.savefig(OUT / 'ocupacao.pdf', transparent=True, bbox_inches='tight')
+    plt.close(fig)
+    print('figura ocupacao')
 
 
 def main():

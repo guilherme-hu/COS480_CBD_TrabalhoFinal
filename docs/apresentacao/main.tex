@@ -155,7 +155,7 @@
         \draw[seta] (in) -- node[right, font=\tiny] {N:1} (al);
       \end{tikzpicture}
       \fonte{\texttt{bench/schema.py}; seta = chave estrangeira; negrito = chave primária.}
-      \vspace{2pt}\scriptsize\setlength{\tabcolsep}{4pt}
+      \vspace{10pt}\scriptsize\setlength{\tabcolsep}{4pt}
       \begin{tabular}{lrrrl}
         \rowcolor{tinta}\thead{tabela} & \thead{registros} & \thead{blocos (4 KB)} & \thead{reg./bloco} & \thead{lado} \\
         \input{figuras/tab_base.tex}
@@ -214,10 +214,10 @@
       \setlength{\tabcolsep}{4pt}
       \begin{tabular}{L{2.5cm}L{3.1cm}L{3.2cm}}
         \rowcolor{tinta}\thead{caminho} & \thead{dre = v (UNIQUE)} & \thead{faixa em cr} \\
-        \textbf{a} heap, sem índice & lê até achar ($\approx b/2$) & lê os $b$ blocos \\ \arrayrulecolor{linha}\hline
-        \textbf{b} B+ primária & desce a árvore: $h$ blocos & desce e lê as folhas da faixa \\ \hline
-        \textbf{b} hash primário & 1 bucket & não se aplica \\ \hline
-        \textbf{c} índice secundário & índice hash + 1 fetch & B+ + 1 fetch por registro \\
+        \textbf{(a)} heap, sem índice & lê até achar ($\approx b/2$) & lê os $b$ blocos \\ \arrayrulecolor{linha}\hline
+        \textbf{(b)} B+ primária & desce a árvore: $h$ blocos & desce e lê as folhas da faixa \\ \hline
+        \textbf{(b)} hash primário & 1 bucket & não se aplica \\ \hline
+        \textbf{(c)} índice secundário & índice hash + 1 fetch & B+ + 1 fetch por registro \\
       \end{tabular}
       \fonte{\texttt{cbd/exec/selection.py}; $b$ = blocos do arquivo, $h$ = altura da B+.}
       \vspace{4pt}\small
@@ -355,7 +355,7 @@
 \end{frame}
 
 %% =========================================================== camada 3: registros, página, heap, hash
-\begin{frame}{Registro: um aluno em 131 bytes}
+\begin{frame}{Registro}
   \framesubtitle{campos fixos primeiro; variáveis com o tamanho na frente}
   \begin{columns}[T]
     \begin{column}{0.30\textwidth}
@@ -464,7 +464,7 @@
 \end{frame}
 
 %% =========================================================== camada 3: B+
-\begin{frame}{Árvore B+: nós compactos, folhas com o registro}
+\begin{frame}{Árvore B+: três formas de organizar as entradas}
   \framesubtitle{primária UNIQUE, primária NOT UNIQUE e secundária NOT UNIQUE}
   \begin{columns}[T]
     \begin{column}{0.30\textwidth}
@@ -483,26 +483,26 @@
         \foreach \o/\p in {0/0, 2/0.9, 6/1.8, 10/2.7, 14/3.6} \node[off] at (\p, -0.32) {\o};
         \node[font=\tiny, text=cinza, anchor=west] at (6.7, 0) {nó interno, chave INT};
         \foreach \i in {0,1,2} {
-          \node[byte, fill=white, minimum width=1.7cm, minimum height=0.55cm] (f\i) at (2.3*\i, -1.4) {folha \i};
+          \node[byte, fill=white, minimum width=1.7cm, minimum height=0.55cm] (f\i) at (2.3*\i, -0.95) {folha \i};
         }
         \draw[seta] (f0.east) -- (f1.west); \draw[seta] (f1.east) -- (f2.west);
-        \node[font=\tiny, text=cinza, anchor=west] at (6.8, -1.4) {folhas ligadas por next};
+        \node[font=\tiny, text=cinza, anchor=west] at (6.8, -0.95) {folhas ligadas por next};
       \end{tikzpicture}}
       \fonte{\texttt{cbd/files/btree\_node.py} (PR \#113); números = offset em bytes.}
       \raggedright\small
       \begin{itemize}\setlength{\itemsep}{0pt}
-        \item \textbf{Interno sem slots}: até $F = 512$ filhos com chave INT \cartao{D-P3-06}
-        \item \textbf{Folha primária}: slotted page com o registro; fetch = 1 bloco \cartao{D-P3-04, 07}
-        \item \textbf{NOT UNIQUE}: desempate por contador de 4 B \cartao{D-P3-03, 05}
-        \item \textbf{Secundária}: uma entrada por chave, RIDs em páginas auxiliares \cartao{D-P3-08}
+        \item \textbf{Internos}: separadores e ponteiros. \textbf{Folhas}: encadeadas em ordem. \cartao{D-P3-06, 07}
+        \item \textbf{Primária}: registros nas folhas; chaves repetidas usam (chave, seq). \cartao{D-P3-03, 05, 07}
+        \item \textbf{Secundária não única}: uma entrada por valor; RIDs em páginas auxiliares. \cartao{D-P3-08}
+        \item \textbf{RID físico (bloco, slot)}: acesso direto ao registro na folha primária. \cartao{D-P3-04}
       \end{itemize}
     \end{column}
   \end{columns}
-  \note{P3 (Gabriel). Com 512 filhos por nó, três níveis já cobrem 50.000 alunos. A secundária não repete a chave nas folhas, como pede a proposta.}
+  \note{P3 (Gabriel). seq representa o identificador de desempate de 4 B da primária NOT UNIQUE (D-P3-03/05), não o RID físico. A secundária não repete a chave nas folhas, como pede a proposta.}
 \end{frame}
 
 \begin{frame}{Árvore B+: carga em massa e só leitura}
-  \framesubtitle{a árvore é construída de baixo para cima a partir da entrada ordenada}
+  \framesubtitle{das folhas até a raiz, a partir de entradas ordenadas}
   \centering
   \begin{tikzpicture}[x=1cm, y=1cm, nd/.style={draw=tinta, line width=0.5pt, minimum width=1.3cm, minimum height=0.5cm, font=\tiny}]
     \foreach \i/\c in {0/cheia, 1/cheia, 2/cheia, 3/cheia} \node[nd, fill=acentoclaro] (l\i) at (1.6*\i, 0) {\c};
@@ -516,12 +516,12 @@
     \draw[seta, cinza] (-1.3, -0.5) -- node[below, font=\tiny] {entrada ordenada pela chave} (9.2, -0.5);
   \end{tikzpicture}
   \fonte{elaboração própria.}
-  \vspace{4pt}\raggedright\small
+  \vspace{1pt}\raggedright\small
   \begin{itemize}\setlength{\itemsep}{2pt}
-    \item \textbf{Folhas cheias}, sem folga: a árvore não recebe inserções depois \cartao{D-P3-01, 11}
-    \item \textbf{Só o último par} é ajustado para respeitar a ocupação mínima \cartao{D-P3-11}
-    \item \textbf{Limitação}: inserir e remover são recusados; mudar dados exige reconstruir \cartao{D-P3-01}
-    \item \textbf{Estatísticas sem I/O}: altura e blocos por nível ficam no bloco 1 \cartao{D-P3-13}
+    \item \textbf{Construção}: folhas $\to$ internos $\to$ raiz. \cartao{D-P3-12}
+    \item \textbf{Ocupação}: encher até não caber; corrigir o último par se necessário. \cartao{D-P3-11}
+    \item \textbf{Memória na construção}: reler nós prontos para formar os pais, com até duas páginas fixadas por vez. \cartao{D-P3-12}
+    \item \textbf{Após a carga}: só leitura; mudanças exigem reconstrução. \cartao{D-P3-01}
   \end{itemize}
   \note{P3. A carga da bancada é conhecida antes e só consultada depois; por isso a carga em massa basta. A manutenção dinâmica (split, fusão) ficou fora e está declarada.}
 \end{frame}
@@ -585,9 +585,9 @@
   \footnotesize\renewcommand{\arraystretch}{1.6}
   \begin{tabular}{L{3.0cm}L{5.0cm}L{5.2cm}}
     \rowcolor{tinta}\thead{camada} & \thead{$\sigma_{\mathrm{dre}=v}$(aluno), índice hash} & \thead{aluno \join\ inscricao, GRACE} \\
-    \textbf{2} monitor & escolhe o caminho c & 33 partições de cada lado, depois constrói e sonda \\ \arrayrulecolor{linha}\hline
-    \textbf{3} armazenamento & bucket do índice dá o RID; slot do heap dá o registro & partições são heaps temporários \\ \hline
-    \textbf{4} arquivos e buffer & 2 páginas fixadas, uma de cada vez: 2 leituras & áreas DATA para ler, WORK para partições e construção \\
+    \textbf{(2)} monitor & escolhe o caminho c & 33 partições de cada lado, depois constrói e sonda \\ \arrayrulecolor{linha}\hline
+    \textbf{(3)} armazenamento & bucket do índice dá o RID; slot do heap dá o registro & partições são heaps temporários \\ \hline
+    \textbf{(4)} arquivos e buffer & 2 páginas fixadas, uma de cada vez: 2 leituras & áreas DATA para ler, WORK para partições e construção \\
   \end{tabular}
   \fonte{elaboração própria a partir dos cartões de decisão.}
   \vspace{8pt}\small
@@ -621,27 +621,27 @@
   \note{P6 (ou quem apresentar resultados). Os 2 N/A são a faixa em hash primário, que o hash não suporta. As contagens se repetem iguais entre execuções. Estimado é calculado antes da janela, com a fórmula de cada operador.}
 \end{frame}
 
+\resultado{Busca de um aluno pelo DRE}{igualdade em campo UNIQUE: os quatro caminhos}
+  {sel_igualdade.pdf}{\texttt{results/summary.csv}; média dos 20 DREs; traço = estimado; eixo log.}
+  {\item Hash primário: 1 bloco
+   \item Índice hash: 2 (bucket + registro)
+   \item B+ primária: 3 blocos, um por nível da árvore
+   \item Scan: para no registro, metade do arquivo em média}
+  {Consulta 1.}
+
+\resultado{Faixa em CR: quando o índice deixa de valer a pena?}{seletividade de 1\% e de 50\%}
+  {sel_faixa.pdf}{\texttt{results/summary.csv}; faixa em hash não se aplica; eixo log.}
+  {\item \textbf{Primária por CR}: registros completos nas folhas em ordem de CR. Lemos só a faixa.
+   \item \textbf{Secundária, 50\%}: registros espalhados causam releituras. Pode superar o scan.
+   \item \textbf{RIDs por bloco}: recuperar por bloco reduz releituras e aproxima o custo do scan.}
+  {No secundário sobre a B+ primária o ponteiro é o RID físico (bloco, slot) da folha (D-P3-04), como no heap e no hash: ordenar os ponteiros também vale ali (D-P4-06) e leva os 50\% de 22.661 para 1.726 blocos, perto do scan.}
+
 \resultado{Quanto disco cada organização ocupa?}{aluno e inscricao depois da carga, e o efeito da manutenção}
   {ocupacao.pdf}{\texttt{results/occupancy.csv}.}
   {\item Heap praticamente não cresce: o mapa de espaço livre reusa os slots liberados
    \item Hash de inscricao cresce em overflow: o registro novo vai para o bucket da chave
    \item B+ só tem a ocupação depois da carga: é só leitura}
   {Manutenção: +10\% de inserções e -10\% de remoções intercaladas (D-P6-12). O heap fica com slots livres, que só um reorganize recupera (inscricao ganhou 1 bloco). O hash de aluno.dre não mudou: sem overflow antes e depois; o de inscricao.dre foi de 39 para 96 blocos de overflow.}
-
-\resultado{Busca de um aluno pelo DRE}{igualdade em campo UNIQUE: os quatro caminhos}
-  {sel_igualdade.pdf}{\texttt{results/summary.csv}; média dos 20 DREs; traço = estimado; eixo log.}
-  {\item Hash primário: 1 bloco
-   \item Índice hash: 2 (bucket + registro)
-   \item B+ primária: a altura da árvore
-   \item Scan: para no registro, metade do arquivo em média}
-  {Consulta 1.}
-
-\resultado{Faixa em CR: quando o índice deixa de valer a pena?}{seletividade de 1\% e de 50\%}
-  {sel_faixa.pdf}{\texttt{results/summary.csv}; faixa em hash não se aplica; eixo log.}
-  {\item 1\%: todos os índices ganham do scan
-   \item 50\%: secundário lê mais que o scan; ordenar os RIDs por bloco traz para perto
-   \item B+ primária é o melhor caminho nas duas}
-  {No secundário sobre a B+ primária o ponteiro é o RID físico (bloco, slot) da folha (D-P3-04), como no heap e no hash: ordenar os ponteiros também vale ali (D-P4-06) e leva os 50\% de 22.661 para 1.726 blocos, perto do scan.}
 
 \resultado{Join menor \join\ menor}{curso \join\ disciplina: 13 configurações, 3 algoritmos}
   {join_small_small.pdf}{\texttt{results/summary.csv}; r = curso, s = disciplina; hash= : mesmo $N$ e seed; eixo log.}
