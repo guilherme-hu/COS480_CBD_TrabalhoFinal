@@ -3,7 +3,7 @@
 Dados que já existem:
   - aluno.curso e aluno.cr: gerados por bench.generator (escala 1, as mesmas seeds da base);
   - volumes e blocos: results/base_stats.csv (B = 4096);
-  - política de buffer: tabela de ai/P5/stress.md (lida do arquivo ou da branch p5/entrega).
+  - política de buffer: results/policy/choice.csv; ocupação: results/occupancy.csv.
 Resultados: results/summary.csv, lido com os helpers de bench/plots.py (join_series,
 select_series, factor_series, blocks). Sem o summary.csv, cada gráfico sai como placeholder
 (eixos, categorias e legenda, com "aguardando a rodada"). Depois da rodada do P6: rodar de
@@ -14,8 +14,6 @@ Uso (da raiz do repositório): python docs/apresentacao/_build/figuras.py [--sum
 import argparse
 import csv
 import os
-import re
-import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
@@ -50,11 +48,13 @@ J = r'$\bowtie$'                                           # ⋈ (a Plex não te
 COMBOS = {'small_small': f'curso {J} disciplina', 'small_large': f'curso {J} aluno',
           'large_large': f'aluno {J} inscricao'}
 EQ_PATHS = [('a_scan', 'heap\n(scan)'), ('b_btree', 'B+\nprimária'), ('b_hash', 'hash\nprimário'),
-            ('c_secondary', 'índice hash\nsobre heap')]
+            ('c_secondary_unsorted', 'índice hash\nsobre heap')]
 RANGE_PATHS = [('a_scan', 'heap\n(scan)'), ('b_btree', 'B+\nprimária'), ('b_hash', 'hash\nprimário'),
-               ('c_secondary_unsorted', 'B+ sec.\nheap'), ('c_secondary_sorted', 'B+ sec.\nheap, RIDs ord.'),
+               ('c_secondary_unsorted', 'B+ sec.\nheap'), ('c_secondary_sorted', 'B+ sec. heap\nRIDs ord.'),
                ('c_secondary_on_btree_unsorted', 'B+ sec.\nsobre B+'),
-               ('c_secondary_on_hash_unsorted', 'B+ sec.\nsobre hash')]
+               ('c_secondary_on_btree_sorted', 'B+ sec. B+\nRIDs ord.'),
+               ('c_secondary_on_hash_unsorted', 'B+ sec.\nsobre hash'),
+               ('c_secondary_on_hash_sorted', 'B+ sec. hash\nRIDs ord.')]
 WAITING = 'aguardando a rodada da bancada'
 
 
@@ -79,16 +79,19 @@ def waiting(ax):
     ax.text(0.5, 0.5, WAITING, transform=ax.transAxes, ha='center', va='center', color=MUTED, fontsize=11)
 
 
-def grouped(ax, labels, series, cells, ylabel):
+def grouped(ax, labels, series, cells, ylabel, log=False):
     """Barras agrupadas. series = [(chave, rótulo, cor)]; cells[label][chave] = (medido, estimado)
-    ou rótulo de status. Estimado = traço escuro sobre a barra. cells vazio = placeholder."""
+    ou rótulo de status. Estimado = traço escuro sobre a barra. cells vazio = placeholder.
+    log=True: eixo logarítmico, para valores de ordens de grandeza diferentes no mesmo gráfico."""
     n = len(series)
     width = 0.8 / n
     ax.set_xlim(-0.6, len(labels) - 0.4)
     ax.set_xticks(range(len(labels)), [lab for _, lab in labels], fontsize=8)
-    ax.set_ylabel(ylabel)
+    ax.set_ylabel(ylabel + (' (escala log)' if log and cells else ''))
     ax.yaxis.grid(True, color=GRID, lw=0.6)
     ax.set_axisbelow(True)
+    if log and cells:
+        ax.set_yscale('log')
     if not cells:
         waiting(ax)
     for i, (key, _, color) in enumerate(series):
@@ -96,11 +99,16 @@ def grouped(ax, labels, series, cells, ylabel):
             cell = cells.get(label, {}).get(key)
             x = k + (i - (n - 1) / 2) * width
             if isinstance(cell, str):
-                ax.text(x, 0, cell, rotation=90, ha='center', va='bottom', fontsize=6, color=MUTED)
+                ax.text(x, 0.02, cell, rotation=90, ha='center', va='bottom', fontsize=6, color=MUTED,
+                        transform=ax.get_xaxis_transform())
             elif cell and cell[0] is not None:
                 ax.bar(x, cell[0], width * 0.9, color=color, edgecolor='white', lw=0.5)
                 if cell[1] is not None:
                     ax.plot([x - width * 0.45, x + width * 0.45], [cell[1]] * 2, color=TEXT, lw=1.2)
+    vals = [v for c in cells.values() for cell in c.values() if not isinstance(cell, str)
+            for v in cell if v]
+    if log and vals:
+        ax.set_ylim(min(vals) / 2.5, max(vals) * 2.5)
     handles = [Patch(color=c, label=l) for _, l, c in series]
     if cells:
         handles.append(Line2D([], [], color=TEXT, lw=1.2, label='estimado'))
@@ -170,42 +178,38 @@ def tab_base():
     print('tabela tab_base')
 
 
-def _stress_md():
-    path = ROOT / 'ai/P5/stress.md'          # no main ainda sem o ensaio: cai para a branch
-    if path.exists() and '| Cenário | Operador | LRU' in path.read_text(encoding='utf-8'):
-        return path.read_text(encoding='utf-8')
-    return subprocess.run(['git', 'show', 'origin/p5/entrega:ai/P5/stress.md'], cwd=ROOT,
-                          capture_output=True, text=True, encoding='utf-8', check=True).stdout
+POLICY_CASES = [  # (chave, exp_id em choice.csv, rótulo)
+    ('flood', 'join.large_large.a.nl_join', 'nested-loop em blocos\nDATA quase do tamanho do interno'),
+    ('nl_join.block', 'join.large_large.a.nl_join', 'nested-loop em blocos'),
+    ('nl_join.indexed', 'join.large_large.b_s_btree.nl_join', 'nested-loop indexado'),
+    ('sort_merge_join', 'join.large_large.a.sort_merge_join', 'sort-merge'),
+    ('hash_join', 'join.large_large.a.hash_join', 'hash join'),
+    ('select.index', 'select.range_cr_0.5.c_secondary_unsorted', 'faixa 50% por índice secundário'),
+    ('select.scan', 'select.range_cr_0.5.a_scan', 'faixa 50% por scan')]
 
 
 def fig_politica():
-    """Ensaio LRU × MRU (× toss) da P5: a tabela de ai/P5/stress.md, total de blocos por célula."""
-    md = _stress_md()
-    head = md.index('| Cenário | Operador | LRU')
-    rows = []
-    for line in md[head:].splitlines()[2:]:
-        if not line.startswith('|'):
-            break                                   # fim da tabela
-        rows.append(line)
-    scen, vals = [], []
-    for line in rows:
-        cells = [c.strip() for c in line.strip('|').split('|')]
-        scen.append(f'{cells[1].split(" (")[0]}\n{cells[0].lower()}')
-        vals.append([int(re.findall(r'[\d.]+', c)[-1].replace('.', '')) for c in cells[2:6]])
-    pols = ['LRU', 'LRU + toss', 'MRU', 'MRU + toss']
-    colors = ['#2a78d6', '#9cc2ee', '#eb6834', '#f5b596']
-    fig, ax = plt.subplots(figsize=(7.2, 2.7))
-    w = 0.2
-    for i, (p, c) in enumerate(zip(pols, colors)):
-        base = [v[0] for v in vals]
-        ax.bar([k + (i - 1.5) * w for k in range(len(scen))], [v[i] / b for v, b in zip(vals, base)],
-               w * 0.92, color=c, label=p)
-    ax.set_ylim(0.97, 1.005)
-    ax.set_xticks(range(len(scen)), scen, fontsize=8)
-    ax.set_ylabel('blocos / blocos com LRU')
-    ax.yaxis.grid(True, color=GRID, lw=0.6)
+    """LRU × MRU por operação: leituras com MRU / leituras com LRU (results/policy/choice.csv).
+    < 1: o MRU lê menos. A política escolhida (menor contagem, D-P6-15) vai ao lado da barra."""
+    rows = {(r['key'], r['exp_id']): r for r in
+            csv.DictReader((ROOT / 'results/policy/choice.csv').open(encoding='utf-8'))}
+    cases = [(lab, rows[(k, e)]) for k, e, lab in POLICY_CASES if (k, e) in rows]
+    fig, ax = plt.subplots(figsize=(6.4, 3.0))
+    ys = range(len(cases))
+    ratios = [int(r['MRU.reads']) / int(r['LRU.reads']) for _, r in cases]
+    ax.barh(list(ys), ratios, color=ACCENT, height=0.6)
+    ax.axvline(1, color=TEXT, lw=0.8)
+    for y, (_, r), q in zip(ys, cases, ratios):
+        escolha = r['chosen'] or 'MRU'          # flood não entra na escolha: é a demonstração do SKS
+        ax.text(max(q, 1) + 0.02, y, f"{escolha}   ({int(r['LRU.reads']):,} / {int(r['MRU.reads']):,})"
+                .replace(',', '.'), va='center', fontsize=7, color=TEXT)
+    ax.set_yticks(list(ys), [lab for lab, _ in cases], fontsize=8)
+    ax.invert_yaxis()
+    ax.set_xlim(0, 1.6)
+    ax.set_xlabel('leituras com MRU / leituras com LRU')
+    ax.xaxis.grid(True, color=GRID, lw=0.6)
     ax.set_axisbelow(True)
-    ax.legend(loc='upper center', bbox_to_anchor=(0.5, -0.22), ncol=4, frameon=False, fontsize=8)
+    ax.text(1.02, -0.9, 'escolhida   (LRU / MRU)', fontsize=7, color=MUTED)
     save(fig, 'politica')
 
 
@@ -216,7 +220,7 @@ def fig_joins(rows):
     for combo in COMBOS:
         cells = join_series(rows, combo) if rows else {}
         fig, ax = plt.subplots(figsize=(6.2, 3.1))
-        grouped(ax, labels, series, cells, 'blocos transferidos\n(leituras + gravações)')
+        grouped(ax, labels, series, cells, 'blocos transferidos', log=True)
         config_bands(ax)
         save(fig, f'join_{combo}')
 
@@ -251,12 +255,12 @@ def fig_selecoes(rows):
     eq, rng = select_series(rows) if rows else ({}, {})
     fig, ax = plt.subplots(figsize=(4.2, 2.9))
     cells = {p: {'m': eq[p]} for p in eq}
-    grouped(ax, EQ_PATHS, [('m', 'média de 20 DREs', ACCENT)], cells, 'blocos transferidos')
+    grouped(ax, EQ_PATHS, [('m', 'média de 20 DREs', ACCENT)], cells, 'blocos transferidos', log=True)
     save(fig, 'sel_igualdade')
     fig, ax = plt.subplots(figsize=(6.2, 3.0))
     cells = {p: v for p, v in rng.items()}
     grouped(ax, RANGE_PATHS, [('0.01', 'seletividade 1%', '#2a78d6'), ('0.5', 'seletividade 50%', '#eb6834')],
-            cells, 'blocos transferidos')
+            cells, 'blocos transferidos', log=True)
     save(fig, 'sel_faixa')
 
 
@@ -301,35 +305,91 @@ def fig_estimado(rows):
     save(fig, 'estimado_medido')
 
 
+FACTOR_ORIGIN = {'select.range_cr_0.01.a_scan': 'faixa 1%\nscan', 'select.range_cr_0.5.a_scan': 'faixa 50%\nscan',
+                 'range_cr_0.01.a_scan': 'faixa 1%\nscan', 'range_cr_0.5.a_scan': 'faixa 50%\nscan',
+                 'large_large.a.nl_join': 'maior ⋈ maior\nem blocos', 'large_large.b_s_btree.nl_join': 'maior ⋈ maior\nindexado',
+                 'large_large.a.sort_merge_join': 'maior ⋈ maior\nsort-merge', 'large_large.a.hash_join': 'maior ⋈ maior\nhash join'}
+
+
+def _origem(o):
+    return FACTOR_ORIGIN.get(o, o).replace('⋈', J)
+
+
 def fig_fatores(rows):
-    specs = {'block': ('2048', '4096', '8192'), 'work': ('16', '64', '256')}
-    names = {'block': 'B = {} B', 'work': 'WORK = {}'}
+    specs = {'work': ('16', '64', '256')}          # o fator bloco saiu da matriz (B = 4 KB fixo)
+    names = {'work': 'WORK = {}'}
     for factor, levels in specs.items():
         series_data = factor_series(rows, factor) if rows else {}
         origins = list(series_data) or [f'aluno {J} inscricao\nsort-merge', f'aluno {J} inscricao\nhash join']
-        labels = [(o, o.replace('.', '\n')) for o in origins]
+        labels = [(o, _origem(o)) for o in origins]
         series = [(lv, names[factor].format(lv), LEVEL_COLORS[i]) for i, lv in enumerate(levels)]
-        fig, ax = plt.subplots(figsize=(6.2 if factor == 'block' else 5.0, 2.9))
+        fig, ax = plt.subplots(figsize=(5.0, 2.9))
         grouped(ax, labels, series, series_data, 'blocos transferidos')
         save(fig, f'fator_{factor}')
     for factor, levels, name, ylabel in (('prefetch', ('0', '8'), 'prefetch = {}', 'seeks'),
                                          ('toss', ('off', 'on'), 'toss {}', 'blocos transferidos')):
         series_data = factor_series(rows, factor) if rows else {}
         origins = list(series_data) or ['faixa cr 1%', 'faixa cr 50%', f'join maior {J} maior']
-        labels = [(o, o.replace('.', '\n')) for o in origins]
+        labels = [(o, _origem(o)) for o in origins]
         series = [(lv, name.format(lv), LEVEL_COLORS[i]) for i, lv in enumerate(levels)]
         fig, ax = plt.subplots(figsize=(3.7, 2.8))
-        grouped(ax, labels, series, series_data, ylabel)
+        grouped(ax, labels, series, series_data, ylabel, log=True)
         save(fig, f'fator_{factor}')
 
 
+OCC_LABELS = {('HEAP', 'data'): 'heap', ('HASH', 'data'): 'hash', ('BTREE', 'data'): 'B+',
+              ('HEAP', 'index:cr'): 'índice B+ (cr)', ('HEAP', 'index:curso'): 'índice B+ (curso)'}
+OCC_INDEX_DRE = {'aluno': 'índice hash (dre)', 'inscricao': 'índice B+ (dre)'}   # aluno.dre é UNIQUE
+
+
 def fig_ocupacao():
-    """Placeholder: blocos por estrutura (dados, overflow, níveis de índice) de cada variante.
-    Fonte a combinar com o P6: stats() de cada variante depois do bench.build."""
-    labels = [('heap', 'heap'), ('bt', 'B+'), ('hs', 'hash'), ('idx_hash', 'índice\nhash'), ('idx_bt', 'índice\nB+')]
-    series = [('dados', 'dados', '#2a78d6'), ('ovf', 'overflow', '#eb6834'), ('idx', 'níveis de índice', '#1baf7a')]
-    fig, ax = plt.subplots(figsize=(6.0, 2.9))
-    grouped(ax, labels, series, {}, 'blocos (aluno)')
+    """Blocos por estrutura (results/occupancy.csv): à esquerda depois da carga, por organização;
+    à direita a manutenção (+10% inserções, -10% remoções) no heap e no hash."""
+    rows = list(csv.DictReader((ROOT / 'results/occupancy.csv').open(encoding='utf-8')))
+    carga = [r for r in rows if r['phase'] in ('before', 'bulk_only') and not r['variant'].endswith(('_curso', '_cr'))
+             and r['structure'] != 'index:curso']
+    fig, (a, b) = plt.subplots(1, 2, figsize=(6.2, 3.0), gridspec_kw={'width_ratios': (3, 2)})
+    seen, bars = set(), []
+    for r in carga:
+        key = (r['table'], r['org'], r['structure'])
+        if key in seen:
+            continue
+        seen.add(key)
+        total, ovf = int(r['blocks']), int(r['overflow_blocks'] or 0)
+        folhas = int(r['leaf_blocks'] or 0) or int(r['buckets'] or 0) or (total - ovf)
+        if r['org'] == 'HEAP' and r['structure'] == 'data':
+            folhas = total
+        nome = (OCC_INDEX_DRE[r['table']] if r['structure'] == 'index:dre'
+                else OCC_LABELS.get((r['org'], r['structure']), r['structure']))
+        bars.append((f"{r['table']}: {nome}",
+                     folhas, ovf, max(total - folhas - ovf, 0)))
+    xs = range(len(bars))
+    base = [0] * len(bars)
+    for i, (nome, cor) in enumerate((('dados / folhas / buckets', '#2a78d6'),
+                                     ('overflow / páginas de RIDs', '#eb6834'),
+                                     ('nós internos e cabeçalho', '#1baf7a'))):
+        vals = [bar[1 + i] for bar in bars]
+        a.barh(list(xs), vals, 0.7, left=base, color=cor, label=nome, edgecolor='white', lw=0.4)
+        base = [x + v for x, v in zip(base, vals)]
+    a.set_yticks(list(xs), [bar[0] for bar in bars], fontsize=7)
+    a.invert_yaxis()
+    a.set_xlabel('blocos')
+    a.set_title('depois da carga', loc='left', fontsize=9, color=TEXT)
+    a.legend(loc='upper center', bbox_to_anchor=(0.45, -0.2), ncol=2, frameon=False, fontsize=7)
+    mnt = [r for r in rows if r['variant'].endswith('_mnt') and r['structure'] == 'data']
+    nomes = sorted({(r['table'], r['org']) for r in mnt})
+    for i, (fase, cor) in enumerate((('before', '#9cc2ee'), ('after', '#2a78d6'))):
+        vals = [next(int(r['blocks']) for r in mnt if (r['table'], r['org']) == n and r['phase'] == fase)
+                for n in nomes]
+        b.bar([k + (i - 0.5) * 0.38 for k in range(len(nomes))], vals, 0.36, color=cor,
+              label='antes' if fase == 'before' else 'depois')
+    b.set_xticks(range(len(nomes)), [f'{t}\n{o.lower()}' for t, o in nomes], fontsize=7)
+    b.set_title('manutenção: +10% e -10%', loc='left', fontsize=9, color=TEXT)
+    b.legend(frameon=False, fontsize=7, loc='upper left')
+    a.xaxis.grid(True, color=GRID, lw=0.6)
+    b.yaxis.grid(True, color=GRID, lw=0.6)
+    for ax in (a, b):
+        ax.set_axisbelow(True)
     save(fig, 'ocupacao')
 
 

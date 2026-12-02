@@ -15,5 +15,9 @@ pdflatex -interaction=nonstopmode main.tex > /dev/null
 grep -E "undefined|Citation" main.log | sort -u || true
 cp main.pdf "$SRC/main.pdf"
 echo "ok: $SRC/main.pdf"
+# cópia na raiz do repositório, onde o professor abre
+ROOT="$(git -C "$SRC" rev-parse --show-toplevel)"
+cp main.pdf "$ROOT/apresentacao.pdf"
+echo "ok: $ROOT/apresentacao.pdf"
 # PPTX que acompanha o PDF (imagem por slide + notas). Sem python-pptx, só avisa.
 PYTHONUTF8=1 python "$SRC/_build/gerar_pptx.py" || echo "aviso: main.pptx não foi gerado (pip install python-pptx)"
