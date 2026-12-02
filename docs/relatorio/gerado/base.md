@@ -11,9 +11,9 @@ Gerado de `results/base_stats.csv`. Tamanho médio do registro em bytes, no form
 | inscricao | 500.000 | 24,0 | dre = 49.997 |
 | detalhes | 50.000 | 111,8 | — |
 
-## Blocos e fator de blocagem estimados
+## Blocos e fator de blocagem
 
-Empacotamento heap estimado com o codec do P2 e a slotted page (cabeçalho de 10 bytes e slot de 4 bytes), enchendo cada bloco na ordem de carga, como o `HeapFile.bulk_load`. **Não são medidas do SGBD**: as medidas físicas entram quando a carga pela pilha real existir (#14).
+Empacotamento heap calculado com o codec do P2 e a slotted page (cabeçalho de 10 bytes e slot de 4 bytes), enchendo cada bloco na ordem de carga, como o `HeapFile.bulk_load`. Nas tabelas carregadas pela pilha real (curso, disciplina, aluno e inscricao), o número coincide com os blocos de dados medidos depois da carga (coluna `b` de `base_stats.csv`); turma e detalhes não são carregadas e ficam só com o cálculo.
 
 | Tabela | b (B = 4096) | bfr (B = 4096) |
 | :--- | ---: | ---: |

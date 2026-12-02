@@ -1,0 +1,353 @@
+%% Esquemas conceituais do relatório (TikZ), adaptados da apresentação do Grupo 3.
+%% Entram no cabeçalho do pandoc (bench/report.py); cada \diagXxx é usado num bloco
+%% ```{=latex}``` dos capítulos. Números vêm dos cartões de decisão e de results/.
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, calc, fit, shapes.geometric}
+\usepackage{float}
+\usepackage{caption}
+\captionsetup{font=small, labelfont=bf, margin=0.5cm}
+\definecolor{tinta}{HTML}{14181F}
+\definecolor{acento}{HTML}{1F5FBF}
+\definecolor{acentoclaro}{HTML}{E6EEF9}
+\definecolor{cinza}{HTML}{6A717C}
+\definecolor{linha}{HTML}{D9DDE3}
+\definecolor{destaque}{HTML}{C2362B}
+\definecolor{verde}{HTML}{1BAF7A}
+\definecolor{laranja}{HTML}{EB6834}
+\definecolor{azul}{HTML}{2A78D6}
+\newcommand{\join}{\ensuremath{\bowtie}}
+\tikzset{seta/.style={-{Stealth[length=2mm]}, line width=0.7pt},
+         caixa/.style={draw=tinta, line width=0.5pt, font=\footnotesize\sffamily, inner sep=3pt, align=center},
+         byte/.style={draw=tinta, line width=0.5pt, minimum height=0.6cm, inner sep=1pt,
+                      font=\scriptsize\ttfamily, anchor=west},
+         off/.style={font=\tiny\ttfamily, text=cinza, anchor=north},
+         nota/.style={font=\scriptsize\sffamily, text=cinza, align=left}}
+
+%% ------------------------------------------------------------------ arquitetura
+\newcommand{\diagPilha}{%
+\begin{tikzpicture}[x=1cm, y=1cm,
+    cam/.style={draw=tinta, line width=0.6pt, minimum width=5.2cm, minimum height=1.0cm,
+                align=left, text width=4.9cm, font=\footnotesize\sffamily, inner sep=4pt},
+    mod/.style={nota, anchor=west, text width=6.6cm}]
+  \foreach \n/\nome/\dono/\mods/\cor [count=\i] in {
+      1/Bancada de teste/P6/{gerador, carga física das variantes, matriz, referência SQLite, CSV}/white,
+      2/Mini monitor de execução/{P4, P5}/{seleção, nested-loop, ordenação externa, sort-merge, hash join}/white,
+      3/Gerente de armazenamento/{P2, P3}/{registro, slotted page, heap, hash, B+, catálogo}/white,
+      4/Arquivos e buffer pool/P1/{blocos de 4 KiB, contadores de I/O, áreas, LRU/MRU}/acentoclaro} {
+    \node[cam, fill=\cor] (c\n) at (0, -1.25*\i) {\textbf{\n.\ \nome}\\[-1pt]{\scriptsize\color{cinza}dono: \dono}};
+    \node[mod] at (2.9, -1.25*\i) {\mods};
+  }
+  \foreach \a/\b in {1/2, 2/3, 3/4} \draw[seta] (c\a.south) -- (c\b.north);
+  \node[caixa, fill=linha!50, minimum width=5.2cm] (disco) at (0, -6.25) {disco simulado: arquivos do sistema operacional};
+  \draw[seta, acento, line width=1.2pt] (c4.south) -- node[right, font=\scriptsize\sffamily, text=acento]
+      {só o buffer pool chama \texttt{FileManager.read/write}} (disco.north);
+  \node[nota, anchor=east, text width=2.6cm, align=right] at (-2.9, -2.5)
+      {cada camada só usa a interface da camada logo abaixo (\texttt{cbd/contracts.py})};
+\end{tikzpicture}}
+
+%% ------------------------------------------------------------------ bancada
+\newcommand{\diagBancada}{%
+\begin{tikzpicture}[x=1cm, y=1cm,
+    p/.style={caixa, text width=2.9cm, minimum height=1.3cm, execute at begin node={\hyphenpenalty=10000}},
+    k/.style={p, fill=acentoclaro}]
+  \foreach \n/\x/\t in {g/0/{gerador\\[1pt]{\scriptsize semente por tabela}},
+                        b/3.5/{carga física\\[1pt]{\scriptsize uma variante por organização e coluna}},
+                        m/7/{matriz\\[1pt]{\scriptsize 121 junções, 98 seleções, 18 fatores}},
+                        s/10.5/{referência\\[1pt]{\scriptsize SQLite sobre a mesma base}}}
+    \node[p] (\n) at (\x, 0) {\t};
+  \node[p, draw=acento, text=acento] (c) at (14, 0) {\texttt{summary.csv}\\[1pt]{\scriptsize mediana das repetições}};
+  \foreach \a/\b in {g/b, b/m, m/s, s/c} \draw[seta] (\a) -- (\b);
+  \foreach \n/\x/\t in {k1/0/{1. estimado\\[1pt]{\scriptsize função \texttt{*\_cost}}},
+                        k2/3.5/{2. cache frio\\[1pt]{\scriptsize grava sujas, esvazia, zera contadores}},
+                        k3/7/{3. operador\\[1pt]{\scriptsize consome toda a saída}},
+                        k4/10.5/{4. snapshot\\[1pt]{\scriptsize leituras, gravações, seeks, acertos}},
+                        k5/14/{5. validação\\[1pt]{\scriptsize contagem, checksum e páginas fixadas}}}
+    \node[k] (\n) at (\x, -2.6) {\t};
+  \foreach \a/\b in {k1/k2, k2/k3, k3/k4, k4/k5} \draw[seta] (\a) -- (\b);
+  \draw[seta, cinza, dashed] (m.south) -- node[right, nota] {para cada linha da matriz} (k3.north);
+\end{tikzpicture}}
+
+%% ------------------------------------------------------------------ arquivo e contadores
+\newcommand{\diagArquivo}{%
+\begin{tikzpicture}[x=1cm, y=1cm, bl/.style={draw=tinta, line width=0.5pt, minimum width=1.0cm, minimum height=0.65cm, font=\scriptsize\ttfamily}]
+  \node[bl, fill=linha!70] (k0) at (0, 0) {0};
+  \foreach \i in {1,...,7} \node[bl, fill=acentoclaro] (k\i) at (1.0*\i, 0) {\i};
+  \node[font=\small] at (8.0, 0) {\dots};
+  \foreach \i/\o in {0/0, 1/4096, 2/8192, 3/12288} \node[off] at ($(k\i.south west)+(0,-0.05)$) {\o};
+  \draw[seta, acento] (k2.north) to[bend left=50] node[above, font=\scriptsize\sffamily] {sequencial} (k3.north);
+  \draw[seta, destaque] (k3.south) to[bend right=30] node[below, font=\scriptsize\sffamily] {aleatório: conta 1 seek} (k6.south);
+  \node[caixa, align=left, anchor=west, font=\scriptsize\sffamily] (d) at (9.0, 0)
+    {bloco 0 = descritor (32 B fixos):\\ tamanho do bloco, total de blocos,\\ topo da pilha de blocos livres\\ (até 1.016 entradas; depois,\\ blocos de extensão)};
+\end{tikzpicture}}
+
+%% ------------------------------------------------------------------ buffer pool
+\newcommand{\diagBuffer}{%
+\begin{tikzpicture}[x=1cm, y=1cm]
+  \foreach \n/\p/\a/\c in {CATALOG/8/0/linha, INDEX/64/0.4/acentoclaro, DATA/128/3.6/acento!30, WORK/64/10.0/tinta!15} {
+    \pgfmathsetmacro{\w}{\p*0.05}
+    \fill[\c] (\a, 0) rectangle ++(\w, 0.9);
+    \draw[tinta, line width=0.4pt] (\a, 0) rectangle ++(\w, 0.9);
+  }
+  \node[font=\scriptsize\ttfamily, anchor=south west] at (0, 0.95) {CATALOG 8};
+  \node[font=\small\ttfamily] at (2.0, 0.45) {INDEX 64};
+  \node[font=\small\ttfamily] at (6.8, 0.45) {DATA 128};
+  \node[font=\small\ttfamily] at (11.6, 0.45) {WORK 64 = $M$};
+  \node[nota, anchor=north west, text width=3.1cm] at (0.4, -0.15) {raiz e nós internos das B+, buckets dos índices hash};
+  \node[nota, anchor=north west, text width=6.1cm] at (3.6, -0.15) {páginas dos arquivos de dados (heap, folhas primárias, buckets primários)};
+  \node[nota, anchor=north west, text width=3.1cm] at (10.0, -0.15) {lotes, runs, partições e tabelas de hash dos operadores};
+\end{tikzpicture}}
+
+%% ------------------------------------------------------------------ registro
+\newcommand{\diagRegistro}{%
+\resizebox{\linewidth}{!}{\begin{tikzpicture}[x=1cm, y=1cm,
+    fixo/.style={byte, font=\scriptsize\ttfamily, fill=acentoclaro}, var/.style={byte, font=\scriptsize\ttfamily, fill=white},
+    len/.style={byte, font=\scriptsize\ttfamily, fill=linha!70}, nome/.style={font=\scriptsize\sffamily, text=cinza, anchor=south}]
+  \def\x{0}
+  \foreach \n/\v/\w/\o in {dre/6132/1.0/0, cpf/00000006132/1.9/4, nascimento/2005-03-29/1.8/15,
+                           sexo/F/0.6/19, curso/16/0.8/20, cr/5.75/1.0/24, orientador/247/1.2/32} {
+    \node[fixo, minimum width=\w cm] (b) at (\x, 0) {\v};
+    \node[nome] at (b.north) {\n};
+    \node[off] at (b.south west) {\o};
+    \pgfmathsetmacro{\nx}{\x+\w}\xdef\x{\nx}
+  }
+  \node[off] at (\x, -0.3) {36};
+  \node[font=\scriptsize\sffamily, anchor=west] at (\x+0.4, 0) {campos fixos: posição conhecida};
+  \def\x{0}
+  \foreach \s/\n/\v/\w/\o in {len/{}/14/0.5/36, var/nome/{Aluno 00006132}/2.1/38,
+                              len/{}/48/0.5/52, var/endereco/{Rua dos Estudantes|6132|...}/3.5/54,
+                              len/{}/27/0.5/102, len/{}/26/0.45/104, var/emails/{a6132@univ...}/1.9/105} {
+    \node[\s, minimum width=\w cm] (b) at (\x, -1.4) {\v};
+    \node[nome] at (b.north) {\n};
+    \node[off] at (b.south west) {\o};
+    \pgfmathsetmacro{\nx}{\x+\w}\xdef\x{\nx}
+  }
+  \node[off] at (\x, -1.7) {131};
+  \node[font=\scriptsize\sffamily, anchor=west] at (\x+0.4, -1.4) {variáveis: 2 B de tamanho na frente (cinza)};
+\end{tikzpicture}}}
+
+%% ------------------------------------------------------------------ slotted page
+\newcommand{\diagSlotted}{%
+\resizebox{0.95\linewidth}{!}{\begin{tikzpicture}[x=1cm, y=1cm]
+  \tikzset{f/.style={byte, minimum height=0.8cm}}
+  \foreach \n/\a/\b in {n\_slots/0/1.6, free\_end/1.6/3.2, holes/3.2/4.8, next/4.8/8.0}
+    \node[f, fill=linha!60, minimum width=(\b-\a)*1cm] at (\a, 1.75) {\n};
+  \foreach \o/\p in {0/0, 2/1.6, 4/3.2, 6/4.8, 10/8.0} \node[off] at (\p, 1.35) {\o};
+  \node[font=\scriptsize\sffamily, text=cinza, anchor=west] at (8.15, 1.75) {cabeçalho de 10 B};
+  \node[f, fill=linha!60, minimum width=1.0cm] at (0, 0) {cab.};
+  \foreach \i in {0,1,2} \node[f, fill=acentoclaro, minimum width=0.8cm] (s\i) at (1.0+0.8*\i, 0) {s\i};
+  \node[f, minimum width=6.2cm, text=cinza] at (3.4, 0) {$\rightarrow$\quad espaço livre\quad $\leftarrow$};
+  \node[f, fill=white, minimum width=1.3cm] (r2) at (9.6, 0) {reg 2};
+  \node[f, fill=white, minimum width=1.6cm] (r1) at (10.9, 0) {reg 1};
+  \node[f, fill=white, minimum width=1.5cm] (r0) at (12.5, 0) {reg 0};
+  \draw[dashed, cinza] (0, 1.1) -- (0, 0.4); \draw[dashed, cinza] (8.0, 1.1) -- (1.0, 0.4);
+  \foreach \i/\d in {0/0.9, 1/0.74, 2/0.58} \draw[-{Stealth[length=1.6mm]}, acento, rounded corners=2pt] (s\i.south) -- ++(0,-\d) -| (r\i.south);
+  \foreach \o/\p in {0/0, 10/1.0, 14/1.8, 18/2.6, 4096/14.0} \node[off] at (\p, -0.42) {\o};
+  \node[font=\scriptsize\sffamily, text=cinza, anchor=north west] at (1.0, -1.45) {slot de 4 B = (deslocamento, tamanho); RID = (bloco, slot) em 6 B};
+\end{tikzpicture}}}
+
+%% ------------------------------------------------------------------ hash estático
+\newcommand{\diagHash}{%
+\begin{tikzpicture}[x=1cm, y=1cm, bk/.style={draw=tinta, line width=0.5pt, minimum width=1.05cm, minimum height=0.6cm, font=\scriptsize\ttfamily}]
+  \node[bk, fill=linha!70] (d0) at (0, 0) {desc.};
+  \node[bk, fill=linha!70] (d1) at (1.15, 0) {meta};
+  \foreach \i/\l in {0/b0, 1/b1, 2/b2, 3/b3} \node[bk, fill=acentoclaro] (b\i) at (2.3+1.15*\i, 0) {\l};
+  \node[font=\small] at (6.95, 0) {\dots};
+  \node[bk, fill=acentoclaro] (bn) at (8.0, 0) {b$_{N-1}$};
+  \node[bk, fill=laranja!25] (o1) at (9.25, 0) {ovf};
+  \node[bk, fill=laranja!25] (o2) at (10.4, 0) {ovf};
+  \draw[seta, laranja] (b2.south) to[bend right=25] (o1.south);
+  \draw[seta, laranja] (o1) -- (o2);
+  \foreach \n/\o in {d0/0, d1/1, b0/2, b1/3, b2/4, b3/5} \node[off] at ($(\n.south)+(0,-0.05)$) {\o};
+  \node[off] at ($(bn.south)+(0,-0.05)$) {$N{+}1$};
+  \node[font=\footnotesize\sffamily, anchor=west] at (0, 1.1) {$h(k) = (k + \mathit{seed}) \bmod N$ (chave INT) \qquad $N = \lceil n / (0{,}8 \cdot \mathit{bfr}) \rceil$, no máximo $V(A)$};
+  \node[nota, anchor=north west, text width=12cm] at (0, -0.75)
+    {o bucket $i$ está no bloco $2+i$ (endereço direto, sem diretório); a cadeia de overflow é alocada depois dos buckets.\\
+     índice hash secundário: mesma estrutura na área INDEX, com entradas (chave, bloco, slot) que apontam para o heap.};
+\end{tikzpicture}}
+
+%% ------------------------------------------------------------------ B+
+\newcommand{\diagBmais}{%
+\resizebox{0.97\linewidth}{!}{\begin{tikzpicture}[x=1cm, y=1cm]
+  \node[byte, fill=linha!70, minimum width=0.9cm] at (0, 0) {n};
+  \node[byte, fill=acentoclaro, minimum width=0.9cm] at (0.9, 0) {p$_0$};
+  \node[byte, minimum width=0.9cm] at (1.8, 0) {k$_1$};
+  \node[byte, fill=acentoclaro, minimum width=0.9cm] at (2.7, 0) {p$_1$};
+  \node[byte, minimum width=0.9cm] at (3.6, 0) {k$_2$};
+  \node[byte, fill=acentoclaro, minimum width=0.9cm] at (4.5, 0) {p$_2$};
+  \node[byte, minimum width=1.2cm, text=cinza] at (5.4, 0) {\dots};
+  \foreach \o/\p in {0/0, 2/0.9, 6/1.8, 10/2.7, 14/3.6} \node[off] at (\p, -0.32) {\o};
+  \node[font=\scriptsize\sffamily, text=cinza, anchor=west] at (6.8, 0) {nó interno sem slots: $F = 1 + \lfloor (B-6)/(k+4) \rfloor = 512$ filhos (INT)};
+  \foreach \i in {0,1,2} \node[byte, fill=white, minimum width=2.0cm, minimum height=0.6cm] (f\i) at (2.6*\i, -1.4) {folha \i};
+  \draw[seta] (f0.east) -- (f1.west); \draw[seta] (f1.east) -- (f2.west);
+  \node[font=\scriptsize\sffamily, text=cinza, anchor=west] at (7.6, -1.4) {folhas primárias: slotted pages com o registro, ligadas por \texttt{next}};
+  \node[byte, fill=white, minimum width=1.0cm] (sk) at (0, -2.8) {cr=9,8};
+  \node[byte, fill=acentoclaro, minimum width=0.7cm] at (1.0, -2.8) {37};
+  \node[byte, fill=acentoclaro, minimum width=1.4cm] (sp) at (1.7, -2.8) {$\to$ pág. aux.};
+  \node[byte, fill=laranja!20, minimum width=3.6cm] (ax) at (4.4, -2.8) {RID RID RID \dots\ (37)};
+  \draw[seta] (sp.east) -- (ax.west);
+  \node[font=\scriptsize\sffamily, text=cinza, anchor=west] at (8.3, -2.8) {folha secundária: 1 entrada por chave (contagem, início dos RIDs)};
+\end{tikzpicture}}}
+
+\newcommand{\diagBulk}{%
+\begin{tikzpicture}[x=1cm, y=1cm, nd/.style={draw=tinta, line width=0.5pt, minimum width=1.4cm, minimum height=0.55cm, font=\scriptsize\sffamily}]
+  \foreach \i/\c in {0/cheia, 1/cheia, 2/cheia, 3/cheia} \node[nd, fill=acentoclaro] (l\i) at (1.7*\i, 0) {\c};
+  \node[nd, fill=acento!35] (l4) at (6.8, 0) {ajustada};
+  \node[nd, fill=acento!35] (l5) at (8.5, 0) {ajustada};
+  \node[nd] (i0) at (1.7, 0.95) {interno}; \node[nd] (i1) at (6.8, 0.95) {interno};
+  \node[nd] (rt) at (4.25, 1.8) {raiz};
+  \foreach \i in {0,1,2} \draw (i0.south) -- (l\i.north);
+  \foreach \i in {3,4,5} \draw (i1.south) -- (l\i.north);
+  \draw (rt.south) -- (i0.north); \draw (rt.south) -- (i1.north);
+  \draw[seta, cinza] (-1.0, -0.55) -- node[below, font=\scriptsize\sffamily] {entrada ordenada pela chave; os níveis são montados de baixo para cima} (9.5, -0.55);
+\end{tikzpicture}}
+
+%% ------------------------------------------------------------------ configurações a–e
+\newcommand{\diagConfigs}{%
+\begin{tikzpicture}[x=1cm, y=1cm,
+    o/.style={draw=tinta, line width=0.4pt, minimum width=1.0cm, minimum height=0.5cm, font=\scriptsize\sffamily, inner sep=1pt},
+    heap/.style={o, fill=white}, bt/.style={o, fill=azul!30}, hs/.style={o, fill=verde!30}, sec/.style={o, fill=laranja!30}]
+  \foreach \x/\r/\s/\rl/\sl [count=\i] in {
+      0/heap/heap/heap/heap,
+      1.35/bt/heap/B+/heap, 2.5/hs/heap/hash/heap, 3.65/heap/bt/heap/B+, 4.8/heap/hs/heap/hash,
+      6.15/bt/bt/B+/B+, 7.3/hs/hs/hash/hash, 8.45/hs/hs/hash=/hash=,
+      9.8/bt/sec/B+/sec., 10.95/hs/sec/hash/sec., 12.1/sec/bt/sec./B+, 13.25/sec/hs/sec./hash,
+      14.6/sec/sec/sec./sec.} {
+    \node[\r] at (\x, 0) {\rl};
+    \node[\s] at (\x, -0.65) {\sl};
+  }
+  \node[font=\scriptsize\sffamily, anchor=east] at (-0.6, 0) {r (mestre)};
+  \node[font=\scriptsize\sffamily, anchor=east] at (-0.6, -0.65) {s (detalhe)};
+  \foreach \l/\a/\b in {a/0/0, b/1.35/4.8, c/6.15/8.45, d/9.8/13.25, e/14.6/14.6} {
+    \draw[cinza] (\a-0.5, 0.45) -- (\b+0.5, 0.45);
+    \node[font=\small\bfseries\sffamily, anchor=south] at ({(\a+\b)/2}, 0.45) {\l};
+  }
+  \node[nota, anchor=north west, text width=15.5cm] at (-2.2, -1.1)
+    {heap = sem índice, lido por varredura; B+ e hash = organização primária pela chave do join; sec. = heap com índice secundário na chave
+     (hash se a chave é UNIQUE, B+ sem repetição de chave se é NOT UNIQUE, §4.2); hash= = os dois arquivos com o mesmo $N$ e a mesma semente.};
+\end{tikzpicture}}
+
+%% ------------------------------------------------------------------ algoritmos
+\newcommand{\diagBNL}{%
+\begin{tikzpicture}[x=1cm, y=1cm]
+  \foreach \i in {0,...,15} \fill[acento!25] (\i*0.42, 0) rectangle ++(0.38, 0.6);
+  \node[font=\scriptsize\sffamily, anchor=west] at (6.8, 0.3) {\dots\ lote do externo: até $M-2 = 62$ páginas};
+  \fill[tinta!20] (0, -1.0) rectangle ++(0.38, 0.6); \node[font=\scriptsize\sffamily, anchor=west] at (0.5, -0.7) {1 página do interno};
+  \fill[linha] (5.0, -1.0) rectangle ++(0.38, 0.6); \node[font=\scriptsize\sffamily, anchor=west] at (5.5, -0.7) {1 página de saída};
+  \draw[linha, line width=0.6pt] (-0.2, -1.2) rectangle (11.8, 0.8);
+  \node[font=\scriptsize\ttfamily, text=cinza, anchor=south west] at (-0.2, 0.8) {WORK: M = 64 páginas};
+  \node[font=\footnotesize, anchor=west] at (0, -1.8) {custo $= b_{ext} + \lceil b_{ext}/(M-2) \rceil \cdot b_{int}$; aluno \join\ inscricao: $1.664 + 27 \times 3.449 = 94.787$};
+\end{tikzpicture}}
+
+\newcommand{\diagSort}{%
+\begin{tikzpicture}[x=1cm, y=1cm, r/.style={caixa, minimum width=1.1cm, minimum height=0.55cm, fill=acento!15}]
+  \node[caixa, minimum width=2.2cm, minimum height=1.6cm] (in) at (0, 0) {arquivo\\$b$ blocos};
+  \foreach \i in {0,1,2,3} \node[r] (r\i) at (3.3, 1.05-0.7*\i) {run \i};
+  \node[caixa, minimum width=2.6cm, minimum height=1.0cm] (f) at (6.7, 0) {fusões intermediárias\\$M-1$ entradas, 1 saída};
+  \node[caixa, draw=acento, text=acento, minimum width=2.8cm, minimum height=1.0cm] (fim) at (11.0, 0) {fusão final\\entregue ao merge, sem gravar};
+  \foreach \i in {0,1,2,3} { \draw[seta] (in.east) -- (r\i.west); \draw[seta] (r\i.east) -- (f.west); }
+  \draw[seta] (f) -- (fim);
+  \node[font=\scriptsize\sffamily, text=cinza] at (3.3, -1.75) {runs de $M-1$ páginas};
+\end{tikzpicture}}
+
+\newcommand{\diagHashFlow}{%
+\begin{tikzpicture}[x=1cm, y=1cm,
+    q/.style={caixa, minimum width=4.6cm, minimum height=0.6cm},
+    v/.style={caixa, draw=acento, text=acento, minimum width=2.9cm, minimum height=0.6cm}]
+  \node[q] (q1) at (0, 0) {construtor (menor lado) cabe em $M-2$?};
+  \node[q] (q2) at (0, -1.0) {dois hash na chave, mesmo $N$ e semente?};
+  \node[q] (q3) at (0, -2.0) {um dos lados é hash na chave?};
+  \node[v] (v1) at (5.3, 0) {em memória};
+  \node[v] (v2) at (5.3, -1.0) {bucket-join};
+  \node[v] (v3) at (5.3, -2.0) {pré-particionado};
+  \node[v] (v4) at (0, -3.0) {GRACE};
+  \foreach \i in {1,2,3} \draw[seta] (q\i) -- node[above, font=\scriptsize\sffamily] {sim} (v\i);
+  \draw[seta] (q1) -- node[right, font=\scriptsize\sffamily] {não} (q2);
+  \draw[seta] (q2) -- node[right, font=\scriptsize\sffamily] {não} (q3);
+  \draw[seta] (q3) -- node[right, font=\scriptsize\sffamily] {não} (v4);
+  \node[nota, anchor=west, text width=5.2cm] at (7.1, 0) {lê cada tabela uma vez: $b_r + b_s$};
+  \node[nota, anchor=west, text width=5.2cm] at (7.1, -1.0) {bucket $i$ com bucket $i$, sem gravar nada};
+  \node[nota, anchor=west, text width=5.2cm] at (7.1, -2.0) {só o outro lado é repartido, em $\min(N, P)$ grupos};
+  \node[nota, anchor=west, text width=6.8cm] at (1.6, -3.0) {$\approx 3(b_r + b_s)$: lê, grava as partições e as relê};
+\end{tikzpicture}}
+
+\newcommand{\diagGrace}{%
+\begin{tikzpicture}[x=1cm, y=1cm, pt/.style={draw=tinta, line width=0.4pt, minimum width=0.55cm, minimum height=0.42cm}]
+  \node[caixa, minimum width=1.8cm, minimum height=0.8cm] (r) at (0, 0.6) {aluno};
+  \node[caixa, minimum width=1.8cm, minimum height=0.8cm] (s) at (0, -0.9) {inscricao};
+  \foreach \i in {0,...,5} { \node[pt, fill=acento!20] (pr\i) at (3.0+0.6*\i, 0.6) {}; \node[pt, fill=tinta!12] (ps\i) at (3.0+0.6*\i, -0.9) {}; }
+  \node[font=\small] at (7.0, 0.6) {\dots\ $P$}; \node[font=\small] at (7.0, -0.9) {\dots\ $P$};
+  \draw[seta] (r) -- node[above, font=\scriptsize\sffamily] {$h_1$} (pr0); \draw[seta] (s) -- node[above, font=\scriptsize\sffamily] {$h_1$} (ps0);
+  \draw[acento, line width=0.9pt] (pr2.south) -- (ps2.north);
+  \node[caixa, draw=acento, text=acento, minimum width=3.4cm] (c) at (10.7, -0.15) {par $i$: tabela de hash com aluno$_i$\\ em WORK, sonda com inscricao$_i$};
+  \draw[seta] (4.5, -0.15) -- (c);
+  \node[nota, anchor=north west, text width=13cm] at (-1, -1.45)
+    {$P = \min(M-1, \max(2, \lceil 1{,}2\, b_{constr}/(M-2) \rceil)) = 33$ para aluno. Partição que não cabe: nova semente, até 3 níveis; depois, laço em blocos.};
+\end{tikzpicture}}
+
+\newcommand{\diagSortMerge}{%
+\begin{tikzpicture}[x=1cm, y=1cm, p/.style={caixa, minimum width=2.8cm, minimum height=0.85cm}]
+  \node[p] (a) at (0, 0.75) {B+ na chave};
+  \node[p] (b) at (0, -0.75) {heap ou hash};
+  \node[p] (ao) at (4.2, 0.75) {leitura em ordem\\pelas folhas: $b$};
+  \node[p, fill=acento!12] (bo) at (4.2, -0.75) {ordenação externa\\$\lfloor M/2 \rfloor$ ou $M$ páginas};
+  \node[p, draw=acento, text=acento] (m) at (8.6, 0) {merge PK $\to$ FK\\memória constante};
+  \draw[seta] (a) -- (ao); \draw[seta] (b) -- (bo);
+  \draw[seta] (ao) -- (m); \draw[seta] (bo) -- (m);
+  \node[nota, anchor=west, text width=3.8cm] at (10.4, 0) {o cursor do mestre fica parado enquanto passam os detalhes da mesma chave};
+\end{tikzpicture}}
+
+%% ------------------------------------------------------------------ recomendações
+\newcommand{\diagRecomenda}{%
+\resizebox{\linewidth}{!}{\begin{tikzpicture}[x=1cm, y=1cm,
+    q/.style={caixa, fill=linha!40, minimum width=3.4cm, minimum height=0.7cm},
+    r/.style={caixa, draw=acento, minimum width=4.6cm, minimum height=0.7cm, text width=4.4cm},
+    n/.style={font=\scriptsize\sffamily, text=cinza, anchor=west, align=left}]
+  \node[q] (op) at (0, 0) {qual operação domina?};
+  \node[q] (eq) at (-5.2, -1.4) {igualdade em\\chave única};
+  \node[q] (fx) at (0, -1.4) {faixa em atributo\\não único};
+  \node[q] (jn) at (5.2, -1.4) {junção\\mestre-detalhe};
+  \foreach \t in {eq, fx, jn} \draw[seta] (op) -- (\t);
+  \node[r] (eq1) at (-5.2, -3.0) {hash primário na chave\\{\scriptsize 1 bloco por busca}};
+  \node[r] (eq2) at (-5.2, -4.3) {primária já é outra: índice hash\\{\scriptsize 2 blocos (bucket + registro)}};
+  \draw[seta] (eq) -- (eq1); \draw[seta] (eq1) -- (eq2);
+  \node[r] (fx1) at (0, -3.0) {B+ primária no atributo da faixa\\{\scriptsize 21 blocos (1\%), 859 (50\%)}};
+  \node[r] (fx2) at (0, -4.3) {primária é outra: B+ secundária\\{\scriptsize faixa larga: ordenar RIDs ou varrer}};
+  \draw[seta] (fx) -- (fx1); \draw[seta] (fx1) -- (fx2);
+  \node[q] (cab) at (5.2, -3.0) {o menor lado cabe\\em $M-2$ páginas?};
+  \draw[seta] (jn) -- (cab);
+  \node[r] (j1) at (10.4, -3.0) {hash join em memória ou BNL\\{\scriptsize menor por fora / construtor: $b_r + b_s$}};
+  \draw[seta] (cab) -- node[above, font=\scriptsize\sffamily] {sim} (j1);
+  \node[q] (org) at (5.2, -4.6) {dá para organizar\\pela chave do join?};
+  \draw[seta] (cab) -- node[right, font=\scriptsize\sffamily] {não} (org);
+  \node[r] (j2) at (10.4, -4.2) {os dois em B+: sort-merge\\{\scriptsize 5.598 blocos}};
+  \node[r] (j3) at (10.4, -5.4) {os dois em hash (mesmo $N$ e semente)\\{\scriptsize bucket-join, 6.241 blocos}};
+  \node[r] (j4) at (10.4, -6.6) {só um lado: organizar o detalhe\\{\scriptsize 8.928 (B+) ou 9.378 (hash)}};
+  \node[r] (j5) at (5.2, -6.6) {heaps: GRACE, WORK $\geq \sqrt{b_{menor}}$\\{\scriptsize 15.403 blocos com $M = 64$}};
+  \draw[seta] (org) -- node[above, font=\scriptsize\sffamily] {sim} (j2.west);
+  \draw[seta] (org.east) -- (j3.west); \draw[seta] (org.east) -- (j4.west);
+  \draw[seta] (org) -- node[right, font=\scriptsize\sffamily] {não} (j5);
+  \node[caixa, draw=destaque, text=destaque, text width=4.4cm] at (-2.6, -6.2)
+    {evitar: índice secundário no detalhe grande como caminho do join (centenas de milhares de blocos)};
+  \node[caixa, draw=verde, text width=4.4cm] at (-2.6, -7.6)
+    {buffer: áreas fixas; MRU no nested-loop em blocos, LRU no indexado; toss desligado};
+\end{tikzpicture}}}
+
+%% ------------------------------------------------------------------ esquema da base
+\newcommand{\tabelaER}[4]{\node[draw=tinta, line width=0.5pt, fill=#4, anchor=north west, inner sep=3pt,
+  font=\scriptsize\ttfamily] (#1) at #2 {\begin{tabular}{@{}l@{}}#3\end{tabular}};}
+\newcommand{\diagEsquema}{%
+\begin{tikzpicture}[x=1cm, y=1cm]
+  \tabelaER{cu}{(0,0)}{\textbf{curso} \textsf{(50)}\\ \underline{codigo} INT\\ nome, escola VARCHAR\\ carga\_horaria INT\\ coordenador INT\\ email CHAR\\ endereco VARCHAR\\ telefones LIST}{acentoclaro}
+  \tabelaER{al}{(4.4,0)}{\textbf{aluno} \textsf{(50.000)}\\ \underline{dre} INT, cpf CHAR\\ nome, endereco VARCHAR\\ nascimento DATE, sexo CHAR\\ emails LIST\\ curso INT \textsf{(Zipf)}\\ cr FLOAT \textsf{(Normal)}\\ orientador INT \textsf{(30\% nulo)}}{acentoclaro}
+  \tabelaER{in}{(9.6,0)}{\textbf{inscricao} \textsf{(500.000)}\\ dre INT \textsf{($\approx$10 por aluno)}\\ turma INT\\ frequencia FLOAT\\ media FLOAT}{acentoclaro}
+  \tabelaER{di}{(0,-3.9)}{\textbf{disciplina} \textsf{(1.000)}\\ \underline{codigo} INT, curso INT\\ nome, ementa VARCHAR\\ carga\_horaria INT\\ prereqs LIST}{acentoclaro}
+  \tabelaER{tu}{(4.4,-3.9)}{\textbf{turma} \textsf{(10.000)}\\ \underline{numero} INT\\ disciplina INT\\ semestre, horario, sala CHAR\\ professor INT}{white}
+  \tabelaER{de}{(9.6,-3.9)}{\textbf{detalhes} \textsf{(50.000)}\\ cpf CHAR\\ detalhes LIST}{white}
+  \draw[seta] (di.north) -- node[left, font=\scriptsize\sffamily] {curso} (di.north |- cu.south);
+  \draw[seta] ([yshift=-4mm]al.north west) -- node[above, font=\scriptsize\sffamily] {curso} ([yshift=-4mm]al.north west -| cu.east);
+  \draw[seta] ([yshift=-4mm]in.north west) -- node[above, font=\scriptsize\sffamily] {dre} ([yshift=-4mm]in.north west -| al.east);
+  \draw[seta, cinza] ([yshift=-4mm]tu.north west) -- ([yshift=-4mm]tu.north west -| di.east);
+  \draw[seta, cinza] (in.south west) -- node[above, sloped, font=\scriptsize\sffamily] {turma} (tu.north east);
+  \draw[seta, cinza] (de.north west) -- node[below, sloped, font=\scriptsize\sffamily] {cpf} (al.south east);
+  \node[nota, anchor=north west] at (0, -6.2) {azul: tabelas medidas; seta: chave estrangeira; sublinhado: chave primária};
+\end{tikzpicture}}
