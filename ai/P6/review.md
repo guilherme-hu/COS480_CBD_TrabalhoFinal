@@ -737,3 +737,16 @@ O texto escrito à mão tinha os problemas abaixo, todos do agente, achados cruz
 - **Errado:** `relatorio.pdf` foi gerado no `94193d6`; o #138 acrescentou depois a linha da
   D-P1-13 ao capítulo 2 e ao índice de cartões.
 - **Correção:** PDF regenerado com `python -m bench.report --pdf`.
+
+### Revisão do PR #140 (P2): "o índice cabe inteiro na área INDEX" (baixo, erro do agente)
+- **Onde:** `docs/relatorio/05_resultados.md` (seleção por índice), cartão D-P6-15 em
+  `docs/decisoes/P6.md`, `docs/estudo/P6.md` e a evidência da linha de faixas ~1% em
+  `docs/relatorio/06_conclusao.md`.
+- **Errado:** na seleção por faixa de 50% o índice secundário em `cr` tem 66 leituras em INDEX
+  com as duas políticas (`results/policy/summary.csv`), mais que as 64 páginas da área: não cabe
+  inteiro. Os hits empatam porque a árvore é descida uma vez e as folhas e listas de RIDs são
+  lidas em ordem, sem volta. No INL a frase valia (13 leituras em INDEX). A conclusão citava a
+  tabela de política como evidência da faixa de 1%, mas a política foi medida só com 50%.
+- **Como foi achado:** revisão do PR #140 pelo P2, cruzando `bp.INDEX.misses` com `area_index`.
+- **Correção:** o motivo do empate reescrito nos três textos; a linha de 1% passa a citar só a
+  faixa de 1% (4 blocos de índice lidos). Nenhum número muda.

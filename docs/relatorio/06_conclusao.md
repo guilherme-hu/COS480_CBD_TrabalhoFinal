@@ -31,7 +31,7 @@ coluna "evidência" aponta a tabela do capítulo de resultados que sustenta a es
 | Carga | Organização primária | Índices | Buffer pool | Evidência |
 | :--- | :--- | :--- | :--- | :--- |
 | Seleção pontual por chave (igualdade em campo UNIQUE) | hash pela chave | — (ou hash secundário, se a primária for por outra coluna) | qualquer política; pouca memória basta | igualdade em `dre` |
-| Faixas estreitas em campo NOT UNIQUE (~1%) | B+ pela coluna da faixa | B+ secundário serve, se a primária for por outra coluna | qualquer política (o índice cabe na área INDEX) | faixa em `cr`, 1%; política |
+| Faixas estreitas em campo NOT UNIQUE (~1%) | B+ pela coluna da faixa | B+ secundário serve, se a primária for por outra coluna | qualquer política (a faixa lê só 4 blocos do índice) | faixa em `cr`, 1% |
 | Faixas largas em campo NOT UNIQUE (~50%) | B+ pela coluna da faixa | evitar o secundário não agrupado; se usar, ordenar os ponteiros por bloco | indiferente | faixa em `cr`, 50% |
 | Join PK–FK grande (maior $\bowtie$ maior), sem organização prévia | heap | nenhum índice ajuda; não criar secundário no detalhe para o join | hash join (GRACE) com o máximo de WORK; política indiferente | config. a, fator WORK |
 | Join PK–FK grande, com liberdade de organizar | os dois em hash pela chave do join, com o mesmo N e a mesma seed (bucket-join), ou os dois em B+ pela chave (sort-merge sem ordenação) | — | política indiferente; WORK pequeno basta | `c_hash_eq`, `c_btree` |
