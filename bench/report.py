@@ -33,10 +33,11 @@ from cbd.contracts import PageType
 REPORT_DIR = Path('docs/relatorio')
 DECISIONS_DIR = Path('docs/decisoes')
 DESIGN_CHAPTER = '02_opcoes_de_projeto.md'
-# Ordem dos capítulos; `gerado/` é escrito por este módulo.
+# Ordem dos capítulos no PDF; `gerado/` é escrito por este módulo. Figuras de dados:
+# `python docs/relatorio/figuras.py`; esquemas: macros TikZ de `diagramas.tex`.
 CHAPTERS = ('gerado/capa.md', '01_introducao.md', DESIGN_CHAPTER, '03_base.md',
-            'gerado/base.md', '04_metodologia.md', 'gerado/matriz.md', '05_resultados.md',
-            'gerado/resultados.md', '06_conclusao.md')
+            'gerado/base.md', '04_metodologia.md', '05_resultados.md', '06_conclusao.md')
+# gerado/matriz.md, resultados.md e decisoes.md ficam fora do PDF (tabelas completas, no repositório).
 RESULTS = dict(summary=Path('results/summary.csv'), policy=Path('results/policy/choice.csv'),
                occupancy=Path('results/occupancy.csv'))
 # Cabeçalho de cartão (AGENTS.md §3.3): "### D-P3-04 — título" e, logo abaixo, "- **Status:** ...".
@@ -110,10 +111,11 @@ def base_section(stats_path):
         [(t, _int(any_block[t]['n']), _dec(any_block[t]['record_size']),
           ', '.join(f'{c} = {_int(v)}' for c, v in sorted(any_block[t]['distinct'].items())) or '—')
          for t in tables], numeric=(1, 2)))
-    parts.append('\n## Blocos e fator de blocagem estimados\n')
-    parts.append('Empacotamento heap estimado com o codec do P2 e a slotted page (cabeçalho de 10 bytes e slot de 4 bytes), '
-                 'enchendo cada bloco na ordem de carga, como o `HeapFile.bulk_load`. '
-                 '**Não são medidas do SGBD**: as medidas físicas entram quando a carga pela pilha real existir (#14).\n')
+    parts.append('\n## Blocos e fator de blocagem\n')
+    parts.append('Empacotamento heap calculado com o codec do P2 e a slotted page (cabeçalho de 10 bytes e slot de 4 bytes), '
+                 'enchendo cada bloco na ordem de carga, como o `HeapFile.bulk_load`. Nas tabelas carregadas pela pilha '
+                 'real (curso, disciplina, aluno e inscricao), o número coincide com os blocos de dados medidos depois da '
+                 'carga (coluna `b` de `base_stats.csv`); turma e detalhes não são carregadas e ficam só com o cálculo.\n')
     parts.append(_table(
         ['Tabela'] + [f'b (B = {b})' for b in sizes] + [f'bfr (B = {b})' for b in sizes],
         [(t, *(_int(by_block[b][t]['estimated_blocks']) for b in sizes),
@@ -510,7 +512,8 @@ def build_pdf(out_dir=REPORT_DIR, output='relatorio.pdf', cover_only=False):
     # unicode.tex: ≤, ≥, ≈, ⋈ e → que a fonte padrão não tem (sumiam do PDF em silêncio).
     subprocess.run(['pandoc', *sources, '-o', output, f'--pdf-engine={engine}',
                     '-V', 'geometry:margin=2.5cm', '-V', 'classoption=titlepage',
-                    '--include-in-header=unicode.tex'],
+                    '-V', 'fontsize=11pt', '-V', 'toc-depth=2', '-V', 'colorlinks=true', '-V', 'linkcolor=black',
+                    '--include-in-header=unicode.tex', '--include-in-header=diagramas.tex'],
                    cwd=out_dir, check=True)
     return out_dir / output
 
