@@ -13,7 +13,7 @@ lista que já existe em outro lugar é gerado aqui, para nunca ser redigitado:
   `results/occupancy.csv` e de `bench.compare_cost`.
 
 Uso: `python -m bench.report [--stats results/base_stats.csv] [--pdf] [--capa]`.
-Grava `docs/relatorio/gerado/*.md`; com `--pdf`, monta `docs/relatorio/relatorio.pdf`
+Grava `docs/relatorio/gerado/*.md`; com `--pdf`, monta `relatorio.pdf` na raiz do repositório
 com pandoc (motor tectonic ou xelatex). Não lê nem mede nada do SGBD.
 """
 import argparse
@@ -517,12 +517,13 @@ def build_pdf(out_dir=REPORT_DIR, output='relatorio.pdf', cover_only=False):
 def main():
     parser = argparse.ArgumentParser(description='Gera as partes automáticas do relatório e, opcionalmente, o PDF.')
     parser.add_argument('--stats', type=Path, default=Path('results/base_stats.csv'))
-    parser.add_argument('--pdf', action='store_true', help='monta docs/relatorio/relatorio.pdf com pandoc')
+    parser.add_argument('--pdf', action='store_true', help='monta relatorio.pdf na raiz do repositório com pandoc')
     parser.add_argument('--capa', action='store_true', help='monta só a folha de rosto em docs/relatorio/capa.pdf')
     args = parser.parse_args()
     print('partes geradas em', generate(args.stats))
     if args.pdf:
-        print('PDF em', build_pdf())
+        # na raiz, onde o professor abre o repositório; pandoc roda em docs/relatorio, daí o caminho absoluto
+        print('PDF em', build_pdf(output=Path('relatorio.pdf').resolve()))
     if args.capa:
         print('folha de rosto em', build_pdf(output='capa.pdf', cover_only=True))
 

@@ -20,8 +20,12 @@
    ordenação e por hash a política é quase indiferente.
 5. **Memória de trabalho** muda o sort-merge e o hash join em passadas e partições; o
    sort-merge é o mais sensível.
-6. **As fórmulas dos livros acertam a ordem de grandeza.** Onde erram, o motivo é conhecido:
-   reaproveitamento do buffer, distribuição não uniforme ou temporários que não vão ao disco.
+6. **As fórmulas dos livros acertam a maioria das linhas** (170 de 235 dentro da tolerância).
+   Onde erram, o motivo é conhecido: reaproveitamento do buffer, posição do registro no scan,
+   distribuição não uniforme, teto do nested-loop indexado em hash (D-P4-08) ou temporários
+   que não vão ao disco. O caso extremo é o nested-loop indexado, cuja fórmula não conta o
+   reuso do buffer: com `curso` em B+ (3 blocos, que ficam no buffer), `curso` $\bowtie$ `aluno`
+   mede 1 667 blocos contra 101 665 estimados.
 
 ## Recomendações
 
@@ -34,7 +38,7 @@ coluna "evidência" aponta a tabela do capítulo de resultados que sustenta a es
 | Faixas estreitas em campo NOT UNIQUE (~1%) | B+ pela coluna da faixa | B+ secundário serve, se a primária for por outra coluna | qualquer política (a faixa lê só 4 blocos do índice) | faixa em `cr`, 1% |
 | Faixas largas em campo NOT UNIQUE (~50%) | B+ pela coluna da faixa | evitar o secundário não agrupado; se usar, ordenar os ponteiros por bloco | indiferente | faixa em `cr`, 50% |
 | Join PK–FK grande (maior $\bowtie$ maior), sem organização prévia | heap | nenhum índice ajuda; não criar secundário no detalhe para o join | hash join (GRACE) com o máximo de WORK; política indiferente | config. a, fator WORK |
-| Join PK–FK grande, com liberdade de organizar | os dois em hash pela chave do join, com o mesmo N e a mesma seed (bucket-join), ou os dois em B+ pela chave (sort-merge sem ordenação) | — | política indiferente; WORK pequeno basta | `c_hash_eq`, `c_btree` |
+| Join PK–FK grande, com liberdade de organizar | os dois em B+ pela chave (sort-merge sem ordenação, o menor custo medido) ou os dois em hash pela chave do join, com o mesmo N e a mesma seed (bucket-join) | — | política indiferente; WORK pequeno basta | `c_btree`, `c_hash_eq` |
 | Join menor $\bowtie$ maior | qualquer | dispensáveis | nested-loop em blocos ou hash join em memória, com a pequena como externa/construtora | menor $\bowtie$ maior, tabela interna e externa |
 | Memória escassa (WORK pequeno) | organizar a tabela grande pela chave do join | — | evitar o sort-merge que ordena os dois lados; preferir hash join ou nested-loop em blocos com **MRU** | fator WORK, política |
 | Carga com muitas alterações | heap (reaproveita o espaço) ou hash com folga nos buckets | — | — | ocupação e manutenção |

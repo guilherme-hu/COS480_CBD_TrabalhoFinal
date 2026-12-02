@@ -45,8 +45,9 @@ para busca pontual.
 - **Sem índice (a):** o hash join (GRACE) ganha, o sort-merge (ordenação externa dos dois
   lados) fica em segundo e o nested-loop em blocos, que relê `inscricao` a cada lote de
   `aluno`, transfere várias vezes mais blocos que o hash join.
-- **Um lado em B+ pela chave do join (b e d com o detalhe em B+, c B+–B+):** o sort-merge
-  aproveita a ordem da B+, ordena só o outro lado (sort-one) ou nenhum (ordered, em c) e
+- **Um lado em B+ pela chave do join (b com qualquer lado em B+, d com o detalhe em B+,
+  c B+–B+):** o sort-merge aproveita a ordem da B+, ordena só o outro lado (sort-one) ou
+  nenhum (ordered, em c) e
   passa a ser o melhor. Em c B+–B+ ele dá o menor custo da combinação inteira, e o
   nested-loop indexado fica a poucos blocos dele. As buscas chegam em ordem de chave, e as
   folhas e os níveis de cima da árvore ficam no buffer entre uma busca e a seguinte.

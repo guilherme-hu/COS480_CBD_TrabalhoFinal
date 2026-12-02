@@ -750,3 +750,18 @@ O texto escrito à mão tinha os problemas abaixo, todos do agente, achados cruz
 - **Como foi achado:** revisão do PR #140 pelo P2, cruzando `bp.INDEX.misses` com `area_index`.
 - **Correção:** o motivo do empate reescrito nos três textos; a linha de 1% passa a citar só a
   faixa de 1% (4 blocos de índice lidos). Nenhum número muda.
+
+### Revisão do PR #140 (P2), segunda rodada: sobras do texto (baixo)
+- **Como foi achado:** releitura do relatório inteiro pelo P2 contra `gerado/resultados.md` da
+  rodada final.
+- **Introdução:** ainda tinha o aviso "A preencher (#26): resumo das conclusões". Trocado pelo
+  resumo das conclusões.
+- **Conclusão, item 6:** "as fórmulas acertam a ordem de grandeza" é falso para o nested-loop
+  indexado: `join.small_large.b_r_btree.nl_join` mede 1 667 contra 101 665 estimados (a B+ de
+  `curso` fica no buffer). Agora diz "a maioria das linhas" (170 de 235), lista o teto do INL
+  (D-P4-08) e a posição do registro entre os motivos e dá o caso extremo.
+- **Resultados, maior ⋈ maior:** o parêntese "b e d com o detalhe em B+" deixava de fora o
+  `b_r_btree`, em que o sort-merge também vence (12 005).
+- **Recomendações:** o B+–B+ (5 598, menor custo da combinação) vinha depois do bucket-join
+  (6 241). Ordem invertida.
+- **Entrega:** `relatorio.pdf` passa a ser gerado na raiz do repositório, onde o professor abre.
